@@ -122,11 +122,6 @@ void DynamicSlamVisualizerRos::publishVisualOdometry(
   static constexpr double kFrustrumScale = 0.2;
   static constexpr int kShowLastNKeyframes = 10;
 
-  MarkerArray camera_frustrum_marker_array;
-  visualization_msgs::msg::Marker delete_marker;
-  delete_marker.action = visualization_msgs::msg::Marker::DELETEALL;
-  camera_frustrum_marker_array.markers.push_back(delete_marker);
-
   const gtsam::Pose3 X_WR_k =
       cameraToRobotFrame(estimator_->getVioPose(frame_id));
 
@@ -138,6 +133,10 @@ void DynamicSlamVisualizerRos::publishVisualOdometry(
     camera_trajectory_.update(updated_state, X_W_R);
   }
 
+  MarkerArray camera_frustrum_marker_array;
+  visualization_msgs::msg::Marker delete_marker;
+  delete_marker.action = visualization_msgs::msg::Marker::DELETEALL;
+  camera_frustrum_marker_array.markers.push_back(delete_marker);
   // update camera frustrum markers
   camera_frustrum_marker_array.markers.push_back(poseToCameraFrustrum(
       X_WR_k, timestamp, reference_frames.odom_frame,

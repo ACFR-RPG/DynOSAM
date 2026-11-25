@@ -1,6 +1,7 @@
 #pragma once
 
-#include <opencv4/opencv2/core.hpp>
+#include <opencv4/opencv2/core/mat.hpp>
+#include <string>
 #include <vector>
 
 #include "dynosam_common/utils/Macros.hpp"
@@ -80,7 +81,7 @@ class ImageQueueDisplayer : public ImageDisplayerBase {
 };
 
 /**
- * @brief Smart OpenCV shower that displays images with im::show IF the gui
+ * @brief Smart OpenCV shower that displays images with cv::imshow IF the gui
  * backend is available. This allows us to run the same code on remote/headless
  * systems without getting errors.
  *

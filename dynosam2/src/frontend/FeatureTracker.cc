@@ -242,15 +242,7 @@ FeatureTracker::Result FeatureTracker::track(
     } else {
       previous_features_ = tracked_features;
     }
-    // cv::imshow("batch Tracks", viz);
   }
-
-  // prev_mono_ = current_mono;
-  // previous_img_ = wrapped_rgb;
-  // // move data from current to previous
-  // // this prevents shallow copying such that updating the current pyramid
-  // // will update the previous pyramid
-  // prev_mono_pyr_ = std::move(curr_mono_pyr_);
   previous_container_ = image_container;
 
   // always set previous object mask
