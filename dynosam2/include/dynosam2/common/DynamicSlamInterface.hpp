@@ -8,6 +8,7 @@
 #include "dynosam_common/utils/Diagnostics.hpp"
 #include "dynosam_common/utils/RollingInterval.hpp"
 #include "dynosam_core/DynoState.hpp"
+#include "dynosam_core/EstimationLogger.hpp"
 #include "dynosam_processing/ImageViewer.hpp"
 #include "dynosam_processing/ThreadSafeQueue.hpp"
 #include "dynosam_sensors/VIFrontendInput.hpp"
@@ -59,6 +60,9 @@ class DynamicSlamInterface
  protected:
   virtual StateEstimate::Ptr spinOnce(
       dyno::VIFrontendInput::ConstPtr input) = 0;
+
+  bool logOdometries(dyno::FrameId frame_id, dyno::Timestamp timestamp,
+                     dyno::ObjectIds involved_objects);
 
  private:
   inline Base::SpinReturn boostrapSpin(

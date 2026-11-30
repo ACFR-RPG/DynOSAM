@@ -35,7 +35,7 @@
 namespace dyno {
 
 template <typename IMAGETYPE>
-ImageWrapper<IMAGETYPE>::ImageWrapper(const cv::Mat& img) : ImageBase(img) {
+ImageWrapper<IMAGETYPE>::ImageWrapper(const cv::Mat& img) : Base(img) {
   const std::string name = Type::name();
 
   if (img.empty()) {
@@ -45,8 +45,11 @@ ImageWrapper<IMAGETYPE>::ImageWrapper(const cv::Mat& img) : ImageBase(img) {
   Type::validate(img);
 }
 
-template <typename IMAGETYPE>
-ImageWrapper<IMAGETYPE>::ImageWrapper(const ImageBase& image_base)
-    : ImageBase(image_base) {}
+// template <typename IMAGETYPE>
+// ImageWrapper<IMAGETYPE>::ImageWrapper(const Base& image_base)
+//     : Base(image_base) {}
+
+// template <typename IMAGETYPE>
+// ImageWrapper<IMAGETYPE>::ImageWrapper(const Data& data) : Base(data) {}
 
 }  // namespace dyno

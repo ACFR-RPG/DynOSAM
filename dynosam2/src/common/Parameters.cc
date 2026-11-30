@@ -8,12 +8,14 @@
 DEFINE_bool(use_fullgraph, false, "If the full graph estimator should be used");
 DEFINE_bool(estimate_dynamic_objects, true,
             "If dynamic objects should be estimated for");
+DEFINE_bool(log_trajectories, false, "If trajectories should be logged.");
 
 namespace dyno2 {
 
 DebugParams::DebugParams()
     : use_fullgraph(FLAGS_use_fullgraph),
-      estimate_dynamic_objects(FLAGS_estimate_dynamic_objects) {}
+      estimate_dynamic_objects(FLAGS_estimate_dynamic_objects),
+      log_trajectories(FLAGS_log_trajectories) {}
 
 void PipelineParameters::loadFromYaml(const std::string& file_path) {
   *this = config::fromYamlFile<PipelineParameters>(file_path);

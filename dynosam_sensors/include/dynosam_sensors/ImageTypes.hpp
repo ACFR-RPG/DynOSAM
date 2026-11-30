@@ -1,41 +1,12 @@
-/*
- *   Copyright (c) 2024 ACFR-RPG, University of Sydney, Jesse Morris
- (jesse.morris@sydney.edu.au)
- *   All rights reserved.
-
- *   Permission is hereby granted, free of charge, to any person obtaining a
- copy
- *   of this software and associated documentation files (the "Software"), to
- deal
- *   in the Software without restriction, including without limitation the
- rights
- *   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- *   copies of the Software, and to permit persons to whom the Software is
- *   furnished to do so, subject to the following conditions:
-
- *   The above copyright notice and this permission notice shall be included in
- all
- *   copies or substantial portions of the Software.
-
- *   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- *   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- *   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- *   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- *   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
- FROM,
- *   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
- THE
- *   SOFTWARE.
- */
-
 #pragma once
 
-#include <glog/logging.h>
-
+#include <atomic>
 #include <exception>
 #include <mutex>
 #include <opencv4/opencv2/opencv.hpp>
-#include <type_traits>
+#include <sstream>
+#include <string>
+#include <vector>
 
 #include "dynosam_common/Exceptions.hpp"
 #include "dynosam_common/Types.hpp"
@@ -47,42 +18,21 @@ namespace dyno {
 template <typename IMAGETYPE>
 struct image_traits;
 
+template <typename IMAGETYPE>
+struct ImageWrapper;
+
 class InvalidImageTypeException : public DynosamException {
  public:
-  InvalidImageTypeException(const std::string& reason)
+  explicit InvalidImageTypeException(const std::string& reason)
       : DynosamException("Invalid image type exception: " + reason) {}
 };
 
-template <typename IMAGETYPE>
-struct image_traits_impl {
-  using type = IMAGETYPE;
-  constexpr static int OpenCVType = IMAGETYPE::OpenCVType;
-  static void validate(const cv::Mat& input) { IMAGETYPE::validate(input); }
-  static std::string name() { return IMAGETYPE::name(); }
-  static cv::Mat convertTo(cv::Mat mat, bool clone = false) {
-    cv::Mat converted_mat = mat;
-    if (clone) {
-      converted_mat = mat.clone();
-    }
-    converted_mat.convertTo(converted_mat, OpenCVType);
-    return converted_mat;
-  }
-};
-
-template <typename T>
-struct ImageWrapper;
-
 struct ImagePyramid {
-  //! Computed image pyramid's
   std::vector<cv::Mat> levels;
-  //! The actual image levels are computed from
   cv::Mat mono;
 
-  //! Meta-data on pyramid computations
-  std::atomic_int hits = 0;
-  std::atomic_int recomputes = 0;
-
-  //! Allows thread-safe computation of image pyramid
+  std::atomic_int hits{0};
+  std::atomic_int recomputes{0};
   mutable std::mutex mtx;
 
   ImagePyramid() = default;
@@ -97,117 +47,92 @@ struct ImagePyramid {
   ImagePyramid clone() const;
 };
 
+// Minimal type-erased interface. Image-specific functionality belongs
+// elsewhere.
 struct ImageBase {
-  /* All internal data storage*/
-  struct Data {
-    //! Underlying image
-    cv::Mat image;
-    //! A cached pyramid of the underlying image.
-    //! Data is stored here but relevant update functions are in the dervived
-    //! ImageWrapper class.
-    mutable ImagePyramid pyramid;
-
-    Data() {}
-    Data(const cv::Mat& img) : image(img) {}
-    Data clone() const;
-  };
-  Data data;
-
-  ImageBase() = default;
-  ImageBase(const Data& data);
-  explicit ImageBase(const cv::Mat& img);
-
-  virtual ~ImageBase() {}
-
-  inline const cv::Mat& image() const { return data.image; }
-  inline cv::Mat& image() { return data.image; }
-
-  operator cv::Mat&() { return this->image(); }
-  operator const cv::Mat&() const { return this->image(); }
+  virtual ~ImageBase() = default;
+  virtual std::unique_ptr<ImageBase> shallowCopy() const = 0;
+  virtual std::unique_ptr<ImageBase> deepCopy() const = 0;
+  virtual cv::Mat mat() const = 0;
+  virtual std::string toString() const = 0;
 
   template <typename IMAGETYPE>
   const ImageWrapper<IMAGETYPE>& cast() const;
 
   template <typename IMAGETYPE>
   ImageWrapper<IMAGETYPE>& cast();
+};
 
-  bool exists() const;
+// Data types must provide image() const/non-const and clone(), be default
+// constructable and be constructableb by a cv::mat
+template <typename Data>
+struct ImageBaseT : ImageBase {
+  using This = ImageBaseT<Data>;
 
-  /**
-   * @brief Compute and cache an image pyramid.
-   *
-   * If a pyramid already exists the with same max level then we return the
-   * cached pyramid for reuse. NOTE: technically the window size could differ.
-   *
-   * @param win_size
-   * @param max_level
-   * @param force_recompute false
-   * @return const ImagePyramid&
-   */
-  const ImagePyramid& computeImagePyramid(const cv::Size& win_size,
-                                          int max_level,
-                                          bool force_recompute = false) const;
+  Data data{};
 
-  virtual std::unique_ptr<ImageBase> shallowCopy() const {
-    return std::make_unique<ImageBase>(data);
+  ImageBaseT() = default;
+  ImageBaseT(const cv::Mat& mat) : data(mat) {}
+  explicit ImageBaseT(const Data& d) : data(d) {}
+  explicit ImageBaseT(Data&& d) : data(std::move(d)) {}
+
+  const cv::Mat& image() const { return data.image(); }
+  cv::Mat& image() { return data.image(); }
+
+  operator const cv::Mat&() const { return image(); }
+  operator cv::Mat&() { return image(); }
+
+  bool exists() const { return !image().empty(); }
+
+  cv::Mat mat() const override { return image(); }
+
+  std::unique_ptr<ImageBase> shallowCopy() const override {
+    return std::make_unique<This>(data);
   }
 
-  virtual std::unique_ptr<ImageBase> deepCopy() const {
-    return std::make_unique<ImageBase>(data.clone());
+  std::unique_ptr<ImageBase> deepCopy() const override {
+    return std::make_unique<This>(data.clone());
   }
 
-  virtual std::string toString() const {
-    std::stringstream ss;
-    ss << (exists() ? to_string(data.image.size()) : "Empty");
-    return ss.str();
+  virtual std::string toString() const override {
+    return (exists() ? dyno::to_string(image().size()) : "Empty");
   }
 };
 
-/**
- * @brief ImageWrapper for a ImageType that defines a particular type of input
- * image. The ImageType template is used to create different types (actual c++
- * types) to differntial cv::Mat's from each other - eg. a type for a RGB image,
- * Optical Flow or Motion Mask.
- *
- * ImageType must define a static validate(const cv::Mat&) function which throws
- * an expcetion if the cv::Mat does not meed the requirements of the ImageType
- * and a static name() function which returns a string. Must also have a static
- * toRGB(const ImageWrapper<Type>& image) fucntion.
- *
- *
- * @tparam IMAGETYPE
- */
 template <typename IMAGETYPE>
-struct ImageWrapper : public ImageBase {
- public:
+struct ImageWrapper : ImageBaseT<typename IMAGETYPE::Data> {
   using Type = IMAGETYPE;
+  using Data = typename IMAGETYPE::Data;
   using This = ImageWrapper<Type>;
-  using Base = ImageBase;
+  using Base = ImageBaseT<Data>;
 
   ImageWrapper() = default;
   ImageWrapper(const cv::Mat& img);
-  ImageWrapper(const ImageBase& image_base);
+  explicit ImageWrapper(const Data& d) : Base(d) {}
+  explicit ImageWrapper(Data&& d) : Base(std::move(d)) {}
 
-  virtual std::unique_ptr<ImageBase> shallowCopy() const override {
-    return std::make_unique<ImageWrapper<IMAGETYPE>>(data);
+  Data* operator->() { return &this->data; }
+  const Data* operator->() const { return &this->data; }
+
+  std::unique_ptr<ImageBase> shallowCopy() const override {
+    return std::make_unique<This>(this->data);
   }
 
-  virtual std::unique_ptr<ImageBase> deepCopy() const override {
-    return std::make_unique<ImageWrapper<IMAGETYPE>>(data.clone());
+  std::unique_ptr<ImageBase> deepCopy() const override {
+    return std::make_unique<This>(this->data.clone());
   }
 
-  ImageWrapper<Type> clone() const { return *(this->deepCopy()); }
+  This clone() const { return This(this->data.clone()); }
 
-  cv::Mat toRGB() const { return IMAGETYPE::toRGB(*this); }
+  cv::Mat toRGB() const { return Type::toRGB(*this); }
 
-  virtual std::string toString() const override {
+  std::string toString() const override {
     std::stringstream ss;
     ss << type_name<This>() << ": " << Base::toString();
     return ss.str();
   }
 };
 
-// define ImageBase::cast here since now ImageWrapper has been declared
 template <typename IMAGETYPE>
 const ImageWrapper<IMAGETYPE>& ImageBase::cast() const {
   return dynamic_cast<const ImageWrapper<IMAGETYPE>&>(*this);
@@ -218,99 +143,137 @@ ImageWrapper<IMAGETYPE>& ImageBase::cast() {
   return dynamic_cast<ImageWrapper<IMAGETYPE>&>(*this);
 }
 
+// Simple shared storage for image types without extra per-type state.
+struct ImageData {
+  cv::Mat img;
+
+  const cv::Mat& image() const { return img; }
+  cv::Mat& image() { return img; }
+
+  ImageData() = default;
+  ImageData(const cv::Mat& image) : img(image) {}
+  explicit ImageData(cv::Mat&& image) : img(std::move(image)) {}
+
+  ImageData clone() const {
+    ImageData out;
+    out.img = img.clone();
+    return out;
+  }
+};
+
+// RGB/mono-specific storage and cached pyramid.
+struct RGBMonoImageData : public ImageData {
+  mutable ImagePyramid pyramid;
+
+  RGBMonoImageData() = default;
+  RGBMonoImageData(const cv::Mat& image) : ImageData(image) {}
+  explicit RGBMonoImageData(cv::Mat&& image) : ImageData(std::move(image)) {}
+
+  RGBMonoImageData clone() const {
+    RGBMonoImageData out;
+    out.img = img.clone();
+    out.pyramid = pyramid.clone();
+    return out;
+  }
+
+  const ImagePyramid& computeImagePyramid(const cv::Size& win_size,
+                                          int max_level,
+                                          bool force_recompute = false) const;
+};
+
 struct ImageType {
-  /**
-   * @brief Defines the input RGB/greyscale (mono) image.
-   *
-   *
-   */
   struct RGBMono {
+    using Data = RGBMonoImageData;
     static void validate(const cv::Mat& input);
     static std::string name() { return "RGBMono"; }
     static cv::Mat toRGB(const ImageWrapper<RGBMono>& image);
     static cv::Mat toMono(const ImageWrapper<RGBMono>& image);
   };
 
-  // really should be disparity?
-  // depends on dataset. the inputc can be disparity, but by the time we get to
-  // the frontend it MUST be depth
   struct Depth {
-    constexpr static int OpenCVType =
-        CV_64F;  //! Expected opencv image type for depth (or disparity) image
+    using Data = ImageData;
+    constexpr static int OpenCVType = CV_64F;
     static void validate(const cv::Mat& input);
     static std::string name() { return "Depth"; }
     static cv::Mat toRGB(const ImageWrapper<Depth>& image);
   };
+
   struct OpticalFlow {
-    constexpr static int OpenCVType =
-        CV_32FC2;  //! Expected opencv image type OpticalFlow image
+    using Data = ImageData;
+    constexpr static int OpenCVType = CV_32FC2;
     static void validate(const cv::Mat& input);
     static std::string name() { return "OpticalFlow"; }
     static cv::Mat toRGB(const ImageWrapper<OpticalFlow>& image);
   };
+
   struct SemanticMask {
-    constexpr static int OpenCVType =
-        CV_32SC1;  //! Expected opencv image type for SemanticMask image type
+    using Data = ImageData;
+    constexpr static int OpenCVType = CV_32SC1;
     static void validate(const cv::Mat& input);
     static std::string name() { return "SemanticMask"; }
     static cv::Mat toRGB(const ImageWrapper<SemanticMask>& image);
   };
+
   struct MotionMask {
-    constexpr static int OpenCVType =
-        CV_32SC1;  //! Expected opencv image type for MotionMask image type
+    using Data = ImageData;
+    constexpr static int OpenCVType = CV_32SC1;
     static void validate(const cv::Mat& input);
     static std::string name() { return "MotionMask"; }
     static cv::Mat toRGB(const ImageWrapper<MotionMask>& image);
   };
+
   struct ClassSegmentation {
-    constexpr static int OpenCVType =
-        CV_32SC1;  //! Expected opencv image type for ClassSegmentation image
-                   //! type
+    using Data = ImageData;
+    constexpr static int OpenCVType = CV_32SC1;
     static void validate(const cv::Mat& input);
     static std::string name() { return "ClassSegmentation"; }
     static cv::Mat toRGB(const ImageWrapper<ClassSegmentation>& image);
 
-    enum Labels {
-      Undefined = 0,
-      Road,
-      Rider,
-    };
+    enum Labels { Undefined = 0, Road, Rider };
   };
 
   static_assert(SemanticMask::OpenCVType == MotionMask::OpenCVType);
   static_assert(ClassSegmentation::OpenCVType == MotionMask::OpenCVType);
 };
 
+template <typename IMAGETYPE>
+struct image_traits_impl {
+  using type = IMAGETYPE;
+  constexpr static int OpenCVType = IMAGETYPE::OpenCVType;
+  static void validate(const cv::Mat& input) { IMAGETYPE::validate(input); }
+  static std::string name() { return IMAGETYPE::name(); }
+
+  static cv::Mat convertTo(const cv::Mat& input, bool clone = false) {
+    cv::Mat converted = clone ? input.clone() : input;
+    converted.convertTo(converted, OpenCVType);
+    return converted;
+  }
+};
+
 template <>
 struct image_traits<ImageType::RGBMono>
-    : public image_traits_impl<ImageType::RGBMono> {};
-
+    : image_traits_impl<ImageType::RGBMono> {};
 template <>
-struct image_traits<ImageType::Depth>
-    : public image_traits_impl<ImageType::Depth> {};
-
+struct image_traits<ImageType::Depth> : image_traits_impl<ImageType::Depth> {};
 template <>
 struct image_traits<ImageType::OpticalFlow>
-    : public image_traits_impl<ImageType::OpticalFlow> {};
-
+    : image_traits_impl<ImageType::OpticalFlow> {};
 template <>
 struct image_traits<ImageType::SemanticMask>
-    : public image_traits_impl<ImageType::SemanticMask> {};
-
+    : image_traits_impl<ImageType::SemanticMask> {};
 template <>
 struct image_traits<ImageType::MotionMask>
-    : public image_traits_impl<ImageType::MotionMask> {};
+    : image_traits_impl<ImageType::MotionMask> {};
+template <>
+struct image_traits<ImageType::ClassSegmentation>
+    : image_traits_impl<ImageType::ClassSegmentation> {};
 
-//! Alias to an ImageWrapper<ImageType::RGBMono>
-typedef ImageWrapper<ImageType::RGBMono> WrappedRGBMono;
-//! Alias to an ImageWrapper<ImageType::Depth>
-typedef ImageWrapper<ImageType::Depth> WrappedDepth;
-//! Alias to an ImageWrapper<ImageType::OpticalFlow>
-typedef ImageWrapper<ImageType::OpticalFlow> WrappedOpticalFlow;
-//! Alias to an ImageWrapper<ImageType::SemanticMask>
-typedef ImageWrapper<ImageType::SemanticMask> WrappedSemanticMask;
-//! Alias to an ImageWrapper<ImageType::MotionMask>
-typedef ImageWrapper<ImageType::MotionMask> WrappedMotionMask;
+using WrappedRGBMono = ImageWrapper<ImageType::RGBMono>;
+using WrappedDepth = ImageWrapper<ImageType::Depth>;
+using WrappedOpticalFlow = ImageWrapper<ImageType::OpticalFlow>;
+using WrappedSemanticMask = ImageWrapper<ImageType::SemanticMask>;
+using WrappedMotionMask = ImageWrapper<ImageType::MotionMask>;
+using WrappedClassSegmentation = ImageWrapper<ImageType::ClassSegmentation>;
 
 }  // namespace dyno
 
