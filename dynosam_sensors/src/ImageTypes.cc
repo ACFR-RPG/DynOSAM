@@ -104,27 +104,26 @@ ImagePyramid ImagePyramid::clone() const {
   return pyramid;
 }
 
-ImageBase::Data ImageBase::Data::clone() const {
-  ImageBase::Data new_data;
-  new_data.image = this->image.clone();
-  new_data.pyramid = this->pyramid.clone();
-  return new_data;
-}
+// ImageBase::Data ImageBase::Data::clone() const {
+//   ImageBase::Data new_data;
+//   new_data.image = this->image.clone();
+//   new_data.pyramid = this->pyramid.clone();
+//   return new_data;
+// }
 
-ImageBase::ImageBase(const cv::Mat& img) : data(img) {}
-ImageBase::ImageBase(const Data& _data) : data(_data) {}
+// ImageBase::ImageBase(const cv::Mat& img) : data(img) {}
+// ImageBase::ImageBase(const Data& _data) : data(_data) {}
 
-bool ImageBase::exists() const { return !data.image.empty(); }
+// bool ImageBase::exists() const { return !data.image.empty(); }
 
-const ImagePyramid& ImageBase::computeImagePyramid(const cv::Size& win_size,
-                                                   int max_level,
-                                                   bool force_recompute) const {
+const ImagePyramid& RGBMonoImageData::computeImagePyramid(
+    const cv::Size& win_size, int max_level, bool force_recompute) const {
   bool needs_building = false;
   // Ensure correct size (no reallocation if already correct)
   // NOTE: we dont checx window size just the number of levels
-  std::lock_guard<std::mutex> lk(this->data.pyramid.mtx);
-  if (static_cast<int>(this->data.pyramid.levels.size()) != max_level + 1) {
-    this->data.pyramid.levels.resize(max_level + 1);
+  std::lock_guard<std::mutex> lk(this->pyramid.mtx);
+  if (static_cast<int>(this->pyramid.levels.size()) != max_level + 1) {
+    this->pyramid.levels.resize(max_level + 1);
     needs_building = true;
   }
 
@@ -135,22 +134,66 @@ const ImagePyramid& ImageBase::computeImagePyramid(const cv::Size& win_size,
   if (needs_building) {
     //  parse the image as an RGB image regardless of what it is!
     cv::Mat mono = ImageType::RGBMono::toMono(this->image());
-    cv::buildOpticalFlowPyramid(mono, this->data.pyramid.levels, win_size,
-                                max_level, false, cv::BORDER_REFLECT_101,
+    cv::buildOpticalFlowPyramid(mono, this->pyramid.levels, win_size, max_level,
+                                false, cv::BORDER_REFLECT_101,
                                 cv::BORDER_CONSTANT,
                                 true  // critical for reuse
     );
     // cache the image used
-    this->data.pyramid.mono = mono;
-    this->data.pyramid.recomputes++;
+    this->pyramid.mono = mono;
+    this->pyramid.recomputes++;
   }
-  this->data.pyramid.hits++;
+  this->pyramid.hits++;
 
   // LOG(INFO) << this->toString() << " pyramids - hits: " << this->data.hits_
   // << " recomputes: " << this->data.recomputes_;
 
-  return this->data.pyramid;
+  return this->pyramid;
 }
+
+//////////////////////////////////
+
+// bool ImageBase1::exists() const { return !data.image.empty(); }
+
+// const ImagePyramid& ImageBase1::computeImagePyramid(const cv::Size& win_size,
+//                                                    int max_level,
+//                                                    bool force_recompute)
+//                                                    const {
+//   bool needs_building = false;
+//   // Ensure correct size (no reallocation if already correct)
+//   // NOTE: we dont checx window size just the number of levels
+//   std::lock_guard<std::mutex> lk(this->data.pyramid.mtx);
+//   if (static_cast<int>(this->data.pyramid.levels.size()) != max_level + 1) {
+//     this->data.pyramid.levels.resize(max_level + 1);
+//     needs_building = true;
+//   }
+
+//   if (force_recompute) {
+//     needs_building = true;
+//   }
+
+//   if (needs_building) {
+//     //  parse the image as an RGB image regardless of what it is!
+//     cv::Mat mono = ImageType::RGBMono::toMono(this->image());
+//     cv::buildOpticalFlowPyramid(mono, this->data.pyramid.levels, win_size,
+//                                 max_level, false, cv::BORDER_REFLECT_101,
+//                                 cv::BORDER_CONSTANT,
+//                                 true  // critical for reuse
+//     );
+//     // cache the image used
+//     this->data.pyramid.mono = mono;
+//     this->data.pyramid.recomputes++;
+//   }
+//   this->data.pyramid.hits++;
+
+//   // LOG(INFO) << this->toString() << " pyramids - hits: " <<
+//   this->data.hits_
+//   // << " recomputes: " << this->data.recomputes_;
+
+//   return this->data.pyramid;
+// }
+
+///////////////////////////////////
 
 void validateMask(const cv::Mat& input, const std::string& name) {
   // we guanrantee with a static assert that the SemanticMask and MotionMask

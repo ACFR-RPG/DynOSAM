@@ -63,7 +63,7 @@ FeatureTracker::Result FeatureTracker::track(
   // this allows us to cache the computation of the pyramid within the
   // image_container to save comptutation between frames as long as we keep the
   // same image pyramid around!
-  const ImagePyramid image_pyramid = wrapped_rgb.computeImagePyramid(
+  const ImagePyramid image_pyramid = wrapped_rgb->computeImagePyramid(
       optical_flow_impl_.win_size, optical_flow_impl_.max_level);
   const cv::Mat current_mono = image_pyramid.mono;
   // curr_mono_pyr_ = image_pyramid.levels;

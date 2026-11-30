@@ -11,6 +11,7 @@ namespace dyno2 {
 struct DebugParams {
   bool use_fullgraph;
   bool estimate_dynamic_objects;
+  bool log_trajectories;
 
   DebugParams();
 };

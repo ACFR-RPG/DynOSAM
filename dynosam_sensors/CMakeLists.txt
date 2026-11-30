@@ -83,6 +83,7 @@ if(BUILD_TESTING)
   ament_add_gmock(${PROJECT_NAME}_test
     test/test_main.cc
     test/test_cuda_cache.cc
+    test/test_image_types.cc
 )
 
   target_include_directories(${PROJECT_NAME}_test

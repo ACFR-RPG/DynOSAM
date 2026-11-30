@@ -312,7 +312,7 @@ class ImageContainer {
 
   /* Raw access to the cv mat*/
   cv::Mat atMat(const std::string& key) const {
-    const cv::Mat img = this->at(key);
+    const cv::Mat img = this->at(key).mat();
     return img;
   }
 

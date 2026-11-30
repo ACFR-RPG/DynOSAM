@@ -10,10 +10,10 @@ OpticalFlowLK_CPU::Result OpticalFlowLK_CPU::compute(
     const std::vector<cv::Point2f>& prev_points,
     const std::vector<cv::Point2f>* predicted_points) const {
   const auto prev_pyr =
-      prev_img.computeImagePyramid(win_size, max_level).levels;
+      prev_img->computeImagePyramid(win_size, max_level).levels;
 
   const auto next_pyr =
-      next_img.computeImagePyramid(win_size, max_level).levels;
+      next_img->computeImagePyramid(win_size, max_level).levels;
 
   CHECK_EQ(prev_pyr.size(), next_pyr.size());
 
@@ -76,9 +76,9 @@ OpticalFlowLK_GPU::Result OpticalFlowLK_GPU::compute(
   // const cv::Mat next = dyno::ImageType::RGBMono::toMono(next_img);
 
   // TODO: pyramids not actually used so we waste computation!
-  const cv::Mat prev = prev_img.computeImagePyramid(win_size, max_level).mono;
+  const cv::Mat prev = prev_img->computeImagePyramid(win_size, max_level).mono;
 
-  const cv::Mat next = next_img.computeImagePyramid(win_size, max_level).mono;
+  const cv::Mat next = next_img->computeImagePyramid(win_size, max_level).mono;
 
   if (prev.empty() || next.empty()) {
     throw std::invalid_argument("OpticalFlowLK_GPU received an empty image");
