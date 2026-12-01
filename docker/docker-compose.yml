@@ -12,6 +12,7 @@ services:
     ipc: host
     shm_size: "512m"
     runtime: nvidia
+    platform: linux/arm64
 
 
     environment:
@@ -34,9 +35,9 @@ services:
 
     build:
       context: .
-      dockerfile: Dockerfile.l4t_jp6_humble
+      dockerfile: Dockerfile.l4t_jp7
       args:
-        TARGET_ROS_DISTRO: humble
+        TARGET_ROS_DISTRO: jazzy
         BUILD_CORES: 4
         WS_DIR: /root/
 
@@ -52,5 +53,6 @@ services:
           ros2 run rmw_zenoh_cpp rmw_zenohd &
           exec "$$@"
       - --
-    command:
-      ["/bin/bash"]
+    command: ["/bin/bash", "-c", "sleep infinity"]
+    restart: unless-stopped
+      # ["/bin/bash"]
