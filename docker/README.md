@@ -28,3 +28,12 @@ OpenCV | 4.10.0
 matplotlib=3.6.3
 numpy=1.26.4
 ```
+
+
+## Developer Notes
+- For jp7 build we cannot use cuda 13.1 (https://forums.developer.nvidia.com/t/cuda-13-2-1-runtime-image-cant-run-on-r39-2-sample-rootfs-for-orin-nano/372683) and therefore we build with cuda 13.3 and `NVIDIA_DISABLE_REQUIRE=true` to bypass an outdated driver-version requirement in the image.
+
+When building via docker-compose, the general workflow is still to create a container in the background and then do development separately. The compose script will keep the containing running endlessly but it can be useful to launch it in the background
+```
+docker compose up -d
+```

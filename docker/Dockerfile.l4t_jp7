@@ -1,5 +1,5 @@
 # To avoid tzdata asking for geographic location...
-FROM nvidia/cuda:13.2.0-devel-ubuntu24.04
+FROM nvidia/cuda:13.3.0-devel-ubuntu24.04
 
 ARG TARGET_ROS_DISTRO=jazzy
 ARG WS_DIR=/root/

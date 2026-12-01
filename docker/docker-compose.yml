@@ -18,6 +18,7 @@ services:
     environment:
       NIDIA_VISIBLE_DEVICES: all
       NVIDIA_DRIVER_CAPABILITIES: all
+      NVIDIA_DISABLE_REQUIRE: true
       ROS_DOMAIN_ID: "${ROS_DOMAIN_ID:-0}"
       RMW_IMPLEMENTATION: rmw_zenoh_cpp
       ZENOH_CONFIG_OVERRIDE: "transport/link/tx/queue/congestion_control/drop/wait_before_drop=1000000"
