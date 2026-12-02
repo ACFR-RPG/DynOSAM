@@ -41,13 +41,9 @@ class DynamicSlamVisualizerRosBase : public DynamicSlamVisualizer,
         PublicationDataPipeline("dymosam2-viz", input_queue) {}
 
  private:
-  inline dyno::EmptyPayload::ConstPtr process(
-      const PublicationData::ConstPtr& input) override {
+  inline void process(const PublicationData::ConstPtr& input) override {
     // perform publishing
     this->publishEstimatorUpdate(*input);
-
-    static const auto empty_payload = std::make_shared<dyno::EmptyPayload>();
-    return empty_payload;
   }
 };
 

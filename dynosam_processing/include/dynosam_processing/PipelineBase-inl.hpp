@@ -37,54 +37,6 @@
 namespace dyno {
 
 template <typename INPUT, typename OUTPUT>
-PipelineBase::ReturnCode PipelineModule<INPUT, OUTPUT>::spinOnce() {
-  using ReturnCode = PipelineBase::ReturnCode;
-
-  if (isShutdown()) {
-    return ReturnCode::IS_SHUTDOWN;
-  }
-
-  is_thread_working_ = false;
-  InputConstSharedPtr input = getInputPacket();
-  is_thread_working_ = true;
-
-  if (!input) {
-    is_thread_working_ = false;
-    return ReturnCode::GET_PACKET_FAILURE;
-  }
-
-  OutputConstSharedPtr output{nullptr};
-  try {
-    output = process(input);
-  } catch (const std::exception& e) {
-    VLOG(10) << "Module " << this->moduleName()
-             << " caught exception during processing. Shutting down!";
-    this->shutdown();
-    this->emitOnExceptionCallbacks(
-        ExceptionShutdownContext{e, this->moduleName()});
-    return ReturnCode::PROCESSING_FAILURE;
-  }
-
-  if (!output) {
-    is_thread_working_ = false;
-    return ReturnCode::PROCESSING_FAILURE;
-  }
-
-  if (!pushOutputPacket(output)) {
-    LOG_EVERY_N(WARNING, 100)
-        << "Module: " << this->moduleName() << " - Output push failed.";
-
-    is_thread_working_ = false;
-    return ReturnCode::OUTPUT_PUSH_FAILURE;
-  }
-
-  emitProcessCallbacks(input, output);
-
-  is_thread_working_ = false;
-  return ReturnCode::SUCCESS;
-}
-
-template <typename INPUT, typename OUTPUT>
 void PipelineModule<INPUT, OUTPUT>::registerOnProcessCallback(
     const OnProcessCallback& callback) {
   CHECK(callback);
@@ -100,44 +52,16 @@ void PipelineModule<INPUT, OUTPUT>::emitProcessCallbacks(
   }
 }
 
-// MIMOPipelineModule/////////////////
-
 template <typename INPUT, typename OUTPUT>
-void MIMOPipelineModule<INPUT, OUTPUT>::registerOutputQueue(
+void PipelineModule<INPUT, OUTPUT>::registerOutputQueue(
     OutputQueue* output_queue) {
-  CHECK(output_queue);
-  output_queues_.push_back(output_queue);
+  output_handler_.registerQueue(output_queue);
 }
 
 template <typename INPUT, typename OUTPUT>
-void MIMOPipelineModule<INPUT, OUTPUT>::registerOutputCallback(
+void PipelineModule<INPUT, OUTPUT>::registerOutputCallback(
     OutputCallback output_callback) {
-  CHECK(output_callback);
-  output_callbacks_.push_back(output_callback);
-}
-
-template <typename INPUT, typename OUTPUT>
-bool MIMOPipelineModule<INPUT, OUTPUT>::pushOutputPacket(
-    const typename Base::OutputConstSharedPtr& output_packet) const {
-  auto tic_callbacks = utils::Timer::tic();
-  //! We need to make our packet shared in order to send it to multiple
-  //! other modules.
-  //! Call all callbacks
-  for (OutputQueue* queue : output_queues_) {
-    CHECK(queue);
-    queue->push(output_packet);
-  }
-  for (OutputCallback cb : output_callbacks_) {
-    cb(output_packet);
-  }
-
-  static constexpr auto kTimeLimitCallbacks = std::chrono::milliseconds(10);
-  auto callbacks_duration = utils::Timer::toc(tic_callbacks);
-  LOG_IF(WARNING, callbacks_duration > kTimeLimitCallbacks)
-      << "Pushing output packet to queues for module: " << this->moduleName()
-      << " are taking very long! Current latency: "
-      << callbacks_duration.count() << " ms.";
-  return true;
+  output_handler_.registerCallback(output_callback);
 }
 
 // SIMOPipelineModule///////////////

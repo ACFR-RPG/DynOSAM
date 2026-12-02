@@ -34,6 +34,7 @@
 
 #include "dynosam_common/ModuleBase.hpp"
 #include "dynosam_common/utils/Diagnostics.hpp"
+#include "dynosam_common/utils/Spinner.hpp"
 #include "dynosam_processing/PipelineBase.hpp"
 
 namespace dyno {
@@ -110,5 +111,186 @@ class PipelineModuleProcessor : public SIMOPipelineModule<INPUT, OUTPUT>,
  protected:
   ModulePtr module_;
 };
+
+// class PipelineSpinner
+// {
+// public:
+//   template<typename DERIVED_PIPELINE>
+//   explicit PipelineSpinner(DERIVED_PIPELINE& pipeline)
+//     : impl_(std::make_unique<ImplT<DERIVED_PIPELINE>>(pipeline))
+//   {
+//     static_assert(
+//       std::is_base_of<PipelineBase, DERIVED_PIPELINE>::value,
+//       "DERIVED_PIPELINE must derive from PipelineBase");
+//   }
+
+//   PipelineSpinner(const PipelineSpinner&) = delete;
+//   PipelineSpinner& operator=(const PipelineSpinner&) = delete;
+
+//   PipelineSpinner(PipelineSpinner&&) = delete;
+//   PipelineSpinner& operator=(PipelineSpinner&&) = delete;
+
+//   ~PipelineSpinner() noexcept
+//   {
+//     shutdown();
+//   }
+
+//   void start()
+//   {
+//     if (shutdown_ || spinner_) {
+//       return;
+//     }
+
+//     spinner_ = impl_->makeSpinner();
+//   }
+
+//   void shutdown() noexcept
+//   {
+//     if (shutdown_) {
+//       return;
+//     }
+
+//     shutdown_ = true;
+
+//     // Shut down the pipeline first.
+//     try {
+//       impl_->shutdownPipeline();
+//     } catch (...) {
+//       // Destruction and shutdown must not propagate exceptions.
+//     }
+
+//     // Then shut down and release the spinner.
+//     if (spinner_) {
+//       try {
+//         spinner_->shutdown();
+//       } catch (...) {
+//         // Destruction and shutdown must not propagate exceptions.
+//       }
+
+//       spinner_.reset();
+//     }
+//   }
+
+// private:
+//   struct Impl
+//   {
+//     virtual ~Impl() = default;
+
+//     virtual Spinner::UniquePtr makeSpinner() const = 0;
+//     virtual void shutdownPipeline() = 0;
+//   };
+
+//   template<typename DERIVED_PIPELINE>
+//   struct ImplT final : Impl
+//   {
+//     explicit ImplT(DERIVED_PIPELINE& pipeline)
+//       : pipeline_(&pipeline)
+//     {}
+
+//     Spinner::UniquePtr makeSpinner() const override
+//     {
+//       return std::make_unique<dyno::Spinner>(
+//         [pipeline = pipeline_] {
+//           pipeline->spin();
+//         },
+//         pipeline_->moduleName() + "-spinner");
+//     }
+
+//     void shutdownPipeline() override
+//     {
+//       pipeline_->shutdown();
+//     }
+
+//     DERIVED_PIPELINE* pipeline_;
+//   };
+
+// private:
+//   std::unique_ptr<Impl> impl_;
+//   Spinner::UniquePtr spinner_;
+
+//   bool shutdown_{false};
+// };
+
+// class PipelineSpinnerContainer
+// {
+// public:
+//   PipelineSpinnerContainer() = default;
+
+//   PipelineSpinnerContainer(const PipelineSpinnerContainer&) = delete;
+//   PipelineSpinnerContainer& operator=(const PipelineSpinnerContainer&) =
+//   delete;
+
+//   PipelineSpinnerContainer(PipelineSpinnerContainer&&) = delete;
+//   PipelineSpinnerContainer& operator=(PipelineSpinnerContainer&&) = delete;
+
+//   ~PipelineSpinnerContainer() noexcept
+//   {
+//     shutdown();
+//   }
+
+//   template<typename DERIVED_PIPELINE>
+//   PipelineSpinner& add(DERIVED_PIPELINE& pipeline)
+//   {
+//     if (shutdown_) {
+//       throw std::logic_error(
+//         "Cannot add a pipeline to a shut-down PipelineSpinnerContainer");
+//     }
+
+//     auto spinner = std::make_unique<PipelineSpinner>(pipeline);
+
+//     auto& result = *spinner;
+//     spinners_.push_back(std::move(spinner));
+
+//     return result;
+//   }
+
+//   void start()
+//   {
+//     if (shutdown_ || started_) {
+//       return;
+//     }
+
+//     try {
+//       // Start in insertion order.
+//       for (auto& spinner : spinners_) {
+//         spinner->start();
+//       }
+
+//       started_ = true;
+//     } catch (...) {
+//       // Roll back partial startup in reverse order.
+//       shutdown();
+//       throw;
+//     }
+//   }
+
+//   void shutdown() noexcept
+//   {
+//     if (shutdown_) {
+//       return;
+//     }
+
+//     shutdown_ = true;
+
+//     // Shutdown in reverse insertion order.
+//     for (auto it = spinners_.rbegin(); it != spinners_.rend(); ++it) {
+//       (*it)->shutdown();
+//     }
+
+//     spinners_.clear();
+//     started_ = false;
+//   }
+
+//   std::size_t size() const noexcept
+//   {
+//     return spinners_.size();
+//   }
+
+// private:
+//   std::vector<std::unique_ptr<PipelineSpinner>> spinners_;
+
+//   bool started_{false};
+//   bool shutdown_{false};
+// };
 
 }  // namespace dyno
