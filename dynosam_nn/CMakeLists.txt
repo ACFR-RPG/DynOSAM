@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.17 FATAL_ERROR)
 
-project(dynosam_nn LANGUAGES C CXX CUDA)
+# project(dynosam_nn LANGUAGES C CXX CUDA)
+project(dynosam_nn LANGUAGES C CXX)
 
 set(CMAKE_C_FLAGS "-Wall -Wextra  -O3")
 set(CMAKE_CXX_FLAGS "-Wall -Wextra -O3")
@@ -42,6 +43,33 @@ option(DYNOSAM_NN_USE_TRT "Build with TensorRT" ON)
 find_package(CUDAToolkit)
 find_package(TensorRT COMPONENTS onnxparser infer_plugin)
 
+include(CheckLanguage)
+
+# This was added when testing on ORIN under jp7. For some reason we end up with cuda versions
+# 12 (under usr/cuda) and 13 (under usr/local/cuda). We want to compile with 13 (at least on jp7)
+# so it matches with the cuda compataible with the actual hardware and below is the temporary solution 
+# i.e explicitly point it to the user installed cuda. This seems like a pretty silly way to do it.
+# but also maybe its better to always use the user installed version?
+# Prefer the CUDA toolkit installed under /usr/local/cuda.
+if(NOT DEFINED CMAKE_CUDA_COMPILER)
+    if(EXISTS "/usr/local/cuda/bin/nvcc")
+        set(CMAKE_CUDA_COMPILER "/usr/local/cuda/bin/nvcc"
+            CACHE FILEPATH "CUDA compiler")
+    endif()
+endif()
+
+check_language(CUDA)
+
+if(CMAKE_CUDA_COMPILER)
+    enable_language(CUDA)
+
+    find_package(CUDAToolkit REQUIRED)
+
+    message(WARNING
+        "Found CUDA ${CUDAToolkit_VERSION} "
+        "at ${CUDAToolkit_ROOT}: ${CMAKE_CUDA_COMPILER}")
+endif()
+
 set(ENABLE_TENSORRT_CXX_VALUE 1)
 if(DYNOSAM_NN_USE_TRT AND (NOT CUDAToolkit_FOUND OR NOT TensorRT_FOUND))
   message(WARNING "TensorRT is required for inference to run!")
@@ -58,6 +86,11 @@ elseif(NOT DYNOSAM_NN_USE_TRT)
 endif()
 
 string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" SYSTEM_ARCH_LOWER)
+
+# set(CMAKE_CUDA_COMPILER "/usr/local/cuda/bin/nvcc"
+#     CACHE FILEPATH "CUDA compiler")
+
+enable_language(CUDA)
 
 ## --- 1. Detect and Set CUDA Architecture ---
 if (SYSTEM_ARCH_LOWER MATCHES "^(x86_64|amd64)$")
