@@ -21,7 +21,7 @@ services:
       NVIDIA_DISABLE_REQUIRE: true
       ROS_DOMAIN_ID: "${ROS_DOMAIN_ID:-0}"
       RMW_IMPLEMENTATION: rmw_zenoh_cpp
-      ZENOH_CONFIG_OVERRIDE: "transport/link/tx/queue/congestion_control/drop/wait_before_drop=1000000"
+      ZENOH_CONFIG_OVERRIDE: 'transport/shared_memory/enabled=true;transport/link/tx/queue/congestion_control/drop/wait_before_drop=1000000'
       ZENOH_ROUTER_CONFIG_URI: /root/.config/zenoh_config_local.json5
 
     env_file:
