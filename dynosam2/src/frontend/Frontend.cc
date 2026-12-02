@@ -109,12 +109,15 @@ void Frontend::solveVisualOdometry(
     }
   }
 
-  VLOG(10) << "Prev landmarks from map: "
-           << previous_landmarks_C_map.numLandmarks();
-  LandmarkMap previous_landmarks_C =
-      (previous_landmarks_C_map.numLandmarks() > 30
-           ? previous_landmarks_C_map
-           : previous_landmarks_C_prev);
+  // VLOG(10) << "Prev landmarks from map: "
+  //          << previous_landmarks_C_map.numLandmarks();
+  // LandmarkMap previous_landmarks_C =
+  //     (previous_landmarks_C_map.numLandmarks() > 30
+  //          ? previous_landmarks_C_map
+  //          : previous_landmarks_C_prev);
+  // LOG(10) << "Prev landmarks from map: "
+  //          << previous_landmarks_C_map.numLandmarks();
+  LandmarkMap previous_landmarks_C = previous_landmarks_C_prev;
 
   FrameAbsoluteAdaptor adapter(camera_, geometry, previous_landmarks_C,
                                features);
