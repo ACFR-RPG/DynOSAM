@@ -180,7 +180,7 @@ class Subscriber : public DataReader {
 
   // Images types to function that loads and processes the image correctly
   // according to the expected stream type
-  std::map<StreamConfig::Types, ReadImageFunc> read_image_functions_;
+  std::unordered_map<StreamConfig::Types, ReadImageFunc> read_image_functions_;
 };
 
 }  // namespace dyno

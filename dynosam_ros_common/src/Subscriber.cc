@@ -133,10 +133,6 @@ void Subscriber::shutdown() {
   if (imu_sub_) {
     imu_sub_.reset();
   }
-
-  // if (ground_truth_sub_) {
-  //   ground_truth_sub_.reset();
-  // }
 }
 
 CanonicalSensorRig::Ptr Subscriber::sensorRig() const { return sensor_system_; }
