@@ -14,6 +14,17 @@ DoGraphEstimator& SlamBackend::allocateDoEstimator(dyno::ObjectId object_id) {
   return object_estimators_.at(object_id);
 }
 
+dyno::ObjectIds SlamBackend::getObjectIds() const {
+  std::vector<dyno::ObjectId> keys;
+  keys.reserve(object_estimators_.size());
+
+  std::transform(object_estimators_.begin(), object_estimators_.end(),
+                 std::back_inserter(keys),
+                 [](const auto& pair) { return pair.first; });
+
+  return keys;
+}
+
 bool SlamBackend::hasObjectEstimator(dyno::ObjectId object_id) const {
   return object_estimators_.find(object_id) != object_estimators_.end();
 }

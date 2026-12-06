@@ -95,6 +95,8 @@ class DoGraph : public BaGraphStates<DOGraphState> {
   /// @return
   const Velocity3& getVelocity(dyno::FrameId frame_id) const;
 
+  Timestamp getTimestamp(dyno::FrameId frame_id) const;
+
   // TODo: and how to remove in the full graph as well?
   size_t removeOutliersByDetection(const VioGraph& vio_graph);
 

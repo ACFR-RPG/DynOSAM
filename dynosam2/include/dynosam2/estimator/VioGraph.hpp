@@ -81,6 +81,8 @@ class VioGraph : public BaGraphStates<VioGraphState> {
   /// @return
   // const Velocity3& getBodyVelocity(dyno::FrameId frame_id) const;
 
+  Timestamp getTimestamp(dyno::FrameId frame_id) const;
+
   bool getMapPoint(dyno::TrackletId id, MapPoint& map_point) const;
   size_t getMapPoints(MapPointVector& map_points) const;
   size_t getMapPoints(MapPoints& map_points) const;

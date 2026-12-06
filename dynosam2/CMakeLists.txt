@@ -62,6 +62,7 @@ add_library(${PROJECT_NAME} SHARED
   src/common/Types.cc
   src/common/DynamicSlamInterface.cc
   src/common/Parameters.cc
+  src/common/OutputTrajectory.cc
 
   src/estimator/BaGraph.cc
   src/estimator/VioGraph.cc

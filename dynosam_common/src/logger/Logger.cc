@@ -99,7 +99,7 @@ OfstreamWrapper::OfstreamWrapper(const std::string& filename,
 // This destructor will directly close the log file when the wrapper is
 // destructed. So no need to explicitly call .close();
 OfstreamWrapper::~OfstreamWrapper() {
-  VLOG(20) << "Closing output file: " << filename_.c_str();
+  VLOG(50) << "Closing output file: " << filename_.c_str();
   ofstream_.flush();
   ofstream_.close();
 }
@@ -111,18 +111,24 @@ void OfstreamWrapper::closeAndOpenLogFile() {
   OpenFile(output_path_ + '/' + filename_, &ofstream_, false);
 }
 
-bool OfstreamWrapper::WriteOutCsvWriter(const CsvWriter& csv,
-                                        const std::string& filename) {
+OfstreamWrapper::WriteResult OfstreamWrapper::WriteOutCsvWriter(
+    const CsvWriter& csv, const std::string& filename) {
+  // check if anything has been written to the csv writer first; if not dont
+  // write to file
+  if (!csv.hasContent()) {
+    return WriteResult::NoEntries;
+  }
   // set append mode to false as we never want to write over the top of a csv
   // file as this will upset the header
   OfstreamWrapper ofsw(filename, false);
-  return csv.write(ofsw.ofstream_);
+  return csv.write(ofsw.ofstream_) ? WriteResult::Success
+                                   : WriteResult::Failure;
 }
 
 void OfstreamWrapper::openLogFile(bool open_file_in_append_mode) {
   CHECK(!filename_.empty());
   CHECK(!output_path_.empty());
-  LOG(INFO) << "Opening output file: " << filename_.c_str();
+  VLOG(50) << "Opening output file: " << filename_.c_str();
 
   try {
     const std::string full_file_path = this->getFilePath();
@@ -146,13 +152,23 @@ fs::path OfstreamWrapper::getFilePath() const {
   return fs_out_path / fs::path(filename_);
 }
 
+void WriteOfstreamWrapperWithLoging(const CsvWriter& csv,
+                                    const std::string& filename) {
+  const auto written_result = OfstreamWrapper::WriteOutCsvWriter(csv, filename);
+  if (written_result == OfstreamWrapper::WriteResult::Success) {
+    VLOG(5) << "Written logging file: " << filename;
+  } else if (written_result == OfstreamWrapper::WriteResult::Failure) {
+    VLOG(5) << "Failed to write logging file: " << filename;
+  }
+}
+
 CsvWriterToFile::CsvWriterToFile(const std::string& file,
                                  const CsvHeader& header,
                                  const std::string& seperator)
     : CsvWriter(header, seperator), file_(file) {}
 
 CsvWriterToFile::~CsvWriterToFile() {
-  OfstreamWrapper::WriteOutCsvWriter(*this, file_);
+  WriteOfstreamWrapperWithLoging(*this, file_);
 }
 
 }  // namespace dyno

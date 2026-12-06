@@ -68,6 +68,14 @@ class CsvHeader : public std::vector<std::string> {
         std::forward_as_tuple(args...));
   }
 
+  // Construct from an existing vector.
+  CsvHeader(const std::vector<std::string>& headers)
+      : std::vector<std::string>(headers) {}
+
+  // Move construct from an existing vector.
+  CsvHeader(std::vector<std::string>&& headers)
+      : std::vector<std::string>(std::move(headers)) {}
+
   std::string toString(const std::string& seperator = " ") const {
     std::stringstream ss;
     size_t i = 0;
@@ -280,6 +288,15 @@ class CsvWriter {
 
   CsvWriter(const CsvHeader& header, const std::string& seperator = ",");
   virtual ~CsvWriter();
+
+  /**
+   * @brief Checks if content has been written to the CsvWriter (but not if the
+   * data has been written to file!)
+   *
+   * @return true
+   * @return false
+   */
+  bool hasContent() const;
 
   CsvWriter& add(const char* str);
   CsvWriter& add(char* str);

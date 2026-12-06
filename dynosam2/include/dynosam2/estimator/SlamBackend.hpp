@@ -6,6 +6,7 @@
 #include "dynosam2/estimator/DoGraph.hpp"
 #include "dynosam2/estimator/FullGraph.hpp"
 #include "dynosam2/estimator/VioGraph.hpp"
+#include "dynosam_common/Trajectories.hpp"
 #include "dynosam_common/Types.hpp"
 #include "dynosam_sensors/Camera.hpp"
 
@@ -29,6 +30,10 @@ class SlamBackend {
   }
 
   bool hasObjectEstimator(dyno::ObjectId object_id) const;
+
+  /// @brief Get all the ObjectId's seen
+  /// @return
+  dyno::ObjectIds getObjectIds() const;
 
   const gtsam::Pose3& getVioPose(dyno::FrameId frame_id) const;
 

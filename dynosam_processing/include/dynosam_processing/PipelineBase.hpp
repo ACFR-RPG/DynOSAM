@@ -592,6 +592,27 @@ class PipelineModule<INPUT, EmptyPayload> : public PipelineModuleCommon<INPUT> {
   virtual void process(const InputConstSharedPtr& input) = 0;
 };
 
+template <typename INPUT>
+class FunctionalSIMOPipelineModule<INPUT, EmptyPayload>
+    : public SIMOPipelineModule<INPUT, EmptyPayload> {
+ public:
+  using Base = SIMOPipelineModule<INPUT, EmptyPayload>;
+  using typename Base::InputConstSharedPtr;
+  using typename Base::InputQueue;
+
+  using ProcessFunc = std::function<void(const InputConstSharedPtr&)>;
+
+  FunctionalSIMOPipelineModule(const std::string& module_name,
+                               InputQueue* input_queue, const ProcessFunc& func,
+                               bool parallel_run = true)
+      : Base(module_name, input_queue, parallel_run), func_(func) {}
+
+  void process(const InputConstSharedPtr& input) override { func_(input); }
+
+ private:
+  ProcessFunc func_;
+};
+
 }  // namespace dyno
 
 #include "dynosam_processing/PipelineBase-inl.hpp"

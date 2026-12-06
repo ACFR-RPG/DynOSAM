@@ -70,6 +70,21 @@ class States {
     return stateByAgeImpl(states_, frame_id, age, state);
   }
 
+  /**
+   * @brief Get all frame ids (in order) associated with each state
+   *
+   * @return std::vector<dyno::FrameId>
+   */
+  std::vector<dyno::FrameId> getFrameIdStates() const {
+    std::vector<dyno::FrameId> keys;
+    keys.reserve(states_.size());
+
+    std::transform(states_.begin(), states_.end(), std::back_inserter(keys),
+                   [](const auto& pair) { return pair.first; });
+
+    return keys;
+  }
+
  protected:
   State& lastState() { return states_.rbegin()->second; }
   const State& lastState() const { return states_.rbegin()->second; }

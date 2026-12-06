@@ -9,36 +9,31 @@
 
 namespace dyno {
 
+static inline const CsvWriterToFile CreateCsvWriter(
+    const std::string& module_name, const std::string file_name,
+    const std::vector<std::string>& header);
+
 EstimationModuleLogger::EstimationModuleLogger(const std::string& module_name)
     : module_name_(module_name),
-      object_pose_file_name_(module_name_ + "_object_pose_log.csv"),
-      object_motion_file_name_(module_name_ + "_object_motion_log.csv"),
-      camera_pose_file_name_(module_name_ + "_camera_pose_log.csv"),
-      map_points_file_name_(module_name_ + "_map_points_log.csv") {
-  camera_pose_csv_ = std::make_unique<CsvWriter>(CsvHeader(
-      "timestamp", "frame_id", "tx", "ty", "tz", "qx", "qy", "qz", "qw",
-      "gt_tx", "gt_ty", "gt_tz", "gt_qx", "gt_qy", "gt_qz", "gt_qw"));
+      object_pose_csv_(
+          CreateCsvWriter(module_name, "_object_pose_log.csv",
+                          {"timestamp", "frame_id", "object_id", "tx", "ty",
+                           "tz", "qx", "qy", "qz", "qw", "gt_tx", "gt_ty",
+                           "gt_tz", "gt_qx", "gt_qy", "gt_qz", "gt_qw"})),
+      object_motion_csv_(
+          CreateCsvWriter(module_name, "_object_motion_log.csv",
+                          {"timestamp", "frame_id", "object_id", "tx", "ty",
+                           "tz", "qx", "qy", "qz", "qw", "gt_tx", "gt_ty",
+                           "gt_tz", "gt_qx", "gt_qy", "gt_qz", "gt_qw"})),
+      camera_pose_csv_(CreateCsvWriter(
+          module_name, "_camera_pose_log.csv",
+          {"timestamp", "frame_id", "tx", "ty", "tz", "qx", "qy", "qz", "qw",
+           "gt_tx", "gt_ty", "gt_tz", "gt_qx", "gt_qy", "gt_qz", "gt_qw"})),
+      map_points_csv_(CreateCsvWriter(module_name, "_map_points_log.csv",
+                                      {"frame_id", "object_id", "tracklet_id",
+                                       "x_world", "y_world", "z_world"})) {}
 
-  object_pose_csv_ = std::make_unique<CsvWriter>(CsvHeader(
-      "timestamp", "frame_id", "object_id", "tx", "ty", "tz", "qx", "qy", "qz",
-      "qw", "gt_tx", "gt_ty", "gt_tz", "gt_qx", "gt_qy", "gt_qz", "gt_qw"));
-
-  object_motion_csv_ = std::make_unique<CsvWriter>(CsvHeader(
-      "timestamp", "frame_id", "object_id", "tx", "ty", "tz", "qx", "qy", "qz",
-      "qw", "gt_tx", "gt_ty", "gt_tz", "gt_qx", "gt_qy", "gt_qz", "gt_qw"));
-
-  map_points_csv_ = std::make_unique<CsvWriter>(CsvHeader(
-      "frame_id", "object_id", "tracklet_id", "x_world", "y_world", "z_world"));
-}
-
-EstimationModuleLogger::~EstimationModuleLogger() {
-  LOG(INFO) << "Writing out " << module_name_ << " logger...";
-  OfstreamWrapper::WriteOutCsvWriter(*object_pose_csv_, object_pose_file_name_);
-  OfstreamWrapper::WriteOutCsvWriter(*object_motion_csv_,
-                                     object_motion_file_name_);
-  OfstreamWrapper::WriteOutCsvWriter(*camera_pose_csv_, camera_pose_file_name_);
-  OfstreamWrapper::WriteOutCsvWriter(*map_points_csv_, map_points_file_name_);
-}
+EstimationModuleLogger::~EstimationModuleLogger() {}
 
 size_t EstimationModuleLogger::logObjectTrajectory(
     FrameId frame_id, const MultiObjectTrajectories& object_trajectories,
@@ -115,7 +110,7 @@ bool EstimationModuleLogger::logCameraPoseEntry(
     pose_gt = gt_packet_k.X_world_;
   }
 
-  logCameraSE3(*camera_pose_csv_, pose_est, pose_gt, timestamp, frame_id);
+  logCameraSE3(camera_pose_csv_, pose_est, pose_gt, timestamp, frame_id);
   return true;
 }
 
@@ -134,8 +129,8 @@ void EstimationModuleLogger::logPoints(FrameId frame_id,
           "Cannot log object point in the object reference frame");
     }
 
-    *map_points_csv_ << frame_id << object_id << tracklet_id << lmk_world(0)
-                     << lmk_world(1) << lmk_world(2);
+    map_points_csv_ << frame_id << object_id << tracklet_id << lmk_world(0)
+                    << lmk_world(1) << lmk_world(2);
   }
 }
 
@@ -152,8 +147,8 @@ void EstimationModuleLogger::logMapPoints(
           "Failure in logMapPoints(): Map point is not in the GLOBAL frame");
     }
 
-    *map_points_csv_ << frame_id << object_id << tracklet_id << lmk_world(0)
-                     << lmk_world(1) << lmk_world(2);
+    map_points_csv_ << frame_id << object_id << tracklet_id << lmk_world(0)
+                    << lmk_world(1) << lmk_world(2);
   }
 }
 
@@ -201,10 +196,10 @@ bool EstimationModuleLogger::logObjectTrajectoryEntry(
     pose_gt = object_ground_truth->L_world_;
   }
 
-  logObjectSE3(*object_motion_csv_, motion_est, motion_gt, timestamp, frame_id,
+  logObjectSE3(object_motion_csv_, motion_est, motion_gt, timestamp, frame_id,
                object_id);
 
-  logObjectSE3(*object_pose_csv_, pose_est, pose_gt, timestamp, frame_id,
+  logObjectSE3(object_pose_csv_, pose_est, pose_gt, timestamp, frame_id,
                object_id);
 
   return true;
@@ -257,6 +252,13 @@ void EstimationModuleLogger::logCameraSE3(CsvWriter& writer,
          << se3_est.z() << quat_est.x() << quat_est.y() << quat_est.z()
          << quat_est.w() << se3_gt.x() << se3_gt.y() << se3_gt.z()
          << gt_quat.x() << gt_quat.y() << gt_quat.z() << gt_quat.w();
+}
+
+const CsvWriterToFile CreateCsvWriter(const std::string& module_name,
+                                      const std::string file_name,
+                                      const std::vector<std::string>& header) {
+  const std::string file = module_name + file_name;
+  return CsvWriterToFile(file, CsvHeader(header));
 }
 
 }  // namespace dyno
