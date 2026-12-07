@@ -23,7 +23,7 @@ def generate_launch_description():
     #     name='robot_state_publisher',
     #     output='screen',
     #     parameters=[{'robot_description': robot_description_raw}]
-    # )
+    # )image_queue_size
 
 
     return LaunchDescription([
@@ -40,6 +40,7 @@ def generate_launch_description():
         DeclareLaunchArgument("rescale_height", default_value="480", description="Image height to rescale to"),
         DeclareLaunchArgument("odom_frame", default_value="odom", description="ROS odom frame"),
         DeclareLaunchArgument("base_frame", default_value="camera_link", description="ROS base frame (the estimation frame)"),
+        DeclareLaunchArgument("image_queue_size", default_value="1000", description="Size of image queues"),
         # robot_state_publisher_node,
         DynosamNode(
                 package="dynosam2_ros",
@@ -60,7 +61,8 @@ def generate_launch_description():
                     {"base_frame": LaunchConfiguration("base_frame")},
                     {"odom_frame": LaunchConfiguration("odom_frame")},
                     {"depth_scale": LaunchConfiguration("depth_scale")},
-                    {"v": LaunchConfiguration("v")}
+                    {"v": LaunchConfiguration("v")},
+                    {"image_queue_size": LaunchConfiguration("image_queue_size")}
                 ],
                 remappings=[
                     ("rgb/camera_info", LaunchConfiguration("camera_info_topic")),

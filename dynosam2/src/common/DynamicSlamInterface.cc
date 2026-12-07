@@ -158,8 +158,8 @@ bool DynamicSlamDiagnostics::run(dyno::DiagnosticsStatus& status) {
     status.add("Pipeline lifetime mean period (ms)", lifetime_mean);
 
     if (interval_samples > 0) {
-      status.add("Processing rolling mean period (ms)", rolling_mean);
-      status.add("Processing rolling stddev period (ms)", rolling_stddev);
+      status.add("Pipeline rolling mean period (ms)", rolling_mean);
+      status.add("Pipeline rolling stddev period (ms)", rolling_stddev);
 
       pipeline_output_mean_ms = rolling_mean;
     }

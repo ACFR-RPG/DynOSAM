@@ -2,6 +2,7 @@
 #include <filesystem>
 
 #include "dynosam2/DynamicSlam.hpp"
+#include "dynosam2/common/OutputTrajectory.hpp"
 #include "dynosam2/common/Parameters.hpp"
 #include "dynosam2/common/StateEstimate.hpp"
 #include "dynosam2_ros/DynamicSlamVisualizerRos.hpp"
@@ -33,6 +34,7 @@ struct Dynosam2Node::Impl {
   bool isOnline();
 
   void shutdown();
+  void handleProcessShutdown();
 
   /**
    * @brief Construct the necessary file paths to load all configs from a
@@ -78,14 +80,25 @@ struct Dynosam2Node::Impl {
   // Viz and pipeline!
   DynamicSlamVisualizerRos::UniquePtr viz_;
 
+  OutputTrajectory::Ptr output_trajectory_;
+  typedef dyno::FunctionalSIMOPipelineModule<PublicationData,
+                                             dyno::EmptyPayload>
+      OutputTrajectoryPipeline;
+  OutputTrajectoryPipeline::UniquePtr output_trajectory_pipeline_;
+
   dyno::Spinner::UniquePtr data_interface_spinner_;
   dyno::Spinner::UniquePtr pipeline_spinner_;
   dyno::Spinner::UniquePtr viz_spinner_;
+  dyno::Spinner::UniquePtr output_trajectory_spinner_;
 
   dyno::ImageDisplayQueue display_queue_;
   PublicationDataQueue publication_queue_;
 
   std::atomic_bool are_pipelines_okay_{true};
+  std::atomic_bool shutdown_started_{false};
+
+  rclcpp::PreShutdownCallbackHandle pre_shutdown_handle_;
+  std::mutex lifecycle_mutex_;
 };
 
 }  // namespace dyno2

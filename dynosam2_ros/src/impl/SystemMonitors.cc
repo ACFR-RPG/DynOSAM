@@ -18,6 +18,42 @@ inline std::string dyno::to_string(const dyno2::SystemState& state) {
 
 namespace dyno2 {
 
+MemoryUsage MemoryUsage::getCurrent() {
+  std::ifstream file("/proc/self/status");
+
+  MemoryUsage usage;
+  if (!file.is_open()) {
+    usage.is_valid = false;
+    return usage;
+  }
+
+  usage.is_valid = true;
+  std::string line;
+
+  while (std::getline(file, line)) {
+    std::istringstream stream(line);
+    std::string key;
+    std::size_t value = 0;
+
+    if (!(stream >> key >> value)) {
+      continue;
+    }
+
+    if (key == "VmSize:") {
+      usage.virtual_memory_kb = value;
+    } else if (key == "VmRSS:") {
+      usage.resident_memory_kb = value;
+    } else if (key == "VmHWM:") {
+      usage.peak_resident_memory_kb = value;
+    } else if (key == "VmPeak:") {
+      usage.peak_virtual_memory_kb = value;
+    } else if (key == "VmData:") {
+      usage.data_memory_kb = value;
+    }
+  }
+  return usage;
+}
+
 std::ostream& operator<<(std::ostream& os, SystemState state) {
   os << dyno::to_string(state);
   return os;
@@ -38,7 +74,7 @@ void LifecycleMonitor::recordHeartBeat() {
 
 bool LifecycleMonitor::run(dyno::DiagnosticsStatus& status) {
   status.name = "Lifecycle Monitor";
-  status.values.insert2("Status", dyno::to_string(system_state_));
+  status.add("Status", dyno::to_string(system_state_));
 
   const auto elapsed = last_processing_time_ - startup_time_;
 
@@ -52,8 +88,32 @@ bool LifecycleMonitor::run(dyno::DiagnosticsStatus& status) {
      << std::setw(2) << minutes.count() << ":" << std::setw(2)
      << seconds.count();
 
-  status.values.insert2("Uptime", ss.str());
-  status.values.insert2("Sensor Mode", sensor_mode_);
+  status.add("Uptime", ss.str());
+  status.add("Sensor Mode", sensor_mode_);
+
+  std::ostringstream memory_stream;
+  const MemoryUsage memory = MemoryUsage::getCurrent();
+  const double current_rss = MemoryUsage::toMB(memory.resident_memory_kb);
+  memory_stream << current_rss << " MiB";
+
+  if (previous_memory_usage_) {
+    const double previous_rss =
+        MemoryUsage::toMB(previous_memory_usage_.resident_memory_kb);
+
+    const double relative_change_percent =
+        previous_rss > 0.0
+            ? ((current_rss - previous_rss) / previous_rss) * 100.0
+            : 0.0;
+    std::ostringstream change_stream;
+    change_stream << std::showpos << std::fixed << std::setprecision(2)
+                  << relative_change_percent << "%";
+
+    const std::string relative_change = change_stream.str();
+    memory_stream << " (change: " << relative_change << ")";
+  }
+  previous_memory_usage_ = memory;
+  status.add("RAM", memory_stream.str());
+
   status.level = dyno::DiagnosticsStatus::Level::Okay;
   return true;
 }

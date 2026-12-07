@@ -1,3 +1,5 @@
+#pragma once
+
 #include "dynosam_common/Trajectories.hpp"
 #include "dynosam_common/logger/Logger.hpp"
 #include "dynosam_common/utils/CsvParser.hpp"
@@ -75,15 +77,10 @@ class EstimationModuleLogger {
 
  protected:
   const std::string module_name_;
-  const std::string object_pose_file_name_;
-  const std::string object_motion_file_name_;
-  const std::string camera_pose_file_name_;
-  const std::string map_points_file_name_;
-
-  CsvWriter::UniquePtr object_pose_csv_;
-  CsvWriter::UniquePtr object_motion_csv_;
-  CsvWriter::UniquePtr camera_pose_csv_;
-  CsvWriter::UniquePtr map_points_csv_;
+  CsvWriterToFile object_pose_csv_;
+  CsvWriterToFile object_motion_csv_;
+  CsvWriterToFile camera_pose_csv_;
+  CsvWriterToFile map_points_csv_;
 };
 
 }  // namespace dyno

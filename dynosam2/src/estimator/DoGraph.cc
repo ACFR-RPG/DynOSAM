@@ -168,6 +168,10 @@ const Velocity3& DoGraph::getVelocity(dyno::FrameId frame_id) const {
   return states_.at(frame_id).velocity_W;
 }
 
+Timestamp DoGraph::getTimestamp(dyno::FrameId frame_id) const {
+  return this->state(frame_id).timestamp;
+}
+
 size_t DoGraph::removeOutliersByDetection(const VioGraph& vio_graph) {
   struct ReprojectionStats {
     // Geometric validity

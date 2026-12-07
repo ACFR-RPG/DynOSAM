@@ -1,2 +1,3 @@
 --use_fullgraph=false
---estimate_dynamic_objects=true
+--estimate_dynamic_objects=false
+--log_trajectories=false

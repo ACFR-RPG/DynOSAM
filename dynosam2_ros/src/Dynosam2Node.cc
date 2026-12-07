@@ -64,8 +64,21 @@ Dynosam2Node::Impl::Impl(rclcpp::Node& node) : node_(node), params_path_(node) {
   auto lifecycle_monitor = std::make_shared<LifecycleMonitor>();
   diagnostics_updater_->registerTask("ROS2 Application", lifecycle_monitor);
 
-  PipelineParameters system_paramters;
-  loadParameters(system_paramters);
+  PipelineParameters system_parameters;
+  loadParameters(system_parameters);
+
+  auto context = node_.get_node_options().context();
+  // Register the pre-shutdown callback and store the handle
+  pre_shutdown_handle_ =
+      context->add_pre_shutdown_callback([&, lifecycle_monitor]() {
+        RCLCPP_INFO_STREAM(node_.get_logger(),
+                           "Shutdown callback recieved for Dynosam2 node: "
+                           "beginning shutdown!");
+
+        lifecycle_monitor->setState(SystemState::SHUTTING_DOWN);
+        diagnostics_updater_->forceUpdate();
+        handleProcessShutdown();
+      });
 
   // load dataset reader
   const bool is_online = isOnline();
@@ -79,7 +92,7 @@ Dynosam2Node::Impl::Impl(rclcpp::Node& node) : node_(node), params_path_(node) {
                           .finish();
 
     dyno::SensorMode sensor_mode(mode_param.get<std::string>());
-    reconfigure(sensor_mode, system_paramters);
+    reconfigure(sensor_mode, system_parameters);
 
     lifecycle_monitor->setSensorMode(sensor_mode.rawSensorMode());
 
@@ -105,7 +118,9 @@ Dynosam2Node::Impl::Impl(rclcpp::Node& node) : node_(node), params_path_(node) {
     sensor_system->finalise();
 
     // Attempt initial pose alignmnet (only valid if IMU provided)
-    system_paramters.frontend.attempt_initial_pose_alignment = true;
+    system_parameters.frontend.attempt_initial_pose_alignment = true;
+    // Assume we don't get ground truth with online system
+    system_parameters.debug.log_trajectories = false;
 
     // do better with the subnodes
     dyno::SubscriberParams subscriber_params;
@@ -130,7 +145,7 @@ Dynosam2Node::Impl::Impl(rclcpp::Node& node) : node_(node), params_path_(node) {
 
     // we assume we are already aligned with the ground truth from the datasets
     // so skip initial alignment step
-    system_paramters.frontend.attempt_initial_pose_alignment = false;
+    system_parameters.frontend.attempt_initial_pose_alignment = false;
   }
   CHECK_NOTNULL(data_reader_);
 
@@ -138,7 +153,7 @@ Dynosam2Node::Impl::Impl(rclcpp::Node& node) : node_(node), params_path_(node) {
   CHECK_NOTNULL(sensor_rig);
 
   //   / setup slam
-  slam_ = std::make_shared<DynamicSlam>(system_paramters, sensor_rig);
+  slam_ = std::make_shared<DynamicSlam>(system_parameters, sensor_rig);
   auto slam_diagnostics = slam_->getDiagnostics();
   diagnostics_updater_->registerTask("Dynamic SLAM", slam_diagnostics);
 
@@ -187,6 +202,7 @@ Dynosam2Node::Impl::Impl(rclcpp::Node& node) : node_(node), params_path_(node) {
           msg.clock = dyno::ros::toRosTime(image_container->timestamp());
           CHECK_NOTNULL(clock_pub)->publish(msg);
         });
+
   } else {
     // this function is called prior to the image container being pushed onto
     // the processing queue and therefore is a very-good approximation of the
@@ -209,8 +225,6 @@ Dynosam2Node::Impl::Impl(rclcpp::Node& node) : node_(node), params_path_(node) {
                                                     &input_queue_, slam_);
 
   pipeline_->parallelRun(kRunParallel);
-  // send to viz
-  // pipeline_->registerOutputQueue(&output_queue_);
 
   using ExceptionShutdownContext = dyno::PipelineBase::ExceptionShutdownContext;
   auto on_pipeline_exception_callback =
@@ -219,7 +233,7 @@ Dynosam2Node::Impl::Impl(rclcpp::Node& node) : node_(node), params_path_(node) {
             node_.get_logger(),
             "Pipeline " << context.name
                         << " encountered exception: " << context.e.what());
-        are_pipelines_okay_ = false;
+        are_pipelines_okay_.exchange(false, std::memory_order_acq_rel);
       };
   // if SLAM failed with any exception, propogate error and kill the Node
   // safetly
@@ -255,26 +269,48 @@ Dynosam2Node::Impl::Impl(rclcpp::Node& node) : node_(node), params_path_(node) {
   data_interface_spinner_ = makePipelineSpinner(data_interface_);
   pipeline_spinner_ = makePipelineSpinner(pipeline_);
 
+  if (system_parameters.debug.log_trajectories) {
+    RCLCPP_INFO_STREAM(node_.get_logger(),
+                       "Writing output trajectory log files!");
+    output_trajectory_ = std::make_shared<OutputTrajectory>(&estimator);
+    output_trajectory_->setGroundTruth(data_interface_->getSharedGroundTruth());
+
+    output_trajectory_pipeline_ = std::make_unique<OutputTrajectoryPipeline>(
+        "trajectory-writer", &publication_queue_,
+        [output_trajectory = output_trajectory_](
+            const PublicationData::ConstPtr& input) -> void {
+          output_trajectory->logOdometries(input);
+        },
+        kRunParallel);
+    output_trajectory_spinner_ =
+        makePipelineSpinner(output_trajectory_pipeline_);
+  }
+
   lifecycle_monitor->setState(SystemState::RUNNING);
 
-  // must obtain monitor by copy
-  auto spinOnce = [&, lifecycle_monitor]() -> void {
-    // spin while there is work to do!
-    // TODO: and SLAM is still running!!
-    auto context = node_.get_node_options().context();
+  // must obtain monitor and context by copy
+  auto spinOnce = [&, lifecycle_monitor, context]() -> void {
+    // lock mutex here, if we're in the handleProcessShutdown we will then block
+    // until shutdown has occured at which point the shutdown_started_ will
+    // return true!
+    std::unique_lock<std::mutex> lock(lifecycle_mutex_);
+    // ctr-c has been recieved and we've already started to shutdown!
+    if (shutdown_started_.load()) {
+      return;
+    }
+
     bool should_shutdown{false};
     if (!(data_reader_->spin() || pipeline_->isWorking())) {
       should_shutdown = true;
       context->shutdown("Dynosam2 pipeline has finished processing all data");
     }
 
-    if (!are_pipelines_okay_) {
+    if (!are_pipelines_okay_.load()) {
       should_shutdown = true;
       context->shutdown("Dynosam2 pipelines have failed. Cleaning up!");
     }
 
     if (should_shutdown) {
-      shutdown();
       return;
     }
 
@@ -292,7 +328,13 @@ Dynosam2Node::Impl::Impl(rclcpp::Node& node) : node_(node), params_path_(node) {
                                             spinOnce, spin_timer_group_);
 }
 
-Dynosam2Node::Impl::~Impl() { shutdown(); }
+Dynosam2Node::Impl::~Impl() {
+  auto context = node_.get_node_options().context();
+  if (context) {
+    context->remove_pre_shutdown_callback(pre_shutdown_handle_);
+  }
+  shutdown();
+}
 
 bool Dynosam2Node::Impl::loadParameters(PipelineParameters& parameters) {
   RCLCPP_INFO_STREAM(node_.get_logger(),
@@ -311,23 +353,43 @@ bool Dynosam2Node::Impl::isOnline() {
   return is_online_param.get<bool>();
 }
 
+void Dynosam2Node::Impl::handleProcessShutdown() {
+  std::unique_lock<std::mutex> lock(lifecycle_mutex_);
+
+  if (shutdown_started_.exchange(true, std::memory_order_acq_rel)) {
+    return;
+  }
+  // This callback executes on the ROS signal-handling thread.
+  // Do not attempt to spin the executor or wait for another
+  // executor callback to execute.
+  if (output_trajectory_) {
+    output_trajectory_->logFullTrajectory();
+  }
+
+  // Stop processing and release application resources.
+  // Do not call rclcpp::shutdown() here: the context is
+  // already in the process of shutting down.
+  shutdown();
+}
+
 void Dynosam2Node::Impl::shutdown() {
-  static bool is_shutdown = false;
-  if (is_shutdown) {
+  static std::atomic_bool is_shutdown{false};
+  if (is_shutdown.exchange(true, std::memory_order_acq_rel)) {
     return;
   }
 
   RCLCPP_INFO(node_.get_logger(), "Shutting down Dynosam2 node");
-  is_shutdown = true;
   if (spin_timer_) spin_timer_.reset();
   if (data_reader_) data_reader_->shutdown();
   if (data_interface_) data_interface_->shutdown();
   if (pipeline_) pipeline_->shutdown();
   if (viz_) viz_->shutdown();
+  if (output_trajectory_pipeline_) output_trajectory_pipeline_->shutdown();
 
   if (data_interface_spinner_) data_interface_spinner_->shutdown();
   if (pipeline_spinner_) pipeline_spinner_->shutdown();
   if (viz_spinner_) viz_spinner_->shutdown();
+  if (output_trajectory_spinner_) output_trajectory_spinner_->shutdown();
   //  stop diagnostic updater before pipeline as all the pipeline owns
   //  the memory for all diagnostics tasks which are only stored in the
   //  updater with references/raw pointers

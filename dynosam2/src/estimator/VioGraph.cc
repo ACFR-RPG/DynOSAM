@@ -52,6 +52,10 @@ VioGraphState& VioGraph::initaliseStatesWithPose(ViFrame::Ptr frame,
   return state;
 }
 
+Timestamp VioGraph::getTimestamp(dyno::FrameId frame_id) const {
+  return this->state(frame_id).timestamp;
+}
+
 void VioGraph::setPose(dyno::FrameId frame_id, const gtsam::Pose3& pose) {
   const std::lock_guard<std::mutex> guard(mutex_);
   this->state(frame_id).pose_W = pose;

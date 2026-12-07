@@ -65,8 +65,9 @@ CsvReader::Row::Row(const std::string& line, const CsvHeader& header,
 }
 
 std::string CsvReader::Row::operator[](std::size_t index) const {
-  size_t size = pos_data_[index + 1] - (pos_data_[index] + 1);
-  std::string_view view = std::string_view(&line_[pos_data_[index] + 1], size);
+  const size_t size = pos_data_[index + 1] - (pos_data_[index] + 1);
+  const std::string_view view =
+      std::string_view(&line_[pos_data_[index] + 1], size);
   std::string val = {view.begin(), view.end()};
 
   // removes all the leading and trailing white spaces.
@@ -94,6 +95,23 @@ CsvWriter::CsvWriter(const CsvHeader& header, const std::string& seperator)
 }
 
 CsvWriter::~CsvWriter() { resetContent(); }
+
+bool CsvWriter::hasContent() const {
+  const std::string str = ss_.str();
+
+  if (str.empty()) {
+    return false;
+  }
+
+  const auto first_newline = str.find('\n');
+  if (first_newline == std::string::npos) {
+    return false;
+  }
+
+  // Check whether there is any non-whitespace content after the header.
+  return str.find_first_not_of(" \t\r\n", first_newline + 1) !=
+         std::string::npos;
+}
 
 CsvWriter& CsvWriter::add(const char* str) {
   return this->add(std::string(str));

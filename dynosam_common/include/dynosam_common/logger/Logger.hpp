@@ -125,6 +125,8 @@ static inline void OpenFile(const std::string& output_filename,
 // Wrapper for std::ofstream to open/close it when created/destructed.
 class OfstreamWrapper {
  public:
+  enum WriteResult { Success = 0, NoEntries, Failure };
+
   OfstreamWrapper(const std::string& filename,
                   const bool& open_file_in_append_mode = false);
 
@@ -134,8 +136,8 @@ class OfstreamWrapper {
   virtual ~OfstreamWrapper();
   void closeAndOpenLogFile();
 
-  static bool WriteOutCsvWriter(const CsvWriter& csv,
-                                const std::string& filename);
+  static WriteResult WriteOutCsvWriter(const CsvWriter& csv,
+                                       const std::string& filename);
 
   fs::path getFilePath() const;
 
@@ -150,12 +152,17 @@ class OfstreamWrapper {
   void openLogFile(bool open_file_in_append_mode = false);
 };
 
+void WriteOfstreamWrapperWithLoging(const CsvWriter& csv,
+                                    const std::string& filename);
+
 /** A CsvWriter that writes to file upon destruction */
 class CsvWriterToFile : public CsvWriter {
  public:
   CsvWriterToFile(const std::string& file, const CsvHeader& header,
                   const std::string& seperator = ",");
   ~CsvWriterToFile();
+
+  const std::string& fileName() const { return file_; }
 
  private:
   std::string file_;

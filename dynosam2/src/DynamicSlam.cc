@@ -376,17 +376,10 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
   using Seconds = dyno::utils::Timer::Seconds;
   visualization_data->dt = dyno::utils::Timer::diffUnits<Seconds>(t2, t1);
 
-  if (parameters_.debug.log_trajectories) {
-    // write current estimates to file. This will only log the latest (ie best
-    // value) for this frame and not the optimisated history. Writing to file
-    // also takes time so ensure this if false for real-time performance
-  }
-
   frontend_viz_data_queue_.push(visualization_data);
 
   features.reduceToInliersInplace();
 
-  // pushImageToDisplayQueue("Tracks", features.draw(rgb, true));
   pushPublicationDataToQueue(publication_data);
 
   diagnostics_->tickFrameProcessed(timestamp, spin_t.stop());
@@ -454,27 +447,5 @@ void DynamicSlam::visualisationLoop() {
     }
   }
 }
-
-// void DynamicSlam::logOdometries(dyno::FrameId frame_id, dyno::Timestamp
-// timestamp, dyno::ObjectIds involved_objects) {
-//   CHECK(logger_);
-
-//   // bit of a hack
-//   PoseTrajectory camera_trajectory;
-//   camera_trajectory.insert(frame_id, timestamp,
-//   estimator_.getVioPose(frame_id));
-
-//   logger_->logCameraPose(frame_id, dyno_state.camera_trajectory,
-//                           ground_truths);
-
-//   MultiObjectTrajectories object_trajectories;
-//   for(dyno::ObjectId oid : involved_objects) {
-//     object_trajectories.insert(oid, frame_id, timestamp,
-//     estimator_.getDooEntry(dyno::TemporalObjectId{frame_id, oid}));
-//   }
-
-//   logger_->logObjectTrajectory(frame_id, object_trajectories,
-//                                 ground_truths);
-// }
 
 }  // namespace dyno2

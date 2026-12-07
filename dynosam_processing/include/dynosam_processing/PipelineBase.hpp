@@ -218,6 +218,146 @@ struct PipelineTypeTraits {
   using TypeCallback = std::function<void(const TypeConstSharedPtr&)>;
 };
 
+template <typename INPUT>
+class PipelineModuleCommon : public PipelineBase {
+ public:
+  using InputTypeTraits = PipelineTypeTraits<INPUT>;
+  using InputConstSharedPtr = typename InputTypeTraits::TypeConstSharedPtr;
+
+  using ReturnCode = PipelineBase::ReturnCode;
+
+  PipelineModuleCommon(const std::string& module_name)
+      : PipelineBase(module_name) {}
+
+ protected:
+  virtual InputConstSharedPtr getInputPacket() = 0;
+
+  template <typename ProcessFn, typename PushFn, typename CallbackFn>
+  ReturnCode spinOnceImpl(ProcessFn&& process, PushFn&& push,
+                          CallbackFn&& callbacks) {
+    if (isShutdown()) {
+      return ReturnCode::IS_SHUTDOWN;
+    }
+
+    is_thread_working_ = false;
+    InputConstSharedPtr input = getInputPacket();
+    is_thread_working_ = true;
+
+    if (!input) {
+      is_thread_working_ = false;
+      return ReturnCode::GET_PACKET_FAILURE;
+    }
+
+    try {
+      // specalised case to check if the output of ProcessFn is void
+      // in this case we do not forward anything to an output queue becuase
+      // there is nothing to send!
+      if constexpr (std::is_void_v<
+                        std::invoke_result_t<ProcessFn, InputConstSharedPtr>>) {
+        std::forward<ProcessFn>(process)(input);
+      } else {
+        auto output = std::forward<ProcessFn>(process)(input);
+
+        if (!output) {
+          is_thread_working_ = false;
+          return ReturnCode::PROCESSING_FAILURE;
+        }
+
+        if (!std::forward<PushFn>(push)(output)) {
+          LOG_EVERY_N(WARNING, 100)
+              << "Module: " << this->moduleName() << " - Output push failed.";
+
+          is_thread_working_ = false;
+          return ReturnCode::OUTPUT_PUSH_FAILURE;
+        }
+
+        std::forward<CallbackFn>(callbacks)(input, output);
+      }
+    } catch (const std::exception& e) {
+      VLOG(10) << "Module " << this->moduleName()
+               << " caught exception during processing. Shutting down!";
+
+      this->shutdown();
+      this->emitOnExceptionCallbacks(
+          ExceptionShutdownContext{e, this->moduleName()});
+
+      is_thread_working_ = false;
+      return ReturnCode::PROCESSING_FAILURE;
+    }
+
+    is_thread_working_ = false;
+    return ReturnCode::SUCCESS;
+  }
+};
+
+template <typename PAYLOAD>
+struct PipelineOutputHandler {
+ public:
+  using This = PipelineOutputHandler<PAYLOAD>;
+  using Queue = typename PipelineTypeTraits<PAYLOAD>::TypeQueue;
+  using Callback = typename PipelineTypeTraits<PAYLOAD>::TypeCallback;
+  using OutputConstSharedPtr =
+      typename PipelineTypeTraits<PAYLOAD>::TypeConstSharedPtr;
+
+  void registerQueue(Queue* queue) {
+    CHECK_NOTNULL(queue);
+    output_queues_.push_back(queue);
+  }
+
+  void registerCallback(Callback callback) {
+    CHECK_NOTNULL(callback);
+    output_callbacks_.push_back(callback);
+  }
+
+  bool pushToOutput(const OutputConstSharedPtr& output_packet) const {
+    auto tic_callbacks = utils::Timer::tic();
+    //! We need to make our packet shared in order to send it to multiple
+    //! other modules.
+    //! Call all callbacks
+    for (Queue* queue : output_queues_) {
+      queue->push(output_packet);
+    }
+    for (Callback cb : output_callbacks_) {
+      cb(output_packet);
+    }
+
+    static constexpr auto kTimeLimitCallbacks = std::chrono::milliseconds(10);
+    auto callbacks_duration = utils::Timer::toc(tic_callbacks);
+    LOG_IF(WARNING, callbacks_duration > kTimeLimitCallbacks)
+        << "Pushing output packet to queues "
+        << "are taking very long! Current latency: "
+        << callbacks_duration.count() << " ms.";
+    return true;
+  }
+
+ private:
+  std::vector<Queue*> output_queues_;
+  std::vector<Callback> output_callbacks_;
+};
+
+template <typename PAYLOAD>
+struct QueueRegistra {
+ public:
+  using Handler = PipelineOutputHandler<PAYLOAD>;
+  using Queue = typename Handler::Queue;
+  using Callback = typename Handler::Callback;
+
+  using This = QueueRegistra<PAYLOAD>;
+  DYNO_POINTER_TYPEDEFS(This)
+
+  QueueRegistra(Handler& handler) : handler_(handler) {}
+
+  inline void registerQueue(Queue* queue) { handler_.registerQueue(queue); }
+
+  inline void registerCallback(Callback callback) {
+    handler_.registerCallback(callback);
+  }
+
+ private:
+  Handler& handler_;
+};
+
+// functionally this is now just a MIMO
 /**
  * @brief A PipelineModule is responsible for taking data from an input (or
  * input queues) processing it, and sending it to an output queue (or queues)
@@ -231,116 +371,43 @@ struct PipelineTypeTraits {
  * @tparam OUTPUT
  */
 template <typename INPUT, typename OUTPUT>
-class PipelineModule : public PipelineBase {
+class PipelineModule : public PipelineModuleCommon<INPUT> {
  public:
+  using Common = PipelineModuleCommon<INPUT>;
+
   using InputTypeTraits = PipelineTypeTraits<INPUT>;
-  using OutputTypeTraits = PipelineTypeTraits<OUTPUT>;
-
   using InputConstSharedPtr = typename InputTypeTraits::TypeConstSharedPtr;
-  //! The output is instead a shared ptr, since many users might need the output
-  using OutputConstSharedPtr = typename OutputTypeTraits::TypeConstSharedPtr;
-
   using InputQueue = typename InputTypeTraits::TypeQueue;
+
+  using OutputTypeTraits = PipelineTypeTraits<OUTPUT>;
+  using OutputConstSharedPtr = typename OutputTypeTraits::TypeConstSharedPtr;
   using OutputQueue = typename OutputTypeTraits::TypeQueue;
+  using OutputCallback = typename OutputTypeTraits::TypeCallback;
+
+  using OutputRegistra = QueueRegistra<OUTPUT>;
 
   using OnProcessCallback = std::function<void(const InputConstSharedPtr&,
                                                const OutputConstSharedPtr&)>;
 
-  PipelineModule(const std::string& module_name) : PipelineBase(module_name) {}
+  PipelineModule(const std::string& module_name)
+      : Common(module_name),
+        output_registra_(std::make_shared<OutputRegistra>(output_handler_)) {}
 
   virtual ~PipelineModule() = default;
 
-  /**
-   * @brief Spin the pipeline once
-   *
-   * @return PipelineBase::ReturnCode
-   */
-  PipelineBase::ReturnCode spinOnce() override;
+  PipelineBase::ReturnCode spinOnce() override {
+    return this->spinOnceImpl(
+        [this](const InputConstSharedPtr& input) { return process(input); },
+        [this](const OutputConstSharedPtr& output) {
+          return pushOutputPacket(output);
+        },
+        [this](const InputConstSharedPtr& input,
+               const OutputConstSharedPtr& output) {
+          emitProcessCallbacks(input, output);
+        });
+  }
 
-  /**
-   * @brief Registers a function that will be called with the input and output
-   * data packets generated from a spinOnce() call.
-   *
-   * These callbacks happen in the same thread as the module they are attached
-   * to so should happen quickly
-   *
-   * @param callback const OnProcessCallback&
-   */
   void registerOnProcessCallback(const OnProcessCallback& callback);
-
- protected:
-  virtual InputConstSharedPtr getInputPacket() = 0;
-  virtual OutputConstSharedPtr process(const InputConstSharedPtr& input) = 0;
-  virtual bool pushOutputPacket(
-      const OutputConstSharedPtr& output_packet) const = 0;
-
- private:
-  // could be const?
-  void emitProcessCallbacks(const InputConstSharedPtr& input_packet,
-                            const OutputConstSharedPtr& output_packet);
-
- private:
-  std::vector<OnProcessCallback> on_process_callbacks_;
-};
-
-template <typename PAYLOAD>
-struct QueueRegistra {
- public:
-  using This = QueueRegistra<PAYLOAD>;
-  using Queue = typename PipelineTypeTraits<PAYLOAD>::TypeQueue;
-  using Callback = typename PipelineTypeTraits<PAYLOAD>::TypeCallback;
-
-  DYNO_POINTER_TYPEDEFS(This)
-
-  QueueRegistra(std::vector<Queue*>* queues, std::vector<Callback>* callbacks)
-      : queues_(CHECK_NOTNULL(queues)),
-        output_callbacks_(CHECK_NOTNULL(callbacks)) {}
-
-  void registerQueue(Queue* queue) {
-    CHECK_NOTNULL(queue);
-    CHECK_NOTNULL(queues_);
-    // TODO: not thread safe?
-    queues_->push_back(queue);
-  }
-
-  void registerCallback(Callback callback) {
-    CHECK_NOTNULL(callback);
-    CHECK_NOTNULL(output_callbacks_);
-    // TODO: not thread safe?
-    output_callbacks_->push_back(callback);
-  }
-
- private:
-  //! Poitner to a vector of queue pointers (owned by the PipelineModule)
-  //! Will only have the lifetime of the derived MIMOPipelineModule that created
-  //! it
-  std::vector<Queue*>* queues_;
-  std::vector<Callback>* output_callbacks_;
-};
-
-// MultiInputMultiOutput -> abstract class and user must implement the
-// getInputPacket
-template <typename INPUT, typename OUTPUT>
-class MIMOPipelineModule : public PipelineModule<INPUT, OUTPUT> {
- public:
-  using Base = PipelineModule<INPUT, OUTPUT>;  // Base
-  using This = MIMOPipelineModule<INPUT, OUTPUT>;
-
-  DYNO_POINTER_TYPEDEFS(This)
-
-  using typename Base::InputConstSharedPtr;
-  using typename Base::InputQueue;
-  using typename Base::OutputConstSharedPtr;
-  using typename Base::OutputQueue;
-
-  using OutputRegistra = QueueRegistra<OUTPUT>;
-  using OutputCallback = typename PipelineTypeTraits<OUTPUT>::TypeCallback;
-
-  MIMOPipelineModule(const std::string& module_name) : Base(module_name) {
-    output_registra_ =
-        std::make_shared<OutputRegistra>(&output_queues_, &output_callbacks_);
-  }
-
   void registerOutputQueue(OutputQueue* output_queue);
   void registerOutputCallback(OutputCallback output_callback);
 
@@ -356,16 +423,31 @@ class MIMOPipelineModule : public PipelineModule<INPUT, OUTPUT> {
   typename OutputRegistra::Ptr getOutputRegistra() { return output_registra_; }
 
  protected:
-  bool pushOutputPacket(
-      const OutputConstSharedPtr& output_packet) const override;
+  virtual OutputConstSharedPtr process(const InputConstSharedPtr& input) = 0;
+
+  inline virtual bool pushOutputPacket(
+      const OutputConstSharedPtr& output_packet) const {
+    return output_handler_.pushToOutput(output_packet);
+  }
+
+  using OutputHandler = PipelineOutputHandler<OUTPUT>;
+  OutputHandler output_handler_;
+
+  typename OutputRegistra::Ptr output_registra_;
 
  private:
-  typename OutputRegistra::Ptr output_registra_;
-  //! Output callbacks that will be called on each spinOnce if
-  //! an output is present.
-  std::vector<OutputQueue*> output_queues_;
-  std::vector<OutputCallback> output_callbacks_;
+  void emitProcessCallbacks(const InputConstSharedPtr& input_packet,
+                            const OutputConstSharedPtr& output_packet);
+
+  std::vector<OnProcessCallback> on_process_callbacks_;
 };
+
+/// @brief Declare a PipelineModule as a MIMO (as now it functionally behavaes
+/// exactly like this) for backwards compatability
+/// @tparam INPUT
+/// @tparam OUTPUT
+template <typename INPUT, typename OUTPUT>
+using MIMOPipelineModule = PipelineModule<INPUT, OUTPUT>;
 
 /** @brief SIMOPipelineModule Single Input Multiple Output (SIMO) pipeline
  * module.
@@ -386,7 +468,6 @@ class SIMOPipelineModule : public MIMOPipelineModule<INPUT, OUTPUT> {
   using typename Base::InputQueue;
   using typename Base::OutputConstSharedPtr;
   using typename Base::OutputQueue;
-  using typename Base::OutputRegistra;
 
   using Base::isShutdown;
 
@@ -461,6 +542,75 @@ class FunctionalSIMOPipelineModule : public SIMOPipelineModule<INPUT, OUTPUT> {
 
 struct EmptyPayload {
   DYNO_POINTER_TYPEDEFS(EmptyPayload)
+};
+
+// specalise some pipelines for the empty payload
+template <>
+struct PipelineOutputHandler<EmptyPayload> {
+ public:
+  using This = PipelineOutputHandler<EmptyPayload>;
+  using Queue = typename PipelineTypeTraits<EmptyPayload>::TypeQueue;
+  using Callback = typename PipelineTypeTraits<EmptyPayload>::TypeCallback;
+  using OutputConstSharedPtr =
+      typename PipelineTypeTraits<EmptyPayload>::TypeConstSharedPtr;
+
+  void registerQueue(Queue*) {}
+
+  void registerCallback(Callback) {}
+
+  bool pushToOutput(const OutputConstSharedPtr&) const { return true; }
+};
+
+template <typename INPUT>
+class PipelineModule<INPUT, EmptyPayload> : public PipelineModuleCommon<INPUT> {
+ public:
+  using Common = PipelineModuleCommon<INPUT>;
+  using InputTypeTraits = PipelineTypeTraits<INPUT>;
+  using InputConstSharedPtr = typename InputTypeTraits::TypeConstSharedPtr;
+  using InputQueue = typename InputTypeTraits::TypeQueue;
+
+  // Still unfortunately need to define the output types to adhere to the
+  // reqreuiements of the SIMO/MIMO clases!
+  using OutputTypeTraits = PipelineTypeTraits<EmptyPayload>;
+  using OutputConstSharedPtr = typename OutputTypeTraits::TypeConstSharedPtr;
+  using OutputQueue = typename OutputTypeTraits::TypeQueue;
+
+  PipelineModule(const std::string& module_name) : Common(module_name) {}
+
+  virtual ~PipelineModule() = default;
+
+  PipelineBase::ReturnCode spinOnce() override {
+    return this->spinOnceImpl(
+        [this](const InputConstSharedPtr& input) { process(input); },
+        [](const auto&) { return true; }, [](const auto&, const auto&) {});
+  }
+
+ protected:
+  // The terminal implementation doesn't even instantiate an output packet.
+  //  Its processing lambda returns void, so the helper takes the if constexpr
+  //  branch that skips all output-related work.
+  virtual void process(const InputConstSharedPtr& input) = 0;
+};
+
+template <typename INPUT>
+class FunctionalSIMOPipelineModule<INPUT, EmptyPayload>
+    : public SIMOPipelineModule<INPUT, EmptyPayload> {
+ public:
+  using Base = SIMOPipelineModule<INPUT, EmptyPayload>;
+  using typename Base::InputConstSharedPtr;
+  using typename Base::InputQueue;
+
+  using ProcessFunc = std::function<void(const InputConstSharedPtr&)>;
+
+  FunctionalSIMOPipelineModule(const std::string& module_name,
+                               InputQueue* input_queue, const ProcessFunc& func,
+                               bool parallel_run = true)
+      : Base(module_name, input_queue, parallel_run), func_(func) {}
+
+  void process(const InputConstSharedPtr& input) override { func_(input); }
+
+ private:
+  ProcessFunc func_;
 };
 
 }  // namespace dyno
