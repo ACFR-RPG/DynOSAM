@@ -69,15 +69,16 @@ Dynosam2Node::Impl::Impl(rclcpp::Node& node) : node_(node), params_path_(node) {
 
   auto context = node_.get_node_options().context();
   // Register the pre-shutdown callback and store the handle
-  pre_shutdown_handle_ = context->add_pre_shutdown_callback([&]() {
-    RCLCPP_INFO_STREAM(
-        node_.get_logger(),
-        "Shutdown callback recieved for Dynosam2 node: beginning shutdown!");
+  pre_shutdown_handle_ =
+      context->add_pre_shutdown_callback([&, lifecycle_monitor]() {
+        RCLCPP_INFO_STREAM(node_.get_logger(),
+                           "Shutdown callback recieved for Dynosam2 node: "
+                           "beginning shutdown!");
 
-    lifecycle_monitor->setState(SystemState::SHUTTING_DOWN);
-    diagnostics_updater_->forceUpdate();
-    handleProcessShutdown();
-  });
+        lifecycle_monitor->setState(SystemState::SHUTTING_DOWN);
+        diagnostics_updater_->forceUpdate();
+        handleProcessShutdown();
+      });
 
   // load dataset reader
   const bool is_online = isOnline();
@@ -118,6 +119,8 @@ Dynosam2Node::Impl::Impl(rclcpp::Node& node) : node_(node), params_path_(node) {
 
     // Attempt initial pose alignmnet (only valid if IMU provided)
     system_parameters.frontend.attempt_initial_pose_alignment = true;
+    // Assume we don't get ground truth with online system
+    system_parameters.debug.log_trajectories = false;
 
     // do better with the subnodes
     dyno::SubscriberParams subscriber_params;
@@ -199,6 +202,7 @@ Dynosam2Node::Impl::Impl(rclcpp::Node& node) : node_(node), params_path_(node) {
           msg.clock = dyno::ros::toRosTime(image_container->timestamp());
           CHECK_NOTNULL(clock_pub)->publish(msg);
         });
+
   } else {
     // this function is called prior to the image container being pushed onto
     // the processing queue and therefore is a very-good approximation of the
@@ -229,7 +233,7 @@ Dynosam2Node::Impl::Impl(rclcpp::Node& node) : node_(node), params_path_(node) {
             node_.get_logger(),
             "Pipeline " << context.name
                         << " encountered exception: " << context.e.what());
-        are_pipelines_okay_ = false;
+        are_pipelines_okay_.exchange(false, std::memory_order_acq_rel);
       };
   // if SLAM failed with any exception, propogate error and kill the Node
   // safetly
@@ -284,8 +288,8 @@ Dynosam2Node::Impl::Impl(rclcpp::Node& node) : node_(node), params_path_(node) {
 
   lifecycle_monitor->setState(SystemState::RUNNING);
 
-  // must obtain monitor by copy
-  auto spinOnce = [&, lifecycle_monitor]() -> void {
+  // must obtain monitor and context by copy
+  auto spinOnce = [&, lifecycle_monitor, context]() -> void {
     // lock mutex here, if we're in the handleProcessShutdown we will then block
     // until shutdown has occured at which point the shutdown_started_ will
     // return true!
@@ -301,13 +305,12 @@ Dynosam2Node::Impl::Impl(rclcpp::Node& node) : node_(node), params_path_(node) {
       context->shutdown("Dynosam2 pipeline has finished processing all data");
     }
 
-    if (!are_pipelines_okay_) {
+    if (!are_pipelines_okay_.load()) {
       should_shutdown = true;
       context->shutdown("Dynosam2 pipelines have failed. Cleaning up!");
     }
 
     if (should_shutdown) {
-      shutdown();
       return;
     }
 
