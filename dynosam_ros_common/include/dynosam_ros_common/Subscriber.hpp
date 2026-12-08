@@ -22,7 +22,9 @@
 
 namespace dyno {
 
-typedef sensor_msgs::msg::Image::ConstSharedPtr ImageMsgPtr;
+/// @brief Alias to a sensor_msgs::msg::Image::ConstSharedPtr using the
+/// definitions in image_transport
+typedef image_transport::ImageTransport::ImageConstPtr ImageMsgPtr;
 
 struct SubscriberParams {
   bool enable_topic_statistics{false};
@@ -149,6 +151,15 @@ class Subscriber : public DataReader {
  private:
   SensorSystem::Ptr sensor_system_;
   std::shared_ptr<rclcpp::Node> node_;
+  image_transport::TransportHints transport_hints_;
+  rclcpp::QoS image_qos_;
+
+  typedef std::function<cv::Mat(ImageMsgPtr)> ReadImageFunc;
+  typedef std::unordered_map<StreamConfig::Types, ReadImageFunc>
+      ReadImageFuncMap;
+  // Images types to function that loads and processes the image correctly
+  // according to the expected stream type
+  ReadImageFuncMap read_image_functions_;
 
   /// @}
   /// @name Node and subscriber related
@@ -165,22 +176,11 @@ class Subscriber : public DataReader {
   rclcpp::Subscription<ImuAdaptedType>::SharedPtr imu_sub_;
   std::mutex time_mutex_;  ///< Lock when accessing time
 
-  // using GroundTruthAdaptedType =
-  //     rclcpp::adapt_type<dyno::GroundTruthInputPacket>::as<GroundtruthMsg>;
-  // rclcpp::Subscription<GroundTruthAdaptedType>::SharedPtr ground_truth_sub_;
-
-  /// @}
-
-  typedef std::function<cv::Mat(ImageMsgPtr)> ReadImageFunc;
   std::atomic<FrameId> driving_frame_id_{0};
 
   std::mutex images_received_mutex_;  ///< Lock when accessing buffer.
   std::vector<std::map<uint64_t, ImageMsgPtr>>
       images_received_;  ///< Images obtained&buffered (to sync).
-
-  // Images types to function that loads and processes the image correctly
-  // according to the expected stream type
-  std::unordered_map<StreamConfig::Types, ReadImageFunc> read_image_functions_;
 };
 
 }  // namespace dyno

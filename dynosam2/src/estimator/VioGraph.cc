@@ -89,6 +89,12 @@ const VioGraphState& VioGraph::getVioState(dyno::FrameId frame_id) const {
   return this->state(frame_id);
 }
 
+PoseVelocity3 VioGraph::getVioPoseVelocity(dyno::FrameId frame_id) const {
+  const std::lock_guard<std::mutex> guard(mutex_);
+  const auto& state = this->state(frame_id);
+  return PoseVelocity3{state.pose_W, state.velocity_W};
+}
+
 const gtsam::Pose3& VioGraph::getPose(dyno::FrameId frame_id) const {
   const std::lock_guard<std::mutex> guard(mutex_);
   return this->state(frame_id).pose_W;

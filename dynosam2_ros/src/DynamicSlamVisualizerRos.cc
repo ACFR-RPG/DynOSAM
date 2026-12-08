@@ -122,14 +122,16 @@ void DynamicSlamVisualizerRos::publishVisualOdometry(
   static constexpr double kFrustrumScale = 0.2;
   static constexpr int kShowLastNKeyframes = 10;
 
-  const gtsam::Pose3 X_WR_k =
-      cameraToRobotFrame(estimator_->getVioPose(frame_id));
+  // const gtsam::Pose3 X_WR_k =
+  //     cameraToRobotFrame(estimator_->getVioPose(frame_id));
+  const PoseVelocity3 X_WR_k =
+      cameraToRobotFrame(estimator_->getVioPoseVelocity(frame_id));
 
   camera_trajectory_.insertOrUpdate(frame_id, timestamp, X_WR_k);
   // first upate internal trajectory
   for (dyno::FrameId updated_state : publication_data.updated_states.vo) {
-    gtsam::Pose3 X_W_C = estimator_->getVioPose(updated_state);
-    gtsam::Pose3 X_W_R = cameraToRobotFrame(X_W_C);
+    const PoseVelocity3 X_W_C = estimator_->getVioPoseVelocity(updated_state);
+    const PoseVelocity3 X_W_R = cameraToRobotFrame(X_W_C);
     camera_trajectory_.update(updated_state, X_W_R);
   }
 
@@ -139,7 +141,7 @@ void DynamicSlamVisualizerRos::publishVisualOdometry(
   camera_frustrum_marker_array.markers.push_back(delete_marker);
   // update camera frustrum markers
   camera_frustrum_marker_array.markers.push_back(poseToCameraFrustrum(
-      X_WR_k, timestamp, reference_frames.odom_frame,
+      X_WR_k.pose, timestamp, reference_frames.odom_frame,
       dyno::NiceColors::bluishgreen(), static_cast<int>(frame_id),
       2.0 * kFrustrumScale, 2.0 * kLineWidth));
 
@@ -147,9 +149,11 @@ void DynamicSlamVisualizerRos::publishVisualOdometry(
   std_msgs::msg::Header header;
   header.stamp = timestamp_ros;
   header.frame_id = reference_frames.odom_frame;
-  sendTransform(X_WR_k, header, reference_frames.base_frame);
+  sendTransform(X_WR_k.pose, header, reference_frames.base_frame);
 
   // publish VO
+  // this will automatically conver the velocity in W into a velocity in B
+  // as required by the odometry message type
   nav_msgs::msg::Odometry odom_msg;
   dyno::ros::convertWithHeader(X_WR_k, odom_msg, timestamp,
                                reference_frames.odom_frame,
@@ -162,12 +166,12 @@ void DynamicSlamVisualizerRos::publishVisualOdometry(
   for (const auto& entry_k : camera_trajectory_.toVector()) {
     geometry_msgs::msg::PoseStamped pose_stamped;
     const dyno::Timestamp timestamp_k = entry_k.timestamp;
-    const dyno::FrameId frame_id_k = entry_k.frame_id;
-    const gtsam::Pose3& odom = entry_k.data;
-    dyno::ros::convertWithHeader(odom, pose_stamped, timestamp_k,
+    const gtsam::Pose3& odom_pose_W = entry_k.data.pose;
+    dyno::ros::convertWithHeader(odom_pose_W, pose_stamped, timestamp_k,
                                  reference_frames.odom_frame);
     path.poses.push_back(pose_stamped);
 
+    const dyno::FrameId frame_id_k = entry_k.frame_id;
     if (estimator_->isCameraKeyframe(frame_id_k)) {
       camera_keyframes.insert(frame_id_k);
     }
@@ -189,7 +193,7 @@ void DynamicSlamVisualizerRos::publishVisualOdometry(
     for (auto it = start_it; it != camera_keyframes.end(); ++it) {
       const dyno::FrameId k0 = *it;
       const auto entry = camera_trajectory_.get(k0);
-      const auto T_WR = entry.data;
+      const auto T_WR = entry.data.pose;
       const auto timestamp_i = entry.timestamp;
 
       camera_frustrum_marker_array.markers.push_back(poseToCameraFrustrum(

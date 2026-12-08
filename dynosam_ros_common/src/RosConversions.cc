@@ -145,6 +145,17 @@ bool dyno::convert(const geometry_msgs::msg::Pose& pose,
   return true;
 }
 
+/**
+ * @brief Converts a 6-Dof twist into a ROS twist message.
+ *
+ * Expects vel to in the form [angular, linear] following GTSAM convention.
+ *
+ * @tparam
+ * @param vel
+ * @param twist
+ * @return true
+ * @return false
+ */
 template <>
 bool dyno::convert(const gtsam::Vector6& vel,
                    geometry_msgs::msg::Twist& twist) {

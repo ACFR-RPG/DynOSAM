@@ -34,17 +34,27 @@ typedef std::vector<IndexMatch> IndexMatches;
 typedef std::unordered_map<Index, Index> IndexMapping;
 
 struct Velocity3 {
-  EIGEN_MAKE_ALIGNED_OPERATOR_NEW
   // Linear velocity [m/s]
   Eigen::Vector3d linear{0.0, 0.0, 0.0};
   // Angular velocity [rad/s]
   Eigen::Vector3d angular{0.0, 0.0, 0.0};
+
+  /// @brief Converts to a full 6-Dof twist in angular/linear formatting
+  /// following gtsam's convention
+  /// @return gtsam::Vector6
+  gtsam::Vector6 twist() const;
 };
 
+/**
+ * @brief Simple struct to hold a pose and full 6Dof velocity.
+ * We expect everything to be represented in the nav (ie world) frame.
+ *
+ */
 struct PoseVelocity3 {
-  EIGEN_MAKE_ALIGNED_OPERATOR_NEW
   gtsam::Pose3 pose{};
   Velocity3 velocity{};
+
+  Velocity3 bodyVelocity() const;
 };
 
 struct UpdatedStates {

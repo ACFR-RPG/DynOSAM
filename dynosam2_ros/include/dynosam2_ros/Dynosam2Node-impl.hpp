@@ -98,6 +98,9 @@ struct Dynosam2Node::Impl {
   std::atomic_bool shutdown_started_{false};
 
   rclcpp::PreShutdownCallbackHandle pre_shutdown_handle_;
+  //! A very simple handle that is mainly used to print why ros shutdown since
+  //! we don't have access to the shutdown reason in the pre-shutdown
+  rclcpp::OnShutdownCallbackHandle on_shutdown_handle_;
   std::mutex lifecycle_mutex_;
 };
 

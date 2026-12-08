@@ -28,19 +28,24 @@ gtsam::Pose3 robotToOpenCVTransform();
 gtsam::Pose3 openCVToRobotTransform();
 
 /**
- * @brief  Helper funtion to change basis from frame source to frame target.
+ * @brief Helper funtion to change basis from frame source to frame target.
  *
- * @param target_frame const gtsam::Pose3. Transformation(Rotation only;
- * translation is zero) matrix between target and source.
- * @param source_frame const gtsam::Pose3 Transformation(Rotation and
- * translation) inside source frame. It is any arbritary transformation in
- * source frame.
- * @return gtsam::Pose3
+ * @tparam T Transform describing relative transform between source frame and
+ * target frame
+ * @tparam S The source transform that is represented in 'source' and we desire
+ * to represent it in 'target'
+ * @param target_frame Transform like object with composable like syntax with S
+ * and an inverse operator
+ * @param source_frame Transform like object with composable like syntax with T
+ * @return S
  */
-inline gtsam::Pose3 changeBasis(const gtsam::Pose3& target_frame,
-                                const gtsam::Pose3& source_frame) {
-  return target_frame * source_frame * target_frame.inverse();
+template <typename T, typename S>
+S changeBasis(const T& target_frame, const S& source_transform) {
+  return target_frame * source_transform * target_frame.inverse();
 }
+
+extern template gtsam::Pose3 changeBasis<gtsam::Pose3, gtsam::Pose3>(
+    const gtsam::Pose3&, const gtsam::Pose3&);
 
 /**
  * @brief Return the pose with a normalized rotation component ensuring it is

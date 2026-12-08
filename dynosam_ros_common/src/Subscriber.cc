@@ -8,7 +8,44 @@ namespace dyno {
 Subscriber::Subscriber(SensorSystem::Ptr sensor_system,
                        std::shared_ptr<rclcpp::Node> node,
                        const SubscriberParams& params)
-    : sensor_system_(sensor_system), node_(node) {
+    : sensor_system_(sensor_system),
+      node_(node),
+      transport_hints_([this]() {
+        // at least on kilted and also on rolling the transport hints does not
+        // actually declare the paramter, so we should do so so its visible
+        // externally to the note
+        node_->declare_parameter<std::string>("image_transport", "raw");
+        return image_transport::TransportHints(node_.get(), "raw");
+      }()),
+      image_qos_([this]() {
+        const int queue_size =
+            ros::Parameter::Builder(node_.get(), "image_queue_size", 1000)
+                .description("Queue size for the image subscriber(s)")
+                .finish()
+                .get<int>();
+
+        return rclcpp::SensorDataQoS()
+            .keep_last(static_cast<size_t>(queue_size))
+            .reliable();
+      }()),
+      read_image_functions_([this]() {
+        return ReadImageFuncMap{
+            {StreamConfig::Types::RGBMono,
+             [&](ImageMsgPtr msg) -> cv::Mat {
+               return this->readRgbRosImage(msg);
+             }},
+            {StreamConfig::Types::Depth,
+             [&](ImageMsgPtr msg) -> cv::Mat {
+               return this->readDepthRosImage(msg);
+             }},
+            {StreamConfig::Types::OpticalFlow,
+             [&](ImageMsgPtr msg) -> cv::Mat {
+               return this->readFlowRosImage(msg);
+             }},
+            {StreamConfig::Types::Mask, [&](ImageMsgPtr msg) -> cv::Mat {
+               return this->readMaskRosImage(msg);
+             }}};
+      }()) {
   if (!sensor_system->isInitalised()) {
     throw DynosamException(
         "dyno::Subscriber provided a SensorSystem that is not initalised!");
@@ -20,19 +57,6 @@ Subscriber::Subscriber(SensorSystem::Ptr sensor_system,
 
   // set up image reception
   img_transport_.reset(new image_transport::ImageTransport(node));
-
-  read_image_functions_ = {
-      {StreamConfig::Types::RGBMono,
-       [&](ImageMsgPtr msg) -> cv::Mat { return this->readRgbRosImage(msg); }},
-      {StreamConfig::Types::Depth,
-       [&](ImageMsgPtr msg) -> cv::Mat {
-         return this->readDepthRosImage(msg);
-       }},
-      {StreamConfig::Types::OpticalFlow,
-       [&](ImageMsgPtr msg) -> cv::Mat { return this->readFlowRosImage(msg); }},
-      {StreamConfig::Types::Mask, [&](ImageMsgPtr msg) -> cv::Mat {
-         return this->readMaskRosImage(msg);
-       }}};
 
   SensorDiagnosticsRegistra diagnostics_registra = params.diagnostics_registra;
   // as a potentially temporary solution start the imu subscriber before the
@@ -74,19 +98,6 @@ Subscriber::Subscriber(SensorSystem::Ptr sensor_system,
         imu_sub_options);
   }
 
-  int queue_size =
-      ros::Parameter::Builder(node_.get(), "image_queue_size", 1000)
-          .description("Queue size for the image subscriber(s)")
-          .finish()
-          .get<int>();
-
-  auto image_qos = rclcpp::SensorDataQoS()
-                       .keep_last(static_cast<size_t>(queue_size))
-                       .reliable();
-  // Need to explicitly pass VoidPtr, transport options (nullptr) and subscriber
-  // options to subscribe to avoid ambiguous overloading specifically in the
-  // case when we specify a rmw_qos_profile (which we want to), rahter than just
-  // a queue size likely this is only a problem with ROS kilted
   rclcpp::SubscriptionOptions subscriber_options;
   if (params.enable_topic_statistics) {
     subscriber_options.topic_stats_options.state =
@@ -105,7 +116,9 @@ Subscriber::Subscriber(SensorSystem::Ptr sensor_system,
     const std::string stream_name = sensor_system->streamName(i);
     const std::string topic = "/dynosam/" + stream_name + "/image_raw";
     RCLCPP_INFO_STREAM(node_->get_logger(),
-                       "Subscribing to image topic " << topic);
+                       "Subscribing to image topic "
+                           << topic << " with transport type: "
+                           << transport_hints_.getTransport());
 
     std::string formatted_stream_name = stream_name;
     formatted_stream_name[0] =
@@ -114,10 +127,10 @@ Subscriber::Subscriber(SensorSystem::Ptr sensor_system,
         diagnostics_registra.create(formatted_stream_name + " image stream");
 
     image_subscribers_[i] = img_transport_->subscribe(
-        topic, image_qos.get_rmw_qos_profile(),
+        topic, image_qos_.get_rmw_qos_profile(),
         // 30 * sensor_system->numCameraStreams(),
         std::bind(&Subscriber::imageCallback, this, std::placeholders::_1, i),
-        image_transport::ImageTransport::VoidPtr(), nullptr,
+        image_transport::ImageTransport::VoidPtr(), &transport_hints_,
         subscriber_options);
   }
 }

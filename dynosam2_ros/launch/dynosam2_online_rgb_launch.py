@@ -41,6 +41,7 @@ def generate_launch_description():
         DeclareLaunchArgument("odom_frame", default_value="odom", description="ROS odom frame"),
         DeclareLaunchArgument("base_frame", default_value="camera_link", description="ROS base frame (the estimation frame)"),
         DeclareLaunchArgument("image_queue_size", default_value="1000", description="Size of image queues"),
+        DeclareLaunchArgument("image_transport", default_value="raw", description='Image transport plugin (raw, compressed, etc.)'),
         # robot_state_publisher_node,
         DynosamNode(
                 package="dynosam2_ros",
@@ -62,7 +63,8 @@ def generate_launch_description():
                     {"odom_frame": LaunchConfiguration("odom_frame")},
                     {"depth_scale": LaunchConfiguration("depth_scale")},
                     {"v": LaunchConfiguration("v")},
-                    {"image_queue_size": LaunchConfiguration("image_queue_size")}
+                    {"image_queue_size": LaunchConfiguration("image_queue_size")},
+                    {"image_transport": LaunchConfiguration("image_transport")}
                 ],
                 remappings=[
                     ("rgb/camera_info", LaunchConfiguration("camera_info_topic")),

@@ -37,6 +37,11 @@ class SlamBackend {
 
   const gtsam::Pose3& getVioPose(dyno::FrameId frame_id) const;
 
+  /// @brief Get the full Vio (Nav) State in W represented by a PoseVelocity3
+  /// @param frame_id
+  /// @return PoseVelocity3
+  PoseVelocity3 getVioPoseVelocity(dyno::FrameId frame_id) const;
+
   /// @brief Get the object pose in W
   /// @param id
   /// @return

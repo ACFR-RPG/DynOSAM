@@ -66,6 +66,14 @@ class VioGraph : public BaGraphStates<VioGraphState> {
 
   const VioGraphState& getVioState(dyno::FrameId frame_id) const;
 
+  /**
+   * @brief Get the camera's pose X_W and velocity V_W at k. Thread safe.
+   *
+   * @param frame_id
+   * @return PoseVelocity3
+   */
+  PoseVelocity3 getVioPoseVelocity(dyno::FrameId frame_id) const;
+
   /// @brief Get the camera pose X_W at k. Thread safe.
   /// @param frame_id
   /// @return

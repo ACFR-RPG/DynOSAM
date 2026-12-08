@@ -161,9 +161,16 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
   frontend_.detectAndTrack(features_ptr, object_detection, image_container,
                            R_k_km1);
   CHECK_NOTNULL(features_ptr);
-  diagnostics_->tickDetectAndTrack(detect_t.stop());
-  FeatureBlockContainer& features = *features_ptr;
 
+  const double detect_and_tracking_time_ms = detect_t.stop();
+  diagnostics_->tickDetectAndTrack(detect_and_tracking_time_ms);
+
+  // Compute remaining optimisation time budget.
+  const double optimisation_time_limit_s =
+      std::max(0.01, parameters_.estimator.realtime_time_limit -
+                         detect_and_tracking_time_ms / 1000.0);
+
+  FeatureBlockContainer& features = *features_ptr;
   FeatureBlockGeometryMap geometries;
   GeometryUpdater(camera_, *image_container, features).calcPoints(geometries);
 
@@ -175,7 +182,6 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
   std::vector<ObjectContext> object_contexts;
   // only include object ids here
   std::vector<ObjectId> object_ids;
-
   FeatureBlockGeometry* vo_geometry{nullptr};
   // make sure we have solvers for detected objects
   // what if we have not solved for the geometries (ie VO with no features but
@@ -184,20 +190,29 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
     if (object_id > background_label &&
         parameters_.debug.estimate_dynamic_objects) {
       if (!estimator_.hasObjectEstimator(object_id)) {
-        auto& do_estimator = estimator_.allocateDoEstimator(object_id);
-        if (parameters_.estimator.enforce_realtime) {
-          do_estimator.setOptimisationTimeLimit(
-              parameters_.estimator.realtime_time_limit,
-              parameters_.estimator.realtime_dynamic_min_iterations);
-        }
+        estimator_.allocateDoEstimator(object_id);
       }
+
+      auto& do_estimator = estimator_.doEstimator(object_id);
+      if (parameters_.estimator.enforce_realtime) {
+        do_estimator.setOptimisationTimeLimit(
+            optimisation_time_limit_s,
+            parameters_.estimator.realtime_dynamic_min_iterations);
+      }
+
       ObjectContext context;
       context.geometry = CHECK_NOTNULL(&geometry);
-      context.estimator = CHECK_NOTNULL(&estimator_.doEstimator(object_id));
+      context.estimator = CHECK_NOTNULL(&do_estimator);
       object_contexts.push_back(context);
       object_ids.push_back(object_id);
 
     } else if (object_id == background_label) {
+      if (parameters_.estimator.enforce_realtime) {
+        auto& vo_estimator = estimator_.vioEstimator();
+        vo_estimator.setOptimisationTimeLimit(
+            optimisation_time_limit_s,
+            parameters_.estimator.realtime_static_min_iterations);
+      }
       vo_geometry = &geometry;
     }
   }
@@ -304,11 +319,8 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
       publication_data->do_tracking_states;
 
   if (!vo_success) {
-    LOG(FATAL) << "Could not produce a VO!";
-    // VioGraphEstimator& estimator = estimator_.vioEstimator();
-    // vi_tracking_state.is_keyframe = estimator.isKeyframe(frame_id);
-    // // prune keyframes
-    // estimator.pruneKeyframes(5, 3);
+    throw dyno::DynosamException("Could not produce a VO Estimate for frame " +
+                                 std::to_string(frame_id));
   }
 
   VioGraphEstimator& estimator = estimator_.vioEstimator();
@@ -404,7 +416,6 @@ bool DynamicSlam::initPoseImu(const dyno::ImuMeasurements& imu_measurements,
 
   acc_I /= double(size);
   Eigen::Vector3d e_acc = acc_I.normalized();
-  LOG(INFO) << e_acc;
 
   // align to OpenCV coordinate convention (ie z down!)
   const Eigen::Vector3d ez_W(0.0, -1.0, 0.0);

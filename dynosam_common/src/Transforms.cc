@@ -14,4 +14,7 @@ gtsam::Pose3 openCVToRobotTransform() {
   return transform;
 }
 
+template gtsam::Pose3 changeBasis<gtsam::Pose3, gtsam::Pose3>(
+    const gtsam::Pose3&, const gtsam::Pose3&);
+
 }  // namespace dyno

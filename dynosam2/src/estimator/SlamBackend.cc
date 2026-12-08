@@ -33,6 +33,10 @@ const gtsam::Pose3& SlamBackend::getVioPose(dyno::FrameId frame_id) const {
   return vio_estimator_.getPose(frame_id);
 }
 
+PoseVelocity3 SlamBackend::getVioPoseVelocity(dyno::FrameId frame_id) const {
+  return vio_estimator_.getVioPoseVelocity(frame_id);
+}
+
 const gtsam::Pose3& SlamBackend::getDooPose(dyno::TemporalObjectId id) const {
   CHECK(hasObjectEstimator(id.object_id));
   return object_estimators_.at(id.object_id).getPose(id.frame_id);

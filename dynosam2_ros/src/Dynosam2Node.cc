@@ -68,17 +68,9 @@ Dynosam2Node::Impl::Impl(rclcpp::Node& node) : node_(node), params_path_(node) {
   loadParameters(system_parameters);
 
   auto context = node_.get_node_options().context();
-  // Register the pre-shutdown callback and store the handle
-  pre_shutdown_handle_ =
-      context->add_pre_shutdown_callback([&, lifecycle_monitor]() {
-        RCLCPP_INFO_STREAM(node_.get_logger(),
-                           "Shutdown callback recieved for Dynosam2 node: "
-                           "beginning shutdown!");
-
-        lifecycle_monitor->setState(SystemState::SHUTTING_DOWN);
-        diagnostics_updater_->forceUpdate();
-        handleProcessShutdown();
-      });
+  on_shutdown_handle_ = context->add_on_shutdown_callback([context]() {
+    LOG(INFO) << "ROS shutdown reason: " << context->shutdown_reason();
+  });
 
   // load dataset reader
   const bool is_online = isOnline();
@@ -115,7 +107,14 @@ Dynosam2Node::Impl::Impl(rclcpp::Node& node) : node_(node), params_path_(node) {
     }
 
     sensor_system->enableImu(sensor_mode.useImu());
-    sensor_system->finalise();
+
+    try {
+      // maybe thrown when getting ROS topics for sensor calibration etc
+      sensor_system->finalise();
+    } catch (const dyno::DynosamException& e) {
+      context->shutdown("Sensor system failed to initalise.");
+      return;
+    }
 
     // Attempt initial pose alignmnet (only valid if IMU provided)
     system_parameters.frontend.attempt_initial_pose_alignment = true;
@@ -128,9 +127,16 @@ Dynosam2Node::Impl::Impl(rclcpp::Node& node) : node_(node), params_path_(node) {
     // record diagnostics for subscriber
     subscriber_params.diagnostics_registra =
         dyno::SensorDiagnosticsRegistra(diagnostics_updater_.get());
-    auto subscriber = std::make_shared<dyno::Subscriber>(
-        sensor_system, node_.create_sub_node("images"), subscriber_params);
-    data_reader_ = subscriber;
+
+    try {
+      auto subscriber = std::make_shared<dyno::Subscriber>(
+          sensor_system, node_.create_sub_node("images"), subscriber_params);
+      data_reader_ = subscriber;
+    } catch (const std::exception& e) {
+      context->shutdown("Subscriber system failed to initalise: " +
+                        std::string(e.what()));
+      return;
+    }
   } else {
     std::string dataset_path(getFilePathFromParams(&node_, "dataset_path",
                                                    "Path to dataset folder"));
@@ -151,6 +157,19 @@ Dynosam2Node::Impl::Impl(rclcpp::Node& node) : node_(node), params_path_(node) {
 
   auto sensor_rig = data_reader_->sensorRig();
   CHECK_NOTNULL(sensor_rig);
+
+  // now sensor systems are up we initalise pre callback
+  // Register the pre-shutdown callback and store the handle
+  pre_shutdown_handle_ =
+      context->add_pre_shutdown_callback([&, lifecycle_monitor]() {
+        RCLCPP_INFO_STREAM(node_.get_logger(),
+                           "Shutdown callback recieved for Dynosam2 node: "
+                           "beginning shutdown!");
+
+        lifecycle_monitor->setState(SystemState::SHUTTING_DOWN);
+        diagnostics_updater_->forceUpdate();
+        handleProcessShutdown();
+      });
 
   //   / setup slam
   slam_ = std::make_shared<DynamicSlam>(system_parameters, sensor_rig);
@@ -332,6 +351,7 @@ Dynosam2Node::Impl::~Impl() {
   auto context = node_.get_node_options().context();
   if (context) {
     context->remove_pre_shutdown_callback(pre_shutdown_handle_);
+    context->remove_on_shutdown_callback(on_shutdown_handle_);
   }
   shutdown();
 }
@@ -356,6 +376,8 @@ bool Dynosam2Node::Impl::isOnline() {
 void Dynosam2Node::Impl::handleProcessShutdown() {
   std::unique_lock<std::mutex> lock(lifecycle_mutex_);
 
+  LOG(INFO) << "Starting Dynosam2Node::Impl::handleProcessShutdown";
+
   if (shutdown_started_.exchange(true, std::memory_order_acq_rel)) {
     return;
   }
@@ -369,7 +391,9 @@ void Dynosam2Node::Impl::handleProcessShutdown() {
   // Stop processing and release application resources.
   // Do not call rclcpp::shutdown() here: the context is
   // already in the process of shutting down.
+  LOG(INFO) << "Starting Dynosam2Node::Impl::shutdown";
   shutdown();
+  LOG(INFO) << "Finished Dynosam2Node::Impl::handleProcessShutdown";
 }
 
 void Dynosam2Node::Impl::shutdown() {

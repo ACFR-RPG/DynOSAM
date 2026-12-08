@@ -5,6 +5,18 @@
 
 namespace dyno2 {
 
+gtsam::Vector6 Velocity3::twist() const {
+  gtsam::Vector6 twist;
+  twist << angular, linear;
+  return twist;
+}
+
+Velocity3 PoseVelocity3::bodyVelocity() const {
+  const gtsam::Rot3& rot = pose.rotation();
+  return Velocity3{rot.unrotate(velocity.linear),
+                   rot.unrotate(velocity.angular)};
+}
+
 UpdatedStates& UpdatedStates::merge(const UpdatedStates other) {
   vo.insert(vo.begin(), other.vo.begin(), other.vo.end());
   objects.insert(objects.begin(), other.objects.begin(), other.objects.end());

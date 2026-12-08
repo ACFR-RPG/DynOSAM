@@ -36,6 +36,7 @@ add_library(${PROJECT_NAME} SHARED
   src/DynamicSlamVisualizerRos.cc
 
   src/impl/SystemMonitors.cc
+  src/impl/RosConversions.cc
 )
 
 target_link_libraries(${PROJECT_NAME}
