@@ -147,6 +147,7 @@ void Frontend::solveVisualOdometry(
 
     LOG(WARNING) << "3D2D RANSAC failed for VO! k=" << frame_id
                  << " but state propogated via motion!";
+    // LOG(INFO) << "Vel W " << T_k_km1_propagated.predicted_pv.velocity.linear;
     return;
   }
 
@@ -313,9 +314,9 @@ void Frontend::solveVisualOdometry(
       new_measurements_set.erase(
           dyno::KeypointIdentifier(frame_id, tid, dyno::background_label));
 
-      // Index fc_index = geometry.getFeatureContainerIndex(tid);
-      // CHECK_EQ(features.ids[fc_index], tid);
-      // features.inlier[fc_index] = 0;
+      Index fc_index = geometry.getFeatureContainerIndex(tid);
+      CHECK_EQ(features.ids[fc_index], tid);
+      features.inlier[fc_index] = 0;
     }
 
     utils::ChronoTimingStats timer_t("frontend.vo.refine_map");

@@ -61,6 +61,10 @@ class Subscriber : public DataReader {
   bool addImages(Timestamp timestamp,
                  const std::map<size_t, ImageMsgPtr>& image_msgs);
 
+  void registerImageSyncDiagnostics(
+      const SensorSystem::Ptr sensor_system,
+      SensorDiagnosticsRegistra& diagnostics_registra);
+
  private:
   /**
    * @brief Convers a sensor_msgs::msg::Image to a cv::Mat while testing that

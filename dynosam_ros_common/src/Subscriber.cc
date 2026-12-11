@@ -106,10 +106,18 @@ Subscriber::Subscriber(SensorSystem::Ptr sensor_system,
                        "Enabling Image subscription statistics");
   }
 
-  std::stringstream ss;
-  ss << sensor_system->depthRigType() << " synchronizer";
-  image_sync_diagnostics_ = std::make_shared<SensorSyncDiagnostics>(ss.str());
-  diagnostics_registra.registerTask(ss.str(), image_sync_diagnostics_);
+  // set internal image_sync_diagnostics_ and register with diagnostics_registra
+  registerImageSyncDiagnostics(sensor_system, diagnostics_registra);
+
+  auto createImageStreamDiagnostics =
+      [](const std::string& stream_name,
+         SensorDiagnosticsRegistra& diagnostics_registra)
+      -> SensorDiagnosticsBase::Ptr {
+    std::string formatted_stream_name = stream_name;
+    formatted_stream_name[0] =
+        std::toupper(static_cast<unsigned char>(formatted_stream_name[0]));
+    return diagnostics_registra.create(formatted_stream_name + " image stream");
+  };
 
   // set up callbacks
   for (size_t i = 0; i < sensor_system->numCameraStreams(); ++i) {
@@ -120,11 +128,8 @@ Subscriber::Subscriber(SensorSystem::Ptr sensor_system,
                            << topic << " with transport type: "
                            << transport_hints_.getTransport());
 
-    std::string formatted_stream_name = stream_name;
-    formatted_stream_name[0] =
-        std::toupper(static_cast<unsigned char>(formatted_stream_name[0]));
     image_stream_diagnostics_[i] =
-        diagnostics_registra.create(formatted_stream_name + " image stream");
+        createImageStreamDiagnostics(stream_name, diagnostics_registra);
 
     image_subscribers_[i] = img_transport_->subscribe(
         topic, image_qos_.get_rmw_qos_profile(),
@@ -271,6 +276,15 @@ bool Subscriber::addImages(Timestamp timestamp,
   // LOG(INFO) << image_container->toString();
   image_container_callback_(image_container);
   return true;
+}
+
+void Subscriber::registerImageSyncDiagnostics(
+    const SensorSystem::Ptr sensor_system,
+    SensorDiagnosticsRegistra& diagnostics_registra) {
+  std::stringstream ss;
+  ss << sensor_system->depthRigType() << " synchronizer";
+  image_sync_diagnostics_ = std::make_shared<SensorSyncDiagnostics>(ss.str());
+  diagnostics_registra.registerTask(ss.str(), image_sync_diagnostics_);
 }
 
 // specalise conversion function for depth image to handle the case we are given

@@ -122,8 +122,6 @@ void DynamicSlamVisualizerRos::publishVisualOdometry(
   static constexpr double kFrustrumScale = 0.2;
   static constexpr int kShowLastNKeyframes = 10;
 
-  // const gtsam::Pose3 X_WR_k =
-  //     cameraToRobotFrame(estimator_->getVioPose(frame_id));
   const PoseVelocity3 X_WR_k =
       cameraToRobotFrame(estimator_->getVioPoseVelocity(frame_id));
 

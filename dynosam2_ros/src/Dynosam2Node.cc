@@ -171,7 +171,7 @@ Dynosam2Node::Impl::Impl(rclcpp::Node& node) : node_(node), params_path_(node) {
         handleProcessShutdown();
       });
 
-  //   / setup slam
+  // setup slam
   slam_ = std::make_shared<DynamicSlam>(system_parameters, sensor_rig);
   auto slam_diagnostics = slam_->getDiagnostics();
   diagnostics_updater_->registerTask("Dynamic SLAM", slam_diagnostics);
