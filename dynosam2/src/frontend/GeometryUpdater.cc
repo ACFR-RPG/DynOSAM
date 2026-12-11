@@ -276,7 +276,9 @@ void GeometryUpdater::updateGeometryRGBD(
         depth_img.at<Depth>(utils::gtsamPointToCv<float>(left_kp));
 
     if (!checkRGBDGeometry(depth)) {
-      features_.inlier[i] = 0;
+      // fc_index, not the local geometry index i: features_ is indexed by the
+      // feature container
+      features_.inlier[fc_index] = 0;
       continue;
     }
 
