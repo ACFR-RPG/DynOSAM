@@ -47,6 +47,13 @@ $body
 EOF
   docker exec -d "$CONTAINER" bash -c \
     "exec setsid bash $run_dir/$tag.sh > $run_dir/$tag.log 2>&1"
+  # docker exec -d returns before the script writes its pgid: wait for it, or
+  # the first alive() check races and reports the process as finished
+  for _ in $(seq 1 50); do
+    cexec "test -s $run_dir/$tag.pgid" && return 0
+    sleep 0.2
+  done
+  die "$tag did not start (no $run_dir/$tag.pgid)"
 }
 
 alive() {  # run_dir tag -> exit 0 if the process group still exists
