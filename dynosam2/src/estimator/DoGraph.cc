@@ -133,10 +133,7 @@ size_t DoGraph::getMapPoints(dyno::FrameId frame_id,
   const gtsam::Pose3& L_W_k = getPose(frame_id);
   const LandmarkMap& landmark_map = this->asLandmarkMap();
   const size_t n = landmark_map.numLandmarks();
-  // Replace any existing contents; reserve (not resize) so that only real
-  // landmarks are added
-  map_points.clear();
-  map_points.reserve(n);
+  map_points = MapPointVector(n);
   for (const auto& [id, lmk_L] : landmark_map) {
     const dyno::Landmark lmk_W_k = L_W_k * lmk_L;
     map_points.push_back(MapPoint{lmk_W_k, object_id_, id});
@@ -437,17 +434,38 @@ void DoGraphEstimator::optimize(dyno::FrameId frame_id,
   }
   LOG(INFO) << "frames to try: " << dyno::container_to_string(frames_to_try);
 
-  // Covisibility within the window: shared landmarks between each pair of
-  // frames, built from this object's landmarks observed at the window frames
   dyno::utils::ChronoTimingStats covis_t("do_graph.opt.covis");
-  const std::vector<dyno::FrameId> window_frames(frames_to_try.begin(),
-                                                 frames_to_try.end());
-  dyno::FastUnorderedMap<dyno::FrameId, dyno::TrackletIds> observed_by_frame;
-  for (dyno::FrameId k0 : window_frames) {
-    observed_by_frame[k0] = observedMapTracklets(k0, object_id_);
+
+  Covisibilities covisibilities;
+  // TODO: use covisibilities from the base graph!
+
+  for (const auto& [tracklet_id, lmk_node] : observations_->getLandmarks()) {
+    if (!landmarkExists(tracklet_id)) {
+      continue;
+    }
+
+    // only build covisabilies for the requested frames
+    std::vector<dyno::FrameId> seen_at_frames;
+    seen_at_frames.reserve(frames_to_try.size());
+    for (dyno::FrameId k0 : frames_to_try) {
+      if (lmk_node->seenAtFrame(k0)) {
+        seen_at_frames.push_back(k0);
+      }
+    }
+    // Build undirected covisibility edges.
+    //
+    // Each tracklet is inserted once into each frame-pair edge.
+    // Only distinct frame pairs are stored; there are no self-edges.
+    for (size_t i = 0; i < seen_at_frames.size(); ++i) {
+      const dyno::FrameId frame_i = seen_at_frames[i];
+
+      for (size_t j = 0; j < i; ++j) {
+        const dyno::FrameId frame_j = seen_at_frames[j];
+
+        covisibilities[frame_i][frame_j].push_back(tracklet_id);
+      }
+    }
   }
-  const Covisibilities covisibilities =
-      computeWindowCovisibilities(window_frames, observed_by_frame);
   covis_t.stop();
 
   dyno::utils::ChronoTimingStats build_t("do_graph.opt.build");

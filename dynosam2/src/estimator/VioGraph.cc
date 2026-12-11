@@ -124,10 +124,7 @@ bool VioGraph::getMapPoint(dyno::TrackletId id, MapPoint& map_point) const {
 size_t VioGraph::getMapPoints(MapPointVector& map_points) const {
   const LandmarkMap& landmark_map = this->asLandmarkMap();
   const size_t n = landmark_map.numLandmarks();
-  // Replace any existing contents; reserve (not resize) so that only real
-  // landmarks are added
-  map_points.clear();
-  map_points.reserve(n);
+  map_points = MapPointVector(n);
   for (const auto& [id, lmk] : landmark_map) {
     map_points.push_back(MapPoint{lmk, dyno::background_label, id});
   }
@@ -136,7 +133,7 @@ size_t VioGraph::getMapPoints(MapPointVector& map_points) const {
 
 size_t VioGraph::getMapPoints(MapPoints& map_points) const { return 0; }
 
-bool VioGraph::pruneKeyframes(size_t num_keyframes) {
+bool VioGraph::pruneKeyframes(size_t num_keyframes, size_t num_motion_frames) {
   // we do this until we fix speed with covisiblity and growing checks as we
   // hae to remove observations to do that!
   dyno::utils::ChronoTimingStats timer_t("vio_graph.prune_kf");
@@ -305,27 +302,70 @@ void VioGraphEstimator::optimize(dyno::FrameId frame_id,
   // covisible tracklets
   //  auto frame_node_ptr = observations_->getFrame(frame_id);
   dyno::utils::ChronoTimingStats timer_t("vio_graph.opt");
+  size_t last_n_kfs = 3;
+  const std::set<dyno::FrameId>& keyframes = keyframes_;
 
-  // Window: every active keyframe (the same set used for the keyframe decision
-  // and triangulation, plus frame_id if it has just been made a keyframe) and
-  // the previous and current frames. Keyframes are pruned only after this
-  // optimisation so that new landmarks are refined together with all the
-  // keyframes they were triangulated against.
-  std::set<dyno::FrameId> window(keyframes_.begin(), keyframes_.end());
-  window.insert(frame_id - 1);
-  window.insert(frame_id);
-  // ordered (oldest first) and unique
-  const std::vector<dyno::FrameId> frames_to_try(window.begin(), window.end());
+  std::vector<dyno::FrameId> frames_to_try;
+  frames_to_try.reserve(last_n_kfs + 2);
 
-  // Covisibility within the window: shared landmarks between each pair of
-  // frames, built from the landmarks observed at the window frames only
-  dyno::utils::ChronoTimingStats covis_t("vio_graph.opt.covis");
-  dyno::FastUnorderedMap<dyno::FrameId, dyno::TrackletIds> observed_by_frame;
-  for (dyno::FrameId k0 : frames_to_try) {
-    observed_by_frame[k0] = observedMapTracklets(k0, dyno::background_label);
+  const auto add_unique = [&frames_to_try](dyno::FrameId id) {
+    if (std::find(frames_to_try.begin(), frames_to_try.end(), id) ==
+        frames_to_try.end()) {
+      frames_to_try.push_back(id);
+    }
+  };
+
+  // Try the most recent keyframes first.
+  size_t added_kfs = 0;
+  for (auto it = keyframes.rbegin();
+       it != keyframes.rend() && added_kfs < last_n_kfs; ++it) {
+    add_unique(*it);
+    ++added_kfs;
   }
-  const Covisibilities covisibilities =
-      computeWindowCovisibilities(frames_to_try, observed_by_frame);
+
+  // Also try the current and previous frames.
+  add_unique(frame_id - 1);
+  add_unique(frame_id);
+
+  // this is silly - we can build frames_to_try in order...
+  std::sort(frames_to_try.begin(), frames_to_try.end());
+
+  // thius is taking longer and longer!
+  // keep track of landmarks seen recently?
+  dyno::utils::ChronoTimingStats covis_t("vio_graph.opt.covis");
+  // dont want all landmarks, just the ones seen at frames_to_try!
+
+  // using TrackletSet = std::unordered_set<TrackletId>;
+  Covisibilities covisibilities;
+  // TODO: use covisibilities from the base graph!
+
+  for (const auto& [tracklet_id, lmk_node] : observations_->getLandmarks()) {
+    if (!landmarkExists(tracklet_id)) {
+      continue;
+    }
+
+    // only build covisabilies for the requested frames
+    std::vector<dyno::FrameId> seen_at_frames;
+    seen_at_frames.reserve(frames_to_try.size());
+    for (dyno::FrameId k0 : frames_to_try) {
+      if (lmk_node->seenAtFrame(k0)) {
+        seen_at_frames.push_back(k0);
+      }
+    }
+    // Build undirected covisibility edges.
+    //
+    // Each tracklet is inserted once into each frame-pair edge.
+    // Only distinct frame pairs are stored; there are no self-edges.
+    for (size_t i = 0; i < seen_at_frames.size(); ++i) {
+      const dyno::FrameId frame_i = seen_at_frames[i];
+
+      for (size_t j = 0; j < i; ++j) {
+        const dyno::FrameId frame_j = seen_at_frames[j];
+
+        covisibilities[frame_i][frame_j].push_back(tracklet_id);
+      }
+    }
+  }
   covis_t.stop();
 
   // ---------------------------------------------------------------------------
