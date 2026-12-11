@@ -274,8 +274,11 @@ class PipelineModuleCommon : public PipelineBase {
         std::forward<CallbackFn>(callbacks)(input, output);
       }
     } catch (const std::exception& e) {
-      VLOG(10) << "Module " << this->moduleName()
-               << " caught exception during processing. Shutting down!";
+      // log the message here: ExceptionShutdownContext stores a sliced copy
+      // (std::exception) so its what() no longer carries the original message
+      LOG(ERROR) << "Module " << this->moduleName()
+                 << " caught exception during processing: " << e.what()
+                 << ". Shutting down!";
 
       this->shutdown();
       this->emitOnExceptionCallbacks(
