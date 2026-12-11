@@ -7,7 +7,7 @@
 - [OpenCV](https://github.com/opencv/opencv) >= 3.4
 - [OpenGV](https://github.com/MIT-SPARK/opengv)
 - [Glog](http://rpg.ifi.uzh.ch/docs/glog.html), [Gflags](https://gflags.github.io/gflags/)
-- [Gtest](https://github.com/google/googletest/blob/master/googletest/docs/primer.md) (installed automagically)
+- [Gtest](https://google.github.io/googletest/primer.html) (installed automagically)
 - [config_utilities](https://github.com/MIT-SPARK/config_utilities)
 - [dynamic_slam_interfaces](https://github.com/ACFR-RPG/dynamic_slam_interfaces) (Required by default. Can be optionally made not a requirement. See Insallation instructions below)
 
