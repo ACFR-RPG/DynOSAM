@@ -111,8 +111,8 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
         gtsam::Pose3 T_WS;
         if (sensor_rig_->imuEnabled() &&
             parameters_.frontend.attempt_initial_pose_alignment) {
-          // align with the world frame (z-down) using accelerometer
-          // measurements
+          // align with the world frame (OpenCV convention, y-down) using
+          // accelerometer measurements
           bool success = initPoseImu(imu_measurements, T_WS);
           CHECK(success)
               << "pose could not be initalized from imu measurements.";
@@ -417,7 +417,7 @@ bool DynamicSlam::initPoseImu(const dyno::ImuMeasurements& imu_measurements,
   acc_I /= double(size);
   Eigen::Vector3d e_acc = acc_I.normalized();
 
-  // align to OpenCV coordinate convention (ie z down!)
+  // align to OpenCV coordinate convention (ie y down, so "up" is -y)
   const Eigen::Vector3d ez_W(0.0, -1.0, 0.0);
 
   gtsam::Pose3 T_WI = gtsam::Pose3::Identity();
