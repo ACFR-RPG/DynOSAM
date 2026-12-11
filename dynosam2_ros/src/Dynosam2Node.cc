@@ -325,18 +325,21 @@ Dynosam2Node::Impl::Impl(rclcpp::Node& node) : node_(node), params_path_(node) {
       return;
     }
 
-    bool should_shutdown{false};
+    std::string shutdown_reason;
     if (!(data_reader_->spin() || pipeline_->isWorking())) {
-      should_shutdown = true;
-      context->shutdown("Dynosam2 pipeline has finished processing all data");
+      shutdown_reason = "Dynosam2 pipeline has finished processing all data";
     }
 
     if (!are_pipelines_okay_.load()) {
-      should_shutdown = true;
-      context->shutdown("Dynosam2 pipelines have failed. Cleaning up!");
+      shutdown_reason = "Dynosam2 pipelines have failed. Cleaning up!";
     }
 
-    if (should_shutdown) {
+    if (!shutdown_reason.empty()) {
+      // context->shutdown runs the pre-shutdown callback synchronously on this
+      // thread, which calls handleProcessShutdown and locks lifecycle_mutex_:
+      // release it first or this thread deadlocks on itself
+      lock.unlock();
+      context->shutdown(shutdown_reason);
       return;
     }
 
