@@ -152,10 +152,12 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
                   "successfully progate motion!";
   }
   VLOG(30) << "Done motion propogation with source: " << vio_propagation.source;
-  // forward rotation prediction using either constant motion or IMU
-  // rottes from k-1 to k
+  // forward rotation prediction using either constant motion or IMU.
+  // deltaXij() is the motion of frame k expressed in k-1 (R_km1_k: maps
+  // vectors in k into k-1); the keypoint warp needs the rotation that takes a
+  // bearing observed at k-1 into frame k, i.e. its inverse R_k_km1
   const gtsam::Rot3 R_k_km1 =
-      vio_propagation.relative_motion_error->deltaXij().rotation();
+      vio_propagation.relative_motion_error->deltaXij().rotation().inverse();
 
   dyno::utils::ChronoTimingStats detect_t("slam.detect_and_track");
   frontend_.detectAndTrack(features_ptr, object_detection, image_container,
