@@ -137,6 +137,22 @@ passing through any extra arguments (gtest flags or GFlags).
 
 ### Running the system / experiments
 
+Agents: use the `run-dynosam2` skill (`.claude/skills/run-dynosam2/`). It runs
+in the owner's `dyno_sam` container on an isolated ROS domain and records the
+commit, params and logs for each run.
+
+Owner's manual online workflow (two terminals in the container):
+
+```bash
+# bag player (extras/usyd4d_data_private/src)
+python3 ros2bag_calibrated.py -p /root/data/usyd_4d/mtp_1p_long_tracking_1 -o 10
+# dynosam2 as an online system
+ros2 launch dynosam2_ros dynosam2_online_rgb_launch.py use_imu:=false
+```
+
+Programmatic: `dynosam_utils/src/run_dynosam2.py` →
+`dynosam_utils/evaluation/runner.py` (output to `<output_path>/<name>`).
+
 ```bash
 ros2 launch dynosam2_ros dynosam2_launch.py params_path:=... dataset_path:=... --data_provider_type=<n>
 ```
