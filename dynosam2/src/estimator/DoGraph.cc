@@ -1,5 +1,6 @@
 #include "dynosam2/estimator/DoGraph.hpp"
 
+#include <gtsam/linear/linearExceptions.h>
 #include <gtsam/nonlinear/DoglegOptimizer.h>
 
 #include "dynosam2/frontend/Utils.hpp"
@@ -672,8 +673,19 @@ void DoGraphEstimator::optimize(dyno::FrameId frame_id,
 
   gtsam::Values optimised_values;
   dyno::utils::ChronoTimingStats solve_t("do_graph.opt.solve");
-  dyno::NonlinearOptimizerSummary summary =
-      BaProblemInterface::optimize(optimised_values, 10);
+  dyno::NonlinearOptimizerSummary summary;
+  try {
+    summary = BaProblemInterface::optimize(optimised_values, 10);
+  } catch (const gtsam::IndeterminantLinearSystemException& e) {
+    // An under-constrained variable makes this object's window unsolvable.
+    // Skip the refinement and keep the frontend estimates for this object
+    // rather than aborting the whole pipeline.
+    resetProblem();
+    LOG(WARNING) << "Object BA j=" << objectId() << " at k=" << frame_id
+                 << " skipped: indeterminant system near "
+                 << gtsam::DefaultKeyFormatter(e.nearbyVariable());
+    return;
+  }
   solve_t.stop();
 
   resetProblem();
