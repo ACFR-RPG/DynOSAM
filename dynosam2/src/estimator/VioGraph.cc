@@ -317,42 +317,15 @@ void VioGraphEstimator::optimize(dyno::FrameId frame_id,
   // ordered (oldest first) and unique
   const std::vector<dyno::FrameId> frames_to_try(window.begin(), window.end());
 
-  // thius is taking longer and longer!
-  // keep track of landmarks seen recently?
+  // Covisibility within the window: shared landmarks between each pair of
+  // frames, built from the landmarks observed at the window frames only
   dyno::utils::ChronoTimingStats covis_t("vio_graph.opt.covis");
-  // dont want all landmarks, just the ones seen at frames_to_try!
-
-  // using TrackletSet = std::unordered_set<TrackletId>;
-  Covisibilities covisibilities;
-  // TODO: use covisibilities from the base graph!
-
-  for (const auto& [tracklet_id, lmk_node] : observations_->getLandmarks()) {
-    if (!landmarkExists(tracklet_id)) {
-      continue;
-    }
-
-    // only build covisabilies for the requested frames
-    std::vector<dyno::FrameId> seen_at_frames;
-    seen_at_frames.reserve(frames_to_try.size());
-    for (dyno::FrameId k0 : frames_to_try) {
-      if (lmk_node->seenAtFrame(k0)) {
-        seen_at_frames.push_back(k0);
-      }
-    }
-    // Build undirected covisibility edges.
-    //
-    // Each tracklet is inserted once into each frame-pair edge.
-    // Only distinct frame pairs are stored; there are no self-edges.
-    for (size_t i = 0; i < seen_at_frames.size(); ++i) {
-      const dyno::FrameId frame_i = seen_at_frames[i];
-
-      for (size_t j = 0; j < i; ++j) {
-        const dyno::FrameId frame_j = seen_at_frames[j];
-
-        covisibilities[frame_i][frame_j].push_back(tracklet_id);
-      }
-    }
+  dyno::FastUnorderedMap<dyno::FrameId, dyno::TrackletIds> observed_by_frame;
+  for (dyno::FrameId k0 : frames_to_try) {
+    observed_by_frame[k0] = observedMapTracklets(k0, dyno::background_label);
   }
+  const Covisibilities covisibilities =
+      computeWindowCovisibilities(frames_to_try, observed_by_frame);
   covis_t.stop();
 
   // ---------------------------------------------------------------------------
