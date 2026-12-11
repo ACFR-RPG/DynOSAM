@@ -41,6 +41,7 @@ start_bg() {  # run_dir tag script_body
 echo \$\$ > $run_dir/$tag.pgid
 unset DISPLAY                       # headless: no windows on the desktop
 export ROS_DOMAIN_ID=$DOMAIN        # isolated from the owner's own runs
+${RUN_ENV:+export $RUN_ENV          # extra environment (RUN_ENV="A=1 B=2")}
 source /opt/ros/\$ROS_DISTRO/setup.bash
 source $WS/install/setup.bash
 $body
@@ -76,7 +77,7 @@ record_run_info() {  # run_dir, rest = command line
   local run_dir=$1; shift
   {
     echo "date: $(date -Iseconds)"
-    echo "command: run.sh $*"
+    echo "command: ${RUN_ENV:+RUN_ENV=\"$RUN_ENV\" }run.sh $*"
     echo "git_commit: $(git -C "$REPO" rev-parse HEAD)"
     echo "git_branch: $(git -C "$REPO" rev-parse --abbrev-ref HEAD)"
     echo "params_path: $PARAMS_PATH"
