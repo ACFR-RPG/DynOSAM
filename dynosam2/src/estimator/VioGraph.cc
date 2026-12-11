@@ -124,7 +124,10 @@ bool VioGraph::getMapPoint(dyno::TrackletId id, MapPoint& map_point) const {
 size_t VioGraph::getMapPoints(MapPointVector& map_points) const {
   const LandmarkMap& landmark_map = this->asLandmarkMap();
   const size_t n = landmark_map.numLandmarks();
-  map_points = MapPointVector(n);
+  // Replace any existing contents; reserve (not resize) so that only real
+  // landmarks are added
+  map_points.clear();
+  map_points.reserve(n);
   for (const auto& [id, lmk] : landmark_map) {
     map_points.push_back(MapPoint{lmk, dyno::background_label, id});
   }
@@ -133,7 +136,7 @@ size_t VioGraph::getMapPoints(MapPointVector& map_points) const {
 
 size_t VioGraph::getMapPoints(MapPoints& map_points) const { return 0; }
 
-bool VioGraph::pruneKeyframes(size_t num_keyframes, size_t num_motion_frames) {
+bool VioGraph::pruneKeyframes(size_t num_keyframes) {
   // we do this until we fix speed with covisiblity and growing checks as we
   // hae to remove observations to do that!
   dyno::utils::ChronoTimingStats timer_t("vio_graph.prune_kf");
@@ -302,33 +305,17 @@ void VioGraphEstimator::optimize(dyno::FrameId frame_id,
   // covisible tracklets
   //  auto frame_node_ptr = observations_->getFrame(frame_id);
   dyno::utils::ChronoTimingStats timer_t("vio_graph.opt");
-  size_t last_n_kfs = 3;
-  const std::set<dyno::FrameId>& keyframes = keyframes_;
 
-  std::vector<dyno::FrameId> frames_to_try;
-  frames_to_try.reserve(last_n_kfs + 2);
-
-  const auto add_unique = [&frames_to_try](dyno::FrameId id) {
-    if (std::find(frames_to_try.begin(), frames_to_try.end(), id) ==
-        frames_to_try.end()) {
-      frames_to_try.push_back(id);
-    }
-  };
-
-  // Try the most recent keyframes first.
-  size_t added_kfs = 0;
-  for (auto it = keyframes.rbegin();
-       it != keyframes.rend() && added_kfs < last_n_kfs; ++it) {
-    add_unique(*it);
-    ++added_kfs;
-  }
-
-  // Also try the current and previous frames.
-  add_unique(frame_id - 1);
-  add_unique(frame_id);
-
-  // this is silly - we can build frames_to_try in order...
-  std::sort(frames_to_try.begin(), frames_to_try.end());
+  // Window: every active keyframe (the same set used for the keyframe decision
+  // and triangulation, plus frame_id if it has just been made a keyframe) and
+  // the previous and current frames. Keyframes are pruned only after this
+  // optimisation so that new landmarks are refined together with all the
+  // keyframes they were triangulated against.
+  std::set<dyno::FrameId> window(keyframes_.begin(), keyframes_.end());
+  window.insert(frame_id - 1);
+  window.insert(frame_id);
+  // ordered (oldest first) and unique
+  const std::vector<dyno::FrameId> frames_to_try(window.begin(), window.end());
 
   // thius is taking longer and longer!
   // keep track of landmarks seen recently?

@@ -1515,7 +1515,11 @@ bool Frontend::shouldBeViKeyFrame(const VioGraphEstimator& estimator,
       cv::circle(matches, keypoint * 0.1, int(radius), cv::Scalar(255),
                  cv::FILLED);
     }
+  }
 
+  // IoU of the current frame's map-matched coverage against its detections
+  // (computed once, after all keypoints have been drawn)
+  {
     cv::Mat intersectionMask, unionMask;
     cv::bitwise_and(matches, detections, intersectionMask);
     cv::bitwise_or(matches, detections, unionMask);

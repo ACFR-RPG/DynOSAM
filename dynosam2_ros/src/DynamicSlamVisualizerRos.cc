@@ -53,7 +53,7 @@ void RosImageDisplayer::display(const std::vector<ImageToDisplay>& images) {
       if (dyno::ros::hasSubscribers(pub)) {
         sensor_msgs::msg::Image::SharedPtr msg =
             cv_bridge::CvImage(std_msgs::msg::Header(), "bgr8",
-                               image_to_display.image_.clone())
+                               image_to_display.image_)
                 .toImageMsg();
         pub.publish(msg);
       }

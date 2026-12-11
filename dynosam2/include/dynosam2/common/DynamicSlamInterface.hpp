@@ -10,6 +10,7 @@
 #include "dynosam_core/DynoState.hpp"
 #include "dynosam_core/EstimationLogger.hpp"
 #include "dynosam_processing/ImageViewer.hpp"
+#include "dynosam_processing/PipelineBase.hpp"
 #include "dynosam_processing/ThreadSafeQueue.hpp"
 #include "dynosam_sensors/VIFrontendInput.hpp"
 
@@ -37,6 +38,10 @@ struct PublicationData {
   UpdatedStates updated_states;
 };
 
+/// @brief Fans each PublicationData out to every registered consumer queue
+/// (e.g. ROS visualisation and trajectory logging) without copying it.
+using PublicationOutputHandler = dyno::PipelineOutputHandler<PublicationData>;
+
 class DynamicSlamDiagnostics;
 
 class DynamicSlamInterface
@@ -47,7 +52,10 @@ class DynamicSlamInterface
   DynamicSlamInterface();
   virtual ~DynamicSlamInterface() = default;
 
-  void setPublicationQueue(ThreadsafeQueue<PublicationData::ConstPtr>* queue);
+  /// @brief Set the (non-owning) output handler that publication data is
+  /// pushed to. All consumer queues must be registered with the handler before
+  /// the pipeline starts spinning, as the handler is not thread-safe to modify.
+  void setPublicationInterface(const PublicationOutputHandler* handler);
   void setImageDisplayQueue(dyno::ImageDisplayQueue* queue);
 
   bool pushImageToDisplayQueue(const std::string& wname, const cv::Mat& image);
@@ -77,7 +85,7 @@ class DynamicSlamInterface
       const dyno::VIFrontendInput::ConstPtr& input) const override;
 
  private:
-  ThreadsafeQueue<PublicationData::ConstPtr>* publication_queue_{nullptr};
+  const PublicationOutputHandler* publication_output_{nullptr};
   dyno::ImageDisplayQueue* image_display_queue_{nullptr};
 
  protected:

@@ -261,7 +261,8 @@ Dynosam2Node::Impl::Impl(rclcpp::Node& node) : node_(node), params_path_(node) {
   const SlamBackend& estimator = slam_->getEstimator();
   auto viz_node = node_.create_sub_node("output");
   viz_ = std::make_unique<DynamicSlamVisualizerRos>(
-      viz_node, sensor_rig, &estimator, &publication_queue_);
+      viz_node, sensor_rig, &estimator, &viz_publication_queue_);
+  publication_output_.registerQueue(&viz_publication_queue_);
 
   dyno::ImageDisplayQueue* display_queue = &display_queue_;
   viz_->parallelRun(kRunParallel);
@@ -279,15 +280,6 @@ Dynosam2Node::Impl::Impl(rclcpp::Node& node) : node_(node), params_path_(node) {
   ros_image_displayer->setupImageTopic("Tracks", "visual_tracks");
   viz_->addImageDisplay(ros_image_displayer);
 
-  // connect pipeline to viz
-  slam_->setPublicationQueue(&publication_queue_);
-  slam_->setImageDisplayQueue(display_queue);
-
-  // // launch spinners
-  viz_spinner_ = makePipelineSpinner(viz_);
-  data_interface_spinner_ = makePipelineSpinner(data_interface_);
-  pipeline_spinner_ = makePipelineSpinner(pipeline_);
-
   if (system_parameters.debug.log_trajectories) {
     RCLCPP_INFO_STREAM(node_.get_logger(),
                        "Writing output trajectory log files!");
@@ -295,12 +287,26 @@ Dynosam2Node::Impl::Impl(rclcpp::Node& node) : node_(node), params_path_(node) {
     output_trajectory_->setGroundTruth(data_interface_->getSharedGroundTruth());
 
     output_trajectory_pipeline_ = std::make_unique<OutputTrajectoryPipeline>(
-        "trajectory-writer", &publication_queue_,
+        "trajectory-writer", &trajectory_publication_queue_,
         [output_trajectory = output_trajectory_](
             const PublicationData::ConstPtr& input) -> void {
           output_trajectory->logOdometries(input);
         },
         kRunParallel);
+    publication_output_.registerQueue(&trajectory_publication_queue_);
+  }
+
+  // connect pipeline to its consumers (viz and, optionally, trajectory logging)
+  // NOTE: all consumer queues must be registered with publication_output_
+  // before any spinner starts, as the handler is not thread-safe to modify
+  slam_->setPublicationInterface(&publication_output_);
+  slam_->setImageDisplayQueue(display_queue);
+
+  // launch spinners
+  viz_spinner_ = makePipelineSpinner(viz_);
+  data_interface_spinner_ = makePipelineSpinner(data_interface_);
+  pipeline_spinner_ = makePipelineSpinner(pipeline_);
+  if (output_trajectory_pipeline_) {
     output_trajectory_spinner_ =
         makePipelineSpinner(output_trajectory_pipeline_);
   }
@@ -428,7 +434,8 @@ void Dynosam2Node::Impl::shutdown() {
   if (slam_) slam_.reset();
 
   display_queue_.shutdown();
-  publication_queue_.shutdown();
+  viz_publication_queue_.shutdown();
+  trajectory_publication_queue_.shutdown();
   LOG(INFO) << dyno::utils::Statistics::Print();
 }
 

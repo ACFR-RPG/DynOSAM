@@ -133,7 +133,10 @@ size_t DoGraph::getMapPoints(dyno::FrameId frame_id,
   const gtsam::Pose3& L_W_k = getPose(frame_id);
   const LandmarkMap& landmark_map = this->asLandmarkMap();
   const size_t n = landmark_map.numLandmarks();
-  map_points = MapPointVector(n);
+  // Replace any existing contents; reserve (not resize) so that only real
+  // landmarks are added
+  map_points.clear();
+  map_points.reserve(n);
   for (const auto& [id, lmk_L] : landmark_map) {
     const dyno::Landmark lmk_W_k = L_W_k * lmk_L;
     map_points.push_back(MapPoint{lmk_W_k, object_id_, id});

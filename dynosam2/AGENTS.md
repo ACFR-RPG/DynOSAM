@@ -107,6 +107,12 @@ Verified from `src/DynamicSlam.cc` and `src/frontend/Frontend.cc`.
   of `spinOnce`. Index mapping is `TrackletId → local index → fc index`.
 - Object landmarks are stored in the object (anchor) frame, static landmarks in
   `W`.
+- VIO window (owner-confirmed): the keyframe decision, triangulation and the
+  windowed BA all use the **same active keyframe set** (`keyframes_`, at most
+  `num_static_keyframes`); BA adds `k-1` and `k`. Pruning happens **after** BA,
+  so a new keyframe's landmarks are refined with every keyframe they were
+  triangulated against (the window can briefly hold `num_static_keyframes + 1`
+  keyframes).
 - Multithreading: VO and object solves run concurrently; only the VIO pose
   getters/setters are mutex-protected. Do not add cross-thread writes casually.
 

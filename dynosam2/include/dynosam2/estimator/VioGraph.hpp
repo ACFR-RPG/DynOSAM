@@ -115,7 +115,8 @@ class VioGraph : public BaGraphStates<VioGraphState> {
   // active keyframes
   const std::set<dyno::FrameId>& keyFrames() const;
 
-  bool pruneKeyframes(size_t num_keyframes, size_t num_motion_frames);
+  /// @brief Keep only the num_keyframes most recent keyframes active.
+  bool pruneKeyframes(size_t num_keyframes);
 
  private:
   VioGraphState& initaliseStatesWithPose(ViFrame::Ptr frame,

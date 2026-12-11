@@ -17,10 +17,10 @@ DynamicSlamInterface::DynamicSlamInterface()
     : Base("dynosam2"),
       diagnostics_(std::make_shared<DynamicSlamDiagnostics>()) {}
 
-void DynamicSlamInterface::setPublicationQueue(
-    ThreadsafeQueue<PublicationData::ConstPtr>* queue) {
-  CHECK_NOTNULL(queue);
-  publication_queue_ = queue;
+void DynamicSlamInterface::setPublicationInterface(
+    const PublicationOutputHandler* handler) {
+  CHECK_NOTNULL(handler);
+  publication_output_ = handler;
 }
 
 void DynamicSlamInterface::setImageDisplayQueue(
@@ -41,12 +41,11 @@ bool DynamicSlamInterface::pushImageToDisplayQueue(const std::string& wname,
 
 bool DynamicSlamInterface::pushPublicationDataToQueue(
     PublicationData::ConstPtr publication_data) {
-  if (!publication_queue_) {
+  if (!publication_output_) {
     return false;
   }
 
-  publication_queue_->push(publication_data);
-  return true;
+  return publication_output_->pushToOutput(publication_data);
 }
 
 void DynamicSlamInterface::validateInput(
