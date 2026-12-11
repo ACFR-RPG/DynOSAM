@@ -387,3 +387,28 @@ TEST(TrajectoryBase, FindConst) {
 
   EXPECT_EQ(const_traj.find(30), const_traj.end());
 }
+
+// ------------------------------------------------------------
+// MotionReferenceFrame style inference
+// ------------------------------------------------------------
+
+TEST(MotionReferenceFrame, InferStyleFrameToFrame) {
+  // k-1 -> k is a frame-to-frame motion
+  Motion3ReferenceFrame H_W_km1_k(gtsam::Pose3::Identity(),
+                                  ReferenceFrame::GLOBAL, 4, 5);
+  EXPECT_EQ(H_W_km1_k.style(), MotionRepresentationStyle::F2F);
+}
+
+TEST(MotionReferenceFrame, InferStyleSameFrame) {
+  // k -> k (e.g. motion on an anchor frame) is also treated as frame-to-frame
+  Motion3ReferenceFrame H_W_k_k(gtsam::Pose3::Identity(),
+                                ReferenceFrame::GLOBAL, 5, 5);
+  EXPECT_EQ(H_W_k_k.style(), MotionRepresentationStyle::F2F);
+}
+
+TEST(MotionReferenceFrame, InferStyleKeyFrame) {
+  // more than one frame apart is a keyframe motion
+  Motion3ReferenceFrame H_W_KF_k(gtsam::Pose3::Identity(),
+                                 ReferenceFrame::GLOBAL, 2, 5);
+  EXPECT_EQ(H_W_KF_k.style(), MotionRepresentationStyle::KF);
+}

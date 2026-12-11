@@ -149,6 +149,10 @@ struct StatisticsMapValue {
   const std::vector<double>& GetAllValues() const {
     return values_.GetAllSamples();
   }
+  //! Windowed samples (last kWindowSize), oldest first
+  std::vector<double> GetValuesInOrder() const {
+    return values_.GetSamplesInOrder();
+  }
 
  private:
   // Create an accumulator with specified window size.
@@ -246,8 +250,11 @@ class Statistics {
   static double GetVarianceDeltaTime(std::string const& tag);
   static double GetVarianceDeltaTime(size_t handle);
 
-  // Writes a csv file, but transposed, each row first element represents the
-  // columns headers, and the subsequent values are the data.
+  // Writes samples as a long-format csv: one row per sample with columns
+  // label,module,unit,sample_index,value (unit parsed from "[ms]" / " #").
+  // Only the last StatisticsMapValue::kWindowSize samples per label are kept;
+  // sample_index is the sample's position among ALL samples of that label, so
+  // a truncated label starts at total_samples - kWindowSize.
   static void WriteAllSamplesToCsvFile(const std::string& path);
   static void WriteSummaryToCsvFile(const std::string& path);
   static void WritePerModuleSummariesToCsvFile(const std::string& folder_path);

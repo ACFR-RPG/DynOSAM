@@ -34,6 +34,8 @@ struct Dynosam2Node::Impl {
   bool isOnline();
 
   void shutdown();
+  //! Writes statistics_samples.csv / statistics_summary.csv (+ per module)
+  void writeStatisticsToFiles() const;
   void handleProcessShutdown();
 
   /**

@@ -4,6 +4,7 @@
 
 #include "dynosam2_ros/Dynosam2Node-impl.hpp"
 #include "dynosam2_ros/impl/SystemMonitors.hpp"
+#include "dynosam_common/logger/Logger.hpp"
 #include "dynosam_common/utils/FileSystem.hpp"
 #include "dynosam_common/utils/Statistics.hpp"
 #include "dynosam_ros_common/CameraSystem.hpp"
@@ -437,6 +438,21 @@ void Dynosam2Node::Impl::shutdown() {
   viz_publication_queue_.shutdown();
   trajectory_publication_queue_.shutdown();
   LOG(INFO) << dyno::utils::Statistics::Print();
+
+  // Timing/statistics files in --output_path (after the pipeline has stopped,
+  // so no more samples are added): every sample (long format), and summaries
+  writeStatisticsToFiles();
+}
+
+void Dynosam2Node::Impl::writeStatisticsToFiles() const {
+  try {
+    dyno::writeStatisticsSamplesToFile("statistics_samples.csv");
+    dyno::writeStatisticsSummaryToFile("statistics_summary.csv");
+    dyno::writeStatisticsModuleSummariesToFile();
+    LOG(INFO) << "Wrote statistics to " << dyno::getOutputFilePath("");
+  } catch (const std::exception& e) {
+    LOG(ERROR) << "Failed to write statistics files: " << e.what();
+  }
 }
 
 Dynosam2Node::Impl::ParamterFileSystem::ParamterFileSystem(rclcpp::Node& node)

@@ -465,7 +465,7 @@ class MotionReferenceFrame : public HeavyReferenceFrameValue<E> {
   }
 
   static Style inferStyle(FrameId from, FrameId to) {
-    if (to == from || to == from - 1) {
+    if (to == from || to == from + 1) {
       return Style::F2F;
     } else {
       return Style::KF;
