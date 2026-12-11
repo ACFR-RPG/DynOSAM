@@ -1,5 +1,6 @@
 #include "dynosam2/estimator/VioGraph.hpp"
 
+#include <gtsam/linear/linearExceptions.h>
 #include <gtsam/navigation/CombinedImuFactor.h>
 #include <gtsam/nonlinear/DoglegOptimizer.h>
 #include <gtsam/slam/BetweenFactor.h>
@@ -623,8 +624,20 @@ void VioGraphEstimator::optimize(dyno::FrameId frame_id,
 
   gtsam::Values optimised_values;
   dyno::utils::ChronoTimingStats solve_t("vo_graph.opt.solve");
-  dyno::NonlinearOptimizerSummary summary =
-      BaProblemInterface::optimize(optimised_values, 2);
+  dyno::NonlinearOptimizerSummary summary;
+  try {
+    summary = BaProblemInterface::optimize(optimised_values, 2);
+  } catch (const gtsam::IndeterminantLinearSystemException& e) {
+    // An under-constrained variable (typically a landmark whose observations
+    // are all heavily down-weighted by the robust loss) makes the window
+    // unsolvable. Skip this refinement and keep the current (frontend VO)
+    // estimates rather than aborting the whole pipeline.
+    LOG(WARNING) << "VIO BA at k=" << frame_id
+                 << " skipped (only_states=" << only_states
+                 << "): indeterminant system near "
+                 << gtsam::DefaultKeyFormatter(e.nearbyVariable());
+    return;
+  }
   solve_t.stop();
 
   VLOG(10) << "VO Initial error: " << summary.initial_error << " final error "
