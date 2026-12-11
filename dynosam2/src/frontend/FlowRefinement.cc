@@ -13,7 +13,9 @@ struct FlowRefinement::ImplOptimizer {
   const FlowRefinementParams params_;
 
   using Calibration = Camera::CalibrationType;
-  const Calibration& calibration_;
+  // stored by value: Camera::getGtsamCalibration() returns a new shared_ptr
+  // on every call, so a reference into it dangles after construction
+  const Calibration calibration_;
 
   gtsam::noiseModel::mEstimator::Base::shared_ptr loss_;
 
