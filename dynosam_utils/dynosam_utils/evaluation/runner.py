@@ -57,6 +57,24 @@ def ensure_dir(dir_path):
         os.makedirs(dir_path)
     return True
 
+def run_analysis_on_folder(output_folder_path, parsed_args=None, analysis_format="pdf"):
+    """
+    Evaluate a results folder. analysis_format:
+      "html": metrics.json + interactive report.html (evaluation/report.py)
+      "pdf":  the original PDF plots/tables (DatasetEvaluator.run_analysis)
+    Both use the same metric definitions (evaluation/compute_metrics.py).
+    """
+    log.info(f"Running analysis ({analysis_format}) on {output_folder_path}")
+    if analysis_format == "html":
+        from dynosam_utils.evaluation.report import make_report
+        log.info(f"Report written to {make_report(output_folder_path)}")
+    elif analysis_format == "pdf":
+        import dynosam_utils.evaluation.evaluation_lib as eval
+        eval.DatasetEvaluator(output_folder_path, parsed_args).run_analysis()
+    else:
+        raise ValueError(f"Unknown analysis_format '{analysis_format}' (expected 'html' or 'pdf')")
+
+
 def run_dynosam_rgbd_from_rosbag(rosbag_path, output_path, name, additional_args_vec, run_pipeline = True, run_analysis = False):
     output_folder_path = os.path.join(output_path, name)
     create_full_path_if_not_exists(output_folder_path)
@@ -101,10 +119,7 @@ def run_dynosam_rgbd_from_rosbag(rosbag_path, output_path, name, additional_args
 
 
     if run_analysis:
-        log.info("Running analysis...")
-        import dynosam_utils.evaluation.evaluation_lib as eval
-        evaluator =  eval.DatasetEvaluator(output_folder_path)
-        evaluator.run_analysis()
+        run_analysis_on_folder(output_folder_path)
 
     if running_success:
         return 0
@@ -123,6 +138,7 @@ def run(parsed_args, unknown_args):
         - name: str
         - run_pipeline: bool
         - run_analysis: bool
+        - analysis_format: "html" or "pdf" (optional, default "pdf"): output of run_analysis
         - launch_file: str
     and optionally
         - params_path: str
@@ -203,10 +219,8 @@ def run(parsed_args, unknown_args):
 
 
     if run_analysis:
-        log.info("Running analysis...")
-        import dynosam_utils.evaluation.evaluation_lib as eval
-        evaluator =  eval.DatasetEvaluator(output_folder_path, parsed_args)
-        evaluator.run_analysis()
+        run_analysis_on_folder(output_folder_path, parsed_args,
+                               parsed_args.get("analysis_format", "pdf"))
 
     if running_success:
         return 0

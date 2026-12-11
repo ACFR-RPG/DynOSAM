@@ -38,7 +38,7 @@ RUN apt-get update && apt-get install -y \
 # other deps
 RUN apt-get install libpng++-dev
 
-RUN python3 -m pip install pylatex evo setuptools pre-commit scipy argcomplete black pre-commit
+RUN python3 -m pip install pylatex evo plotly setuptools pre-commit scipy argcomplete black pre-commit
 
 # Install glog, gflags
 RUN apt-get update && apt-get install -y libgflags2.2 libgflags-dev libgoogle-glog-dev
