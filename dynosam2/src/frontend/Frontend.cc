@@ -137,7 +137,18 @@ void Frontend::solveVisualOdometry(
   if (!ransac_success) {
     ViFrame::Ptr vi_frame = std::make_shared<ViFrame>(frame_id, timestamp);
     vi_frame->fill(geometry, features);
-    vi_frame->setRelativePose(T_k_km1_propagated.relative_motion_error);
+    // Store the predicted relative pose T_km1_k. The propagation's own
+    // deltaXij() is not a relative pose when it comes from the IMU (the
+    // preintegrated translation excludes gravity and the initial velocity),
+    // but the frame's relative pose is used as a between constraint
+    // (trajectory smoothing, full graph)
+    const gtsam::Pose3 T_km1_k_predicted =
+        X_W_km1.inverse() * T_k_km1_propagated.predicted_pv.pose;
+    vi_frame->setRelativePose(std::make_shared<RelativePoseError>(
+        dyno::Pose3Measurement(
+            T_km1_k_predicted,
+            T_k_km1_propagated.relative_motion_error->covariance()),
+        previous_frame_id, frame_id));
 
     estimator.initaliseStates(vi_frame, T_k_km1_propagated.predicted_pv);
 
