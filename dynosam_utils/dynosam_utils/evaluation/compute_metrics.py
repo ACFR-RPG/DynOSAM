@@ -15,11 +15,20 @@ The result dictionaries use the keys of evo's get_all_statistics()
 (rmse, mean, median, std, min, max, sse) and the same nesting the evaluators
 have always written to <prefix>_results.json:
   {"vo": {ape_translation, ape_rotation, rpe_translation, rpe_rotation},
-   "objects": {j: {"motions_L": {ape_translation, ape_rotation},   # RME
+   "objects": {j: {"ground_truth": bool,
+                   "motions_L": {ape_translation, ape_rotation},   # RME
                    "poses": {ape_translation, ape_rotation, rpe_translation, rpe_rotation}}}}
+
+Missing object ground truth: datasets without object ground truth (e.g. VIODE)
+still log the gt_* columns, filled with the identity. An object whose reference
+poses are all exactly the identity is treated as having no ground truth: its
+entry has "ground_truth": False and no metrics (they would be measured against
+the identity and are meaningless).
 """
 from dataclasses import dataclass
 from typing import Dict, Optional
+
+import numpy as np
 
 from evo.core import metrics, trajectory
 
@@ -88,10 +97,22 @@ def camera_pose_errors(camera_traj, camera_traj_ref) -> PoseErrorSet:
     return _ape_rpe(traj_est, traj_ref)
 
 
-def object_pose_errors(object_traj, object_traj_ref) -> PoseErrorSet:
+def has_ground_truth(traj_ref) -> bool:
+    """False when every reference pose is exactly the identity: the dataset
+    has no ground truth for this trajectory and the logger filled it in."""
+    if traj_ref is None or traj_ref.num_poses == 0:
+        return False
+    identity = np.eye(4)
+    return not all(np.allclose(pose, identity, rtol=0.0, atol=1e-9)
+                   for pose in traj_ref.poses_se3)
+
+
+def object_pose_errors(object_traj, object_traj_ref) -> Optional[PoseErrorSet]:
     """Object pose APE/RPE: associated by frame id, then the estimate is
     SE(3)-aligned to the ground truth per object (tools.sync_and_align_trajectories
-    defaults)."""
+    defaults). Returns None when the object has no ground truth."""
+    if not has_ground_truth(object_traj_ref):
+        return None
     traj_est, traj_ref = tools.sync_and_align_trajectories(object_traj, object_traj_ref)
     traj_est.check()
     return _ape_rpe(traj_est, traj_ref)
@@ -99,7 +120,10 @@ def object_pose_errors(object_traj, object_traj_ref) -> PoseErrorSet:
 
 def object_motion_errors(object_poses_traj_ref, object_motion_traj) -> Optional[MotionErrorSet]:
     """RME for one object from its ground-truth poses and estimated motions.
-    Returns None when the trajectories cannot be associated (as before)."""
+    Returns None when the trajectories cannot be associated (as before) or the
+    object has no ground-truth poses."""
+    if not has_ground_truth(object_poses_traj_ref):
+        return None
     data = (object_poses_traj_ref, object_motion_traj)
     rme_trans = dyno_metrics.RME(metrics.PoseRelation.translation_part)
     rme_rot = dyno_metrics.RME(metrics.PoseRelation.rotation_angle_deg)
@@ -126,6 +150,10 @@ def compute_results(camera_traj=None, camera_traj_ref=None,
             results["objects"][object_id] = {}
         for object_id, _, _ in common_entries(object_poses_traj, object_poses_traj_ref):
             results["objects"][object_id] = {}
+        # object ground truth (poses) present, or only identity filled in by the logger
+        for object_id in results["objects"]:
+            results["objects"][object_id]["ground_truth"] = has_ground_truth(
+                (object_poses_traj_ref or {}).get(object_id))
 
         # RME needs ground-truth poses of the same object
         for object_id, motion_traj, _ in common_entries(object_motions_traj, object_motions_traj_ref):
@@ -136,7 +164,9 @@ def compute_results(camera_traj=None, camera_traj_ref=None,
                 results["objects"][object_id]["motions_L"] = errors.statistics()
 
         for object_id, pose_traj, pose_traj_ref in common_entries(object_poses_traj, object_poses_traj_ref):
-            results["objects"][object_id]["poses"] = object_pose_errors(pose_traj, pose_traj_ref).statistics()
+            errors = object_pose_errors(pose_traj, pose_traj_ref)
+            if errors is not None:
+                results["objects"][object_id]["poses"] = errors.statistics()
 
     if camera_traj is not None:
         results["vo"] = camera_pose_errors(camera_traj, camera_traj_ref).statistics()

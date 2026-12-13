@@ -417,6 +417,9 @@ class MotionErrorEvaluator(Evaluator):
         for object_id, object_traj, object_traj_ref in common_entries(self._object_poses_traj, self._object_poses_traj_ref):
             # metrics (single definition in compute_metrics); plots below
             errors = compute_metrics.object_pose_errors(object_traj, object_traj_ref)
+            if errors is None:
+                logger.warning(f"Object {object_id} has no ground truth (all identity): skipping pose metrics")
+                continue
             object_traj, object_traj_ref = errors.traj_est, errors.traj_ref
             rpe_trans, rpe_rot = errors.rpe_trans, errors.rpe_rot
 

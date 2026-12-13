@@ -150,6 +150,15 @@ python3 ros2bag_calibrated.py -p /root/data/usyd_4d/mtp_1p_long_tracking_1 -o 10
 ros2 launch dynosam2_ros dynosam2_online_rgb_launch.py use_imu:=false
 ```
 
+**Object ground truth is not always available** (owner-confirmed). Datasets
+without it (e.g. VIODE) still log the object `gt_*` columns, filled with the
+identity, so object metrics (RME, object pose APE) on them are meaningless:
+use those datasets for camera evaluation only. The evaluation
+(`dynosam_utils/evaluation/compute_metrics.py`) detects this per object (all
+reference poses exactly identity) and reports `"ground_truth": false` with no
+object metrics; `report.html` and the run skill's `summary.sh` show it as "no
+object GT". Do not compare object metrics without checking this.
+
 Programmatic: `dynosam_utils/src/run_dynosam2.py` →
 `dynosam_utils/evaluation/runner.py` (output to `<output_path>/<name>`).
 

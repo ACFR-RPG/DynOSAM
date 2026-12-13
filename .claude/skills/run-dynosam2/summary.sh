@@ -18,7 +18,8 @@ for prefix, r in sorted(json.load(open(os.path.join(d, 'metrics.json'))).items()
     if not v: print(f'{name:28s} {prefix:18s} no camera metrics'); continue
     t, rot, rt = v['ape_translation'], v['ape_rotation'], v['rpe_translation']
     rme = [o['motions_L']['ape_translation']['mean'] for o in r.get('objects', {}).values() if 'motions_L' in o]
-    rme_s = f'{sum(rme)/len(rme):.3f}' if rme else '-'
+    objs = r.get('objects', {})
+    rme_s = f'{sum(rme)/len(rme):.3f}' if rme else ('n/a (no object GT)' if objs and not any(o.get('ground_truth', True) for o in objs.values()) else '-')
     print(f'{name:28s} {prefix:18s} APEt rmse {t[\"rmse\"]:7.3f} max {t[\"max\"]:7.3f} | APEr rmse {rot[\"rmse\"]:6.2f} | RPEt rmse {rt[\"rmse\"]:.4f} max {rt[\"max\"]:.3f} | RME {rme_s} | VO fail {fails}/{solved+fails} | {\"clean\" if clean else \"NOT CLEAN\"}')
 EOF"
 done

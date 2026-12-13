@@ -294,6 +294,7 @@ def object_rows(results: Dict) -> List[Dict]:
         poses = obj.get("poses", {})
         rows.append({
             "object": object_id,
+            "ground_truth": obj.get("ground_truth", True),
             "rme_t": _stat(motions.get("ape_translation"), "mean"),
             "rme_r": _stat(motions.get("ape_rotation"), "mean"),
             "pose_ape_t": _stat(poses.get("ape_translation"), "rmse"),
@@ -409,6 +410,13 @@ def prefix_section(page: Page, evaluation: PrefixEvaluation):
 
     # Objects
     obj_rows = object_rows(evaluation.results)
+    no_gt = [r["object"] for r in obj_rows if not r["ground_truth"]]
+    obj_rows = [r for r in obj_rows if r["ground_truth"]]
+    if no_gt:
+        body.append("<h3>Objects</h3>")
+        body.append("<p class='note'>No object ground truth for "
+                    + html.escape(", ".join(f"j={j}" for j in no_gt))
+                    + " (logged ground truth is all identity): no object metrics.</p>")
     if obj_rows:
         body.append("<h3>Objects</h3>")
         body.append("<p class='note'>RME: motion error expressed in the object frame using "
@@ -444,7 +452,7 @@ def summary_section(page: Page, evaluations: List[PrefixEvaluation]):
     rows = []
     for e in evaluations:
         vo = e.results.get("vo", {})
-        objects = object_rows(e.results)
+        objects = [r for r in object_rows(e.results) if r["ground_truth"]]
         rme_t = [r["rme_t"] for r in objects if r["rme_t"] is not None]
         rme_r = [r["rme_r"] for r in objects if r["rme_r"] is not None]
         rows.append([
