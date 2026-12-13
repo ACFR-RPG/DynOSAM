@@ -612,7 +612,7 @@ void DoGraphEstimator::optimize(dyno::FrameId frame_id,
       const dyno::Landmark lmk_L = LandmarkMap::getLandmark(tracklet_id);
 
       auto [measurement, model] = lmk_node->getMeasurement(frame_id);
-      model = dyno::factor_graph_tools::robustifyHuber(0.01, model);
+      model = dyno::factor_graph_tools::robustifyCauchy(cauchy_k_, model);
 
       // Insert each landmark variable only once.
       const gtsam::Symbol lmk_sym('l', tracklet_id);

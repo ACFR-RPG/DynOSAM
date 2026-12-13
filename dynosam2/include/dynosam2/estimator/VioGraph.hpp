@@ -154,6 +154,12 @@ class VioGraphEstimator : public VioGraph, public BaProblemInterface {
                               size_t max_observers, gtsam::Values& values,
                               gtsam::NonlinearFactorGraph& graph) const;
 
+  //! Cauchy loss parameter for the VIO BA stereo reprojection factors, in units
+  //! of the whitened error (i.e. multiples of the stereo measurement sigma).
+  //! Residuals well below k are weighted ~quadratically; larger ones are
+  //! down-weighted as 1 / (1 + (r/k)^2).
+  double cauchy_k_{1.0};
+
   //! Number of keyframes older than the BA window (most recent first) whose
   //! observations of each refined landmark are added to the structure BA, with
   //! their poses held fixed. They pin the landmarks so the window cannot slide

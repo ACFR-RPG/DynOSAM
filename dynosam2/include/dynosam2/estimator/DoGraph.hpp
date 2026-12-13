@@ -131,6 +131,13 @@ class DoGraphEstimator : public DoGraph, public BaProblemInterface {
   void optimize(dyno::FrameId frame_id, const VioGraph& vi_graph,
                 std::vector<dyno::FrameId>& frames_affected,
                 size_t keyframes_to_include = 1);
+
+ private:
+  //! Cauchy loss parameter for the object BA stereo motion factors, in units
+  //! of the whitened error (i.e. multiples of the stereo measurement sigma).
+  //! Residuals well below k are weighted ~quadratically; larger ones are
+  //! down-weighted as 1 / (1 + (r/k)^2).
+  double cauchy_k_{1.0};
 };
 
 }  // namespace dyno2

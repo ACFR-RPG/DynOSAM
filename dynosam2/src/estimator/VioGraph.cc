@@ -336,7 +336,7 @@ void VioGraphEstimator::addOutsideObservations(
       }
 
       auto [measurement, model] = lmk_node->getMeasurement(k);
-      model = dyno::factor_graph_tools::robustifyHuber(0.01, model);
+      model = dyno::factor_graph_tools::robustifyCauchy(cauchy_k_, model);
       graph.emplace_shared<GenericStereoFactor>(measurement, model, pose_sym,
                                                 lmk_sym, K_stereo_);
     }
@@ -598,7 +598,7 @@ void VioGraphEstimator::optimize(dyno::FrameId frame_id,
       const dyno::Landmark lmk_W = LandmarkMap::getLandmark(tracklet_id);
 
       auto [measurement, model] = lmk_node->getMeasurement(k0);
-      model = dyno::factor_graph_tools::robustifyHuber(0.01, model);
+      model = dyno::factor_graph_tools::robustifyCauchy(cauchy_k_, model);
 
       if (only_states) {
         // Landmark is fixed; only the pose is optimised.
