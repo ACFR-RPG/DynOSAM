@@ -73,9 +73,9 @@ CombinedPIMParamPtr ImuFrontend::makeCombinedParams(
   pim_params->setAccelerometerCovariance(accelerometerCovariance);
 
   pim_params->biasAccCovariance =
-      std::pow(imu_calib.gyro_random_walk, 2.0) * Eigen::Matrix3d::Identity();
-  pim_params->biasOmegaCovariance =
       std::pow(imu_calib.acc_random_walk, 2.0) * Eigen::Matrix3d::Identity();
+  pim_params->biasOmegaCovariance =
+      std::pow(imu_calib.gyro_random_walk, 2.0) * Eigen::Matrix3d::Identity();
 
   pim_params->use2ndOrderCoriolis = false;
 
