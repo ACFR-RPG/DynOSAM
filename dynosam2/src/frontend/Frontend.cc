@@ -638,11 +638,13 @@ VioMotionPropagation Frontend::predictFromMotion(
   VioMotionPropagation propagation;
   propagation.success = false;
   if (auto imu_params = estimator.getImuConfig()) {
+    // Preintegrate and predict with the current bias estimate (the previous
+    // state's bias)
+    const ImuError::Bias& bias = vio_state_previous.bias;
     ImuError::Ptr imu_error = std::make_shared<ImuError>(
-        imu_measurements, imu_params, last_frame_id, frame_id);
-    // TODO: IMU bias
+        imu_measurements, imu_params, last_frame_id, frame_id, bias);
     const gtsam::NavState predicted_nav_state =
-        imu_error->predict(vio_state_previous.navState(), ImuError::Bias{});
+        imu_error->predict(vio_state_previous.navState(), bias);
     propagation.predicted_pv.pose = predicted_nav_state.pose();
     propagation.predicted_pv.velocity.linear = predicted_nav_state.velocity();
     // TODO: leaving angular blank!

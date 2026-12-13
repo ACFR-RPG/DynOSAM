@@ -20,9 +20,11 @@ namespace dyno2 {
 
 VioGraph::VioGraph(dyno::Camera::Ptr camera) : Base(camera) {}
 
-void VioGraph::addImu(dyno::CombinedPIMParamPtr imu_config) {
+void VioGraph::addImu(dyno::CombinedPIMParamPtr imu_config,
+                      const ImuError::Bias& initial_bias) {
   CHECK_NOTNULL(imu_config);
   imu_config_ = imu_config;
+  initial_bias_ = initial_bias;
 }
 
 void VioGraph::initaliseStates(ViFrame::Ptr frame, const gtsam::Pose3& pose) {
@@ -52,6 +54,12 @@ VioGraphState& VioGraph::initaliseStatesWithPose(ViFrame::Ptr frame,
   state.timestamp = frame->timestamp;
   state.frame_id = frame_id;
   state.pose_W = pose;
+
+  // IMU bias: a random walk, so a new state starts from the previous state's
+  // bias (the initial bias for the first state)
+  VioGraphState* previous_state{nullptr};
+  state.bias = stateByAge(frame_id, 1, previous_state) ? previous_state->bias
+                                                       : initial_bias_;
 
   return state;
 }

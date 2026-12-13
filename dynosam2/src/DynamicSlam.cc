@@ -3,6 +3,9 @@
 #include <glog/logging.h>
 #include <tbb/task_group.h>
 
+#include <algorithm>
+#include <cmath>
+
 #include "dynosam2/frontend/GeometryUpdater.hpp"
 #include "dynosam_common/Transforms.hpp"
 #include "dynosam_common/utils/TimingStats.hpp"
@@ -30,7 +33,10 @@ DynamicSlam::DynamicSlam(const PipelineParameters& parameters,
 
   auto& vio_estimator = estimator_.vioEstimator();
   if (sensor_rig_->imuEnabled()) {
-    vio_estimator.addImu(imu_params_);
+    const dyno::ImuCalibration imu_calibration = sensor_rig_->getImuParams();
+    vio_estimator.addImu(imu_params_,
+                         ImuError::Bias(imu_calibration.init_accel_bias,
+                                        imu_calibration.init_gyro_bias));
   }
 
   if (parameters_.estimator.enforce_realtime) {
@@ -120,6 +126,13 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
           (void)(success);
         } else {
           T_WS = gtsam::Pose3::Identity();
+        }
+        // the IMU gravity (n_gravity, in W) should agree with the initial
+        // camera pose. When aligned, the measured gravity lies along W's up
+        // axis, so this reports whether n_gravity agrees with the W definition;
+        // for datasets (W = first camera frame) it checks the level assumption
+        if (sensor_rig_->imuEnabled()) {
+          checkInitialGravity(imu_measurements, T_WS);
         }
 
         VioGraphEstimator& vio_estimator = estimator_.vioEstimator();
@@ -421,7 +434,10 @@ bool DynamicSlam::initPoseImu(const dyno::ImuMeasurements& imu_measurements,
   acc_I /= double(size);
   Eigen::Vector3d e_acc = acc_I.normalized();
 
-  // align to OpenCV coordinate convention (ie y down, so "up" is -y)
+  // "Up" in W. This defines the W frame (OpenCV convention, y down, so "up"
+  // is -y) and is deliberately independent of the IMU calibration: n_gravity
+  // (gravity in W, used by the IMU preintegration/BA) may differ, e.g. if the
+  // IMU is not physically aligned; checkInitialGravity reports the difference
   const Eigen::Vector3d ez_W(0.0, -1.0, 0.0);
 
   gtsam::Pose3 T_WI = gtsam::Pose3::Identity();
@@ -438,6 +454,47 @@ bool DynamicSlam::initPoseImu(const dyno::ImuMeasurements& imu_measurements,
 
   T_WC = T_WI * T_CI.inverse();
   return true;
+}
+
+void DynamicSlam::checkInitialGravity(
+    const dyno::ImuMeasurements& imu_measurements,
+    const gtsam::Pose3& T_WC) const {
+  const size_t size = imu_measurements.size();
+  if (size == 0) {
+    LOG(WARNING) << "No IMU measurements at the first frame: cannot check "
+                    "gravity against the initial camera pose";
+    return;
+  }
+
+  // mean specific force in the IMU frame, rotated into W
+  Eigen::Vector3d acc_I = Eigen::Vector3d::Zero();
+  for (size_t i = 0; i < size; i++) {
+    acc_I += imu_measurements.acc_gyr_.col(i).head<3>();
+  }
+  acc_I /= double(size);
+  const dyno::ImuCalibration imu_calibration = sensor_rig_->getImuParams();
+  const Eigen::Vector3d acc_W =
+      T_WC.rotation() * (imu_calibration.T_CI.rotation() * acc_I);
+
+  // at rest the specific force points opposite to gravity
+  const Eigen::Vector3d up_W = -imu_calibration.n_gravity.normalized();
+  const double angle_deg =
+      std::acos(std::clamp(acc_W.normalized().dot(up_W), -1.0, 1.0)) * 180.0 /
+      M_PI;
+
+  constexpr double kMaxGravityAngleDeg = 2.0;
+  if (angle_deg > kMaxGravityAngleDeg) {
+    LOG(WARNING) << "IMU gravity disagrees with the initial camera pose by "
+                 << angle_deg << " deg (mean accelerometer in W "
+                 << acc_W.transpose() << ", n_gravity "
+                 << imu_calibration.n_gravity.transpose()
+                 << "), so IMU prediction/factors will see a gravity error. "
+                    "Without initial alignment (datasets) W is the first "
+                    "camera frame: is the sensor static and level there?";
+  } else {
+    LOG(INFO) << "IMU gravity agrees with the initial camera pose to "
+              << angle_deg << " deg";
+  }
 }
 
 void DynamicSlam::shutdownThreads() {

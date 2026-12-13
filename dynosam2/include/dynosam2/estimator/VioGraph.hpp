@@ -40,7 +40,10 @@ class VioGraph : public BaGraphStates<VioGraphState> {
   virtual ~VioGraph() = default;
 
   // only set of IMU is to be used
-  void addImu(dyno::CombinedPIMParamPtr imu_config);
+  //! initial_bias is the bias of the first state; later states start from the
+  //! previous state's bias
+  void addImu(dyno::CombinedPIMParamPtr imu_config,
+              const ImuError::Bias& initial_bias = {});
   dyno::CombinedPIMParamPtr getImuConfig() const { return imu_config_; }
   inline bool usingImu() const { return imu_config_ != nullptr; }
 
@@ -125,6 +128,7 @@ class VioGraph : public BaGraphStates<VioGraphState> {
 
  protected:
   CombinedPIMParamPtr imu_config_{nullptr};
+  ImuError::Bias initial_bias_{};
   //! Active keyframes used for selection and bundle adjustmement!
   std::set<dyno::FrameId> keyframes_;
   //! Mutex lock for the few functions that we expect to be accessed by thread
