@@ -40,6 +40,9 @@ H=.claude/skills/run-dynosam2/run.sh
 $H bag NAME /root/data/usyd_4d/mtp_1p_long_tracking_1 10 60 [-- --gflag=value ...]
 # offline dataset mode (VIODE=6; providers listed in dynosam_utils/src/run_dynosam2.py)
 $H dataset NAME /root/data/VIODE/city_day/high 6 [DURATION_S] [-- --log_trajectories=true ...]
+# shorter runs: limit the frame range with GFlags (all datasets; -1 = default)
+$H dataset NAME /root/data/vdo_slam/omd/omd/swinging_4_unconstrained_stereo/ 3 -- --log_trajectories=true --ending_frame=150
+# --starting_frame=N / --ending_frame=N (DataProviderFactory.cc). OMD paths need the trailing '/'.
 $H stop NAME
 ```
 
