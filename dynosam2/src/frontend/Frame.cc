@@ -25,9 +25,16 @@ void Frame::releaseImages() {
   }
 }
 
-void ViFrame::setRelativePose(RelativePoseErrorBase::Ptr relative_pose) {
+void ViFrame::setRelativePose(RelativePoseError::Ptr relative_pose) {
   CHECK_EQ(relative_pose->to(), this->getFrameId());
   relative_pose_ = relative_pose;
+}
+
+void ViFrame::setImuError(ImuError::Ptr imu_error) {
+  if (imu_error) {
+    CHECK_EQ(imu_error->to(), this->getFrameId());
+  }
+  imu_error_ = imu_error;
 }
 
 bool ViFrame::describe(cv::Ptr<cv::Feature2D> describer) {

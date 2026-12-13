@@ -157,7 +157,7 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
   // vectors in k into k-1); the keypoint warp needs the rotation that takes a
   // bearing observed at k-1 into frame k, i.e. its inverse R_k_km1
   const gtsam::Rot3 R_k_km1 =
-      vio_propagation.relative_motion_error->deltaXij().rotation().inverse();
+      vio_propagation.relative_pose->deltaXij().rotation().inverse();
 
   dyno::utils::ChronoTimingStats detect_t("slam.detect_and_track");
   frontend_.detectAndTrack(features_ptr, object_detection, image_container,
@@ -236,7 +236,9 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
   // handle the case we have no VO geometry but we have IMU
   if (!vo_geometry) {
     ViFrame::Ptr vi_frame = std::make_shared<ViFrame>(frame_id, timestamp);
-    vi_frame->setRelativePose(vio_propagation.relative_motion_error);
+    // No VO: the frame's relative pose is the predicted one
+    vi_frame->setRelativePose(vio_propagation.relative_pose);
+    vi_frame->setImuError(vio_propagation.imu_error);
 
     // TODO: in this failure case its probbaly better we dont add it as a state
     //  but instead init it as a frame

@@ -710,8 +710,7 @@ void VioGraphEstimator::optimize(dyno::FrameId frame_id,
     if (k0 > anchor_frame) {
       const ViFrame::Ptr vi_frame_k0 = getFramePtr(k0);
       // const Motion3ReferenceFrame& T_ij = vi_frame_k0->getRelativePose();
-      const RelativePoseErrorBase::Ptr rel_pose =
-          vi_frame_k0->getRelativePose();
+      const RelativePoseError::Ptr rel_pose = vi_frame_k0->getRelativePose();
       CHECK(rel_pose);
 
       const dyno::FrameId frame_i = rel_pose->from();

@@ -149,8 +149,7 @@ bool FullGraph::synchronise(VioGraph* vio_graph, const DoGraphPtrMap& do_graphs,
     if (k0 > first_optimied_vio) {
       const ViFrame::Ptr vi_frame_k0 = vio_graph->getFramePtr(k0);
       // const Motion3ReferenceFrame& T_ij = vi_frame_k0->getRelativePose();
-      const RelativePoseErrorBase::Ptr rel_pose =
-          vi_frame_k0->getRelativePose();
+      const RelativePoseError::Ptr rel_pose = vi_frame_k0->getRelativePose();
       CHECK(rel_pose);
 
       const dyno::FrameId frame_i = rel_pose->from();
@@ -200,7 +199,7 @@ bool FullGraph::synchronise(VioGraph* vio_graph, const DoGraphPtrMap& do_graphs,
     //  MUST do this before we update the poses < last_optimised_vio as the
     //  first relatiuve pose pair will then be incorrect const
     //  Motion3ReferenceFrame& T_ij = vi_frame_j->getRelativePose();
-    const RelativePoseErrorBase::Ptr rel_pose = vi_frame_j->getRelativePose();
+    const RelativePoseError::Ptr rel_pose = vi_frame_j->getRelativePose();
     CHECK_NOTNULL(rel_pose);
 
     dyno::FrameId frame_i = rel_pose->from();

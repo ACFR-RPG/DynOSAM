@@ -30,8 +30,12 @@ struct AyncVO {
 /// @brief Helper struct for motion propagation
 struct VioMotionPropagation {
   bool success{false};
+  //! Predicted pose and velocity of frame k in W
   PoseVelocity3 predicted_pv;
-  RelativePoseErrorBase::Ptr relative_motion_error;
+  //! Predicted relative pose T_km1_k (k expressed in k-1) with its covariance
+  RelativePoseError::Ptr relative_pose;
+  //! IMU preintegration over k-1 -> k (nullptr when there is no IMU)
+  ImuError::Ptr imu_error;
 
   enum Source { PRIOR_MOTION = 0, IMU = 1 };
   Source source;

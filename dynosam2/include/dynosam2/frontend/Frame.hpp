@@ -185,8 +185,12 @@ class ViFrame : public Frame {
 
   // NOTE: this information sshould always get set and is additionally important
   // as it infers which fid we the V(I)O is computed with reference to
-  void setRelativePose(RelativePoseErrorBase::Ptr relative_pose);
-  RelativePoseErrorBase::Ptr getRelativePose() const { return relative_pose_; }
+  void setRelativePose(RelativePoseError::Ptr relative_pose);
+  RelativePoseError::Ptr getRelativePose() const { return relative_pose_; }
+
+  //! IMU preintegration over k-1 -> k for this frame k (nullptr if no IMU)
+  void setImuError(ImuError::Ptr imu_error);
+  ImuError::Ptr getImuError() const { return imu_error_; }
 
   inline bool hasDescriptors() const { return !descriptors_.empty(); }
   inline int descriptorSize() const { return descriptors_.cols; }
@@ -195,10 +199,12 @@ class ViFrame : public Frame {
   std::pair<bool, const uint8_t*> getDescriptorByIndex(Index index) const;
 
  private:
-  //! Relative pose T_ij coming either from insertial measurements or pseudo VO
-  //! measurement. Indicates the reference frame which we attempted to track
-  //! against
-  RelativePoseErrorBase::Ptr relative_pose_;
+  //! Relative pose T_ij (j = this frame) from VO, or predicted from the motion
+  //! (IMU or constant velocity) when VO failed. Indicates the reference frame
+  //! which we attempted to track against
+  RelativePoseError::Ptr relative_pose_;
+  //! Raw IMU preintegration k-1 -> k, kept for IMU factors (nullptr if no IMU)
+  ImuError::Ptr imu_error_;
 
   //! Brisk descriptors. Only available for Keyframes
   cv::Mat descriptors_;

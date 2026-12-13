@@ -82,7 +82,7 @@ void Frontend::solveVisualOdometry(
   CHECK_NOTNULL(vi_frame_previous_ptr);
   const ViFrame& vi_frame_previous = *vi_frame_previous_ptr;
 
-  CHECK_EQ(previous_frame_id, T_k_km1_propagated.relative_motion_error->from());
+  CHECK_EQ(previous_frame_id, T_k_km1_propagated.relative_pose->from());
 
   // reference frame id
   // for now we expect this to be the k-1
@@ -137,18 +137,9 @@ void Frontend::solveVisualOdometry(
   if (!ransac_success) {
     ViFrame::Ptr vi_frame = std::make_shared<ViFrame>(frame_id, timestamp);
     vi_frame->fill(geometry, features);
-    // Store the predicted relative pose T_km1_k. The propagation's own
-    // deltaXij() is not a relative pose when it comes from the IMU (the
-    // preintegrated translation excludes gravity and the initial velocity),
-    // but the frame's relative pose is used as a between constraint
-    // (trajectory smoothing, full graph)
-    const gtsam::Pose3 T_km1_k_predicted =
-        X_W_km1.inverse() * T_k_km1_propagated.predicted_pv.pose;
-    vi_frame->setRelativePose(std::make_shared<RelativePoseError>(
-        dyno::Pose3Measurement(
-            T_km1_k_predicted,
-            T_k_km1_propagated.relative_motion_error->covariance()),
-        previous_frame_id, frame_id));
+    // No VO: the frame's relative pose is the predicted one
+    vi_frame->setRelativePose(T_k_km1_propagated.relative_pose);
+    vi_frame->setImuError(T_k_km1_propagated.imu_error);
 
     estimator.initaliseStates(vi_frame, T_k_km1_propagated.predicted_pv);
 
@@ -196,6 +187,7 @@ void Frontend::solveVisualOdometry(
   //  }
   vi_frame->setRelativePose(std::make_shared<RelativePoseError>(
       T_ij, previous_frame_id, vi_frame->getFrameId()));
+  vi_frame->setImuError(T_k_km1_propagated.imu_error);
 
   estimator.initaliseStates(vi_frame, X_W);
 
@@ -654,7 +646,17 @@ VioMotionPropagation Frontend::predictFromMotion(
     propagation.predicted_pv.pose = predicted_nav_state.pose();
     propagation.predicted_pv.velocity.linear = predicted_nav_state.velocity();
     // TODO: leaving angular blank!
-    propagation.relative_motion_error = imu_error;
+    propagation.imu_error = imu_error;
+
+    // Predicted relative pose T_km1_k. Its covariance is approximated by the
+    // preintegrated (rotation, position) covariance, which ignores the
+    // uncertainty of the previous velocity
+    const gtsam::Pose3 T_km1_k =
+        vio_state_previous.pose_W.inverse() * predicted_nav_state.pose();
+    const gtsam::Matrix66 cov =
+        imu_error->getPim().preintMeasCov().block<6, 6>(0, 0);
+    propagation.relative_pose = std::make_shared<RelativePoseError>(
+        dyno::Pose3Measurement(T_km1_k, cov), last_frame_id, frame_id);
     propagation.success = true;
     propagation.source = VioMotionPropagation::Source::IMU;
   } else if (dt < constant_motion_max_dt) {
@@ -677,7 +679,7 @@ VioMotionPropagation Frontend::predictFromMotion(
         (sqrt_information.transpose() * sqrt_information).inverse();
 
     dyno::Pose3Measurement T_ij(previous_pose_W.inverse() * X_W_k, cov);
-    propagation.relative_motion_error =
+    propagation.relative_pose =
         std::make_shared<RelativePoseError>(T_ij, last_frame_id, frame_id);
     propagation.success = true;
     propagation.source = VioMotionPropagation::Source::PRIOR_MOTION;
