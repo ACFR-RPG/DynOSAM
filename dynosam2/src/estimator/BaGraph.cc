@@ -2,6 +2,9 @@
 
 #include <gtsam/nonlinear/DoglegOptimizer.h>
 
+#include <algorithm>
+#include <iterator>
+
 namespace dyno2 {
 
 BaGraph::BaGraph(dyno::Camera::Ptr camera)
@@ -94,6 +97,30 @@ void BaProblemInterface::removeOptimisationTimeLimit() {
                     callbacks.end());
     callback_.reset();
   }
+}
+
+BaGraph::Covisibilities computeWindowCovisibilities(
+    const std::vector<dyno::FrameId>& frames,
+    const dyno::FastUnorderedMap<dyno::FrameId, dyno::TrackletIds>&
+        observed_by_frame) {
+  BaGraph::Covisibilities covisibilities;
+  for (size_t i = 0; i < frames.size(); ++i) {
+    const dyno::TrackletIds& observed_i = observed_by_frame.at(frames[i]);
+
+    for (size_t j = 0; j < i; ++j) {
+      const dyno::TrackletIds& observed_j = observed_by_frame.at(frames[j]);
+
+      // Shared landmarks: intersection of the two sorted lists
+      dyno::TrackletIds shared;
+      std::set_intersection(observed_i.begin(), observed_i.end(),
+                            observed_j.begin(), observed_j.end(),
+                            std::back_inserter(shared));
+      if (!shared.empty()) {
+        covisibilities[frames[i]][frames[j]] = std::move(shared);
+      }
+    }
+  }
+  return covisibilities;
 }
 
 void BaProblemInterface::resetProblem() {
