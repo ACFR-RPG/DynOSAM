@@ -7,6 +7,7 @@
 #include <gtsam/slam/StereoFactor.h>
 
 #include <algorithm>
+#include <functional>
 
 #include "dynosam2/frontend/Utils.hpp"
 #include "dynosam_common/utils/TimingStats.hpp"
@@ -299,17 +300,65 @@ size_t VioGraph::removeOutliers(ViFrame::Ptr frame,
   return ctr;
 }
 
+void VioGraphEstimator::addOutsideObservations(
+    dyno::FrameId anchor_frame, const dyno::TrackletIds& tracklets,
+    size_t max_observers, gtsam::Values& values,
+    gtsam::NonlinearFactorGraph& graph) const {
+  using GenericStereoFactor =
+      gtsam::GenericStereoFactor<gtsam::Pose3, dyno::Landmark>;
+  const auto fixed_pose_noise = gtsam::noiseModel::Isotropic::Sigma(6u, 0.0001);
+
+  for (dyno::TrackletId tracklet_id : tracklets) {
+    const auto lmk_node = observations_->getLandmark(tracklet_id);
+    CHECK(lmk_node);
+
+    // Keyframes before the window that observed this landmark
+    std::vector<dyno::FrameId> observers;
+    for (const auto& frame_node : lmk_node->getSeenFrames()) {
+      const dyno::FrameId k = frame_node->frameId();
+      if (k < anchor_frame && isKeyframe(k) && poseExists(k)) {
+        observers.push_back(k);
+      }
+    }
+    // Use the most recent ones: closest in time to the window
+    std::sort(observers.begin(), observers.end(), std::greater<>());
+    if (observers.size() > max_observers) {
+      observers.resize(max_observers);
+    }
+
+    const gtsam::Symbol lmk_sym('l', tracklet_id);
+    for (dyno::FrameId k : observers) {
+      // Outside pose: a variable held at its current estimate
+      const gtsam::Symbol pose_sym('x', k);
+      if (!values.exists(pose_sym)) {
+        values.insert(pose_sym, getPose(k));
+        graph.addPrior<gtsam::Pose3>(pose_sym, getPose(k), fixed_pose_noise);
+      }
+
+      auto [measurement, model] = lmk_node->getMeasurement(k);
+      model = dyno::factor_graph_tools::robustifyHuber(0.01, model);
+      graph.emplace_shared<GenericStereoFactor>(measurement, model, pose_sym,
+                                                lmk_sym, K_stereo_);
+    }
+  }
+}
+
 void VioGraphEstimator::optimize(dyno::FrameId frame_id,
                                  std::vector<dyno::FrameId>& frames_affected,
                                  bool only_states) {
   // covisible tracklets
   //  auto frame_node_ptr = observations_->getFrame(frame_id);
   dyno::utils::ChronoTimingStats timer_t("vio_graph.opt");
-  size_t last_n_kfs = 3;
+  // BA window: every active keyframe plus the previous and current frames.
+  // This is the same keyframe set used for the keyframe decision and
+  // triangulation, so every landmark is refined against every keyframe it was
+  // triangulated from. keyframes_ is pruned to num_static_keyframes only after
+  // this BA, so when k is a new keyframe it is already in keyframes_ and the
+  // window holds num_static_keyframes older keyframes, k-1 and k.
   const std::set<dyno::FrameId>& keyframes = keyframes_;
 
-  std::vector<dyno::FrameId> frames_to_try;
-  frames_to_try.reserve(last_n_kfs + 2);
+  std::vector<dyno::FrameId> frames_to_try(keyframes.begin(), keyframes.end());
+  frames_to_try.reserve(keyframes.size() + 2);
 
   const auto add_unique = [&frames_to_try](dyno::FrameId id) {
     if (std::find(frames_to_try.begin(), frames_to_try.end(), id) ==
@@ -317,20 +366,10 @@ void VioGraphEstimator::optimize(dyno::FrameId frame_id,
       frames_to_try.push_back(id);
     }
   };
-
-  // Try the most recent keyframes first.
-  size_t added_kfs = 0;
-  for (auto it = keyframes.rbegin();
-       it != keyframes.rend() && added_kfs < last_n_kfs; ++it) {
-    add_unique(*it);
-    ++added_kfs;
-  }
-
-  // Also try the current and previous frames.
   add_unique(frame_id - 1);
   add_unique(frame_id);
 
-  // this is silly - we can build frames_to_try in order...
+  // Frames must be in order (the anchor is the oldest frame)
   std::sort(frames_to_try.begin(), frames_to_try.end());
 
   // Covisibility within the window: shared landmarks between each pair of
@@ -584,6 +623,15 @@ void VioGraphEstimator::optimize(dyno::FrameId frame_id,
   VLOG(5) << ss.str();
 
   const dyno::FrameId anchor_frame = frames_to_use.front();
+
+  // Observations from keyframes older than the window, with those poses held
+  // fixed. They pin each refined landmark to where earlier keyframes saw it,
+  // so the window cannot slide together with its landmarks.
+  if (!only_states) {
+    addOutsideObservations(anchor_frame, tracklets_with_update,
+                           max_outside_observers_, values, graph);
+  }
+
   const dyno::FrameId head_frame = frames_to_use.back();
   if (!frames_to_use.empty()) {
     CHECK(poseExists(anchor_frame)) << anchor_frame;

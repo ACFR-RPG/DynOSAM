@@ -144,6 +144,21 @@ class VioGraphEstimator : public VioGraph, public BaProblemInterface {
                 bool only_states = false);
 
  private:
+  /**
+   * @brief Add stereo observations of the given (free) landmarks from up to
+   * max_observers keyframes older than anchor_frame. Those keyframe poses are
+   * added as variables held at their current estimate by a tight prior.
+   */
+  void addOutsideObservations(dyno::FrameId anchor_frame,
+                              const dyno::TrackletIds& tracklets,
+                              size_t max_observers, gtsam::Values& values,
+                              gtsam::NonlinearFactorGraph& graph) const;
+
+  //! Number of keyframes older than the BA window (most recent first) whose
+  //! observations of each refined landmark are added to the structure BA, with
+  //! their poses held fixed. They pin the landmarks so the window cannot slide
+  //! with them. Hardcoded for now (2 tested on KITTI/VIODE; 1 and 4 not).
+  size_t max_outside_observers_{2};
 };
 
 }  // namespace dyno2
