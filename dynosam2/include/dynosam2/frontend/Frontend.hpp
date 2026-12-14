@@ -1,6 +1,7 @@
 #pragma once
 
 #include <condition_variable>
+#include <optional>
 
 #include "dynosam2/common/Parameters.hpp"
 #include "dynosam2/estimator/DoGraph.hpp"
@@ -121,9 +122,29 @@ class Frontend {
       VioGraphEstimator& estimator, ViFrame::Ptr frame,
       std::unordered_set<KeypointIdentifier>& new_measurements);
 
-  bool solve3d2dRansac(gtsam::Pose3& pose, std::vector<bool>& inliers,
-                       FrameAbsoluteAdaptor& adaptor, double ransac_threshold,
-                       int max_iterations = 50) const;
+  /**
+   * @brief 3D-2D P3P (Kneip) RANSAC for the pose of the current camera in the
+   * frame of the adaptor's 3D points. With known_rotation (e.g. predicted by
+   * the IMU) the P3P only runs on the correspondences consistent with it
+   * (knownRotationInliers), to reject more outliers.
+   */
+  bool solve3d2dRansac(
+      gtsam::Pose3& pose, std::vector<bool>& inliers,
+      FrameAbsoluteAdaptor& adaptor, double ransac_threshold,
+      int max_iterations = 50,
+      const std::optional<gtsam::Rot3>& known_rotation = std::nullopt) const;
+
+  /**
+   * @brief Correspondences consistent with a known rotation: RANSAC over the
+   * translation only (2-point hypotheses), returning the indices (into the
+   * adaptor) of the best hypothesis' inliers. Own implementation: OpenGV's
+   * 2-point known-rotation solver (TWOPT/p2p) found no inliers on VIODE frames
+   * where P3P accepted nearly all.
+   */
+  std::vector<int> knownRotationInliers(const FrameAbsoluteAdaptor& adaptor,
+                                        const gtsam::Rot3& known_rotation,
+                                        double ransac_threshold,
+                                        int max_iterations) const;
 
   bool shouldBeViKeyFrame(const VioGraphEstimator& estimator,
                           ViFrame::Ptr frame) const;
@@ -144,6 +165,9 @@ class Frontend {
   dyno::Camera::Ptr camera_;
   FeatureTracker feature_tracker_;
   double vio_ransac_threshold_3d_2d_;
+  //! looser threshold for the consistency check with a known (e.g. IMU)
+  //! rotation, which allows for error in that rotation
+  double known_rotation_threshold_3d_2d_;
   double do_ransac_threshold_3d_2d_;
 
   struct MatchInfo {

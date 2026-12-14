@@ -4,12 +4,14 @@
 #include <tbb/blocked_range.h>
 #include <tbb/parallel_for.h>
 
+#include <numeric>
 #include <opencv2/features2d.hpp>
 #include <opencv2/xfeatures2d.hpp>
 #include <opengv/absolute_pose/CentralAbsoluteAdapter.hpp>
 #include <opengv/absolute_pose/methods.hpp>
 #include <opengv/sac/Ransac.hpp>
 #include <opengv/sac_problems/absolute_pose/AbsolutePoseSacProblem.hpp>
+#include <random>
 
 #include "dynosam2/estimator/ImuError.hpp"
 #include "dynosam2/frontend/FlowRefinement.hpp"
@@ -40,6 +42,9 @@ Frontend::Frontend(const FrontendParameters& parameters,
     : camera_(camera),
       feature_tracker_(parameters, camera),
       vio_ransac_threshold_3d_2d_(computeOpenGvRansacThreshold(2.0, camera)),
+      // arbitrary (2.5x the P3P threshold)
+      known_rotation_threshold_3d_2d_(
+          computeOpenGvRansacThreshold(5.0, camera)),
       do_ransac_threshold_3d_2d_(computeOpenGvRansacThreshold(2.0, camera)) {
   // describer_ = cv::BRISK::create();
   describer_ = cv::xfeatures2d::BriefDescriptorExtractor::create();
@@ -129,9 +134,22 @@ void Frontend::solveVisualOdometry(
   // relative motion from previous frame (j) to current frame (i)
   gtsam::Pose3 T_ij_pnp;
   std::vector<bool> inliers;
+  // With an IMU, the rotation of the predicted relative pose (T_km1_k) is
+  // used to reject outliers: only correspondences consistent with it (a
+  // translation-only RANSAC) go to the P3P RANSAC, so points that do not move
+  // with the camera (e.g. on a dynamic object that fills the view) cannot
+  // pull the pose. The pose itself still comes from P3P, refined by
+  // FlowRefinement below, and initialises the VIO state. If either RANSAC
+  // fails, the state falls back to the predicted pose.
+  std::optional<gtsam::Rot3> R_ij_known;
+  if (T_k_km1_propagated.source == VioMotionPropagation::Source::IMU) {
+    CHECK(T_k_km1_propagated.relative_pose);
+    CHECK_EQ(T_k_km1_propagated.relative_pose->from(), previous_frame_id);
+    R_ij_known = T_k_km1_propagated.relative_pose->deltaXij().rotation();
+  }
   dyno::utils::ChronoTimingStats ransac_t("frontend.vo.ransac");
-  const bool ransac_success = solve3d2dRansac(T_ij_pnp, inliers, adapter,
-                                              vio_ransac_threshold_3d_2d_, 500);
+  const bool ransac_success = solve3d2dRansac(
+      T_ij_pnp, inliers, adapter, vio_ransac_threshold_3d_2d_, 500, R_ij_known);
   ransac_t.stop();
 
   if (!ransac_success) {
@@ -1450,10 +1468,76 @@ size_t Frontend::temporalVioTriangultion(
   return observations.size();
 }
 
-bool Frontend::solve3d2dRansac(gtsam::Pose3& pose, std::vector<bool>& inliers,
-                               FrameAbsoluteAdaptor& adaptor,
-                               double ransac_threshold,
-                               int max_iterations) const {
+namespace {
+/// Least-squares translation t for a known rotation R from correspondences
+/// (point P in the reference frame, bearing f in the current camera): each
+/// gives (R f) x (P - t) = 0, i.e. [R f]_x t = [R f]_x P (two independent
+/// equations). False if the system is degenerate.
+bool translationFromKnownRotation(const FrameAbsoluteAdaptor& adaptor,
+                                  const gtsam::Matrix3& R,
+                                  const std::vector<size_t>& indices,
+                                  gtsam::Vector3& t) {
+  gtsam::Matrix3 A = gtsam::Matrix3::Zero();
+  gtsam::Vector3 b = gtsam::Vector3::Zero();
+  for (size_t i : indices) {
+    const gtsam::Vector3 ray = R * adaptor.getBearingVector(i);
+    const gtsam::Matrix3 S = gtsam::skewSymmetric(ray);
+    // normal equations of S t = S P
+    A += S.transpose() * S;
+    b += S.transpose() * S * adaptor.getPoint(i);
+  }
+  const Eigen::FullPivLU<gtsam::Matrix3> lu(A);
+  if (lu.rank() < 3) {
+    return false;
+  }
+  t = lu.solve(b);
+  return t.allFinite();
+}
+
+/// Inlier test used by OpenGV's absolute pose RANSAC: 1 - cos(angle) between
+/// the measured bearing and the direction to the transformed point
+double bearingError(const FrameAbsoluteAdaptor& adaptor, size_t i,
+                    const gtsam::Matrix3& R, const gtsam::Vector3& t) {
+  const gtsam::Vector3 p_cur = R.transpose() * (adaptor.getPoint(i) - t);
+  return 1.0 - adaptor.getBearingVector(i).dot(p_cur.normalized());
+}
+}  // namespace
+
+std::vector<int> Frontend::knownRotationInliers(
+    const FrameAbsoluteAdaptor& adaptor, const gtsam::Rot3& known_rotation,
+    double ransac_threshold, int max_iterations) const {
+  const size_t num_matches = adaptor.getNumberCorrespondences();
+  const gtsam::Matrix3 R = known_rotation.matrix();
+
+  // RANSAC: translation from 2 random correspondences, keep the hypothesis
+  // with the most inliers (fixed seed: repeatable)
+  std::mt19937 rng(42);
+  std::uniform_int_distribution<size_t> pick(0, num_matches - 1);
+  std::vector<int> best_inliers;
+  for (int it = 0; it < max_iterations; it++) {
+    const size_t i0 = pick(rng);
+    const size_t i1 = pick(rng);
+    if (i0 == i1) continue;
+    gtsam::Vector3 t;
+    if (!translationFromKnownRotation(adaptor, R, {i0, i1}, t)) continue;
+
+    std::vector<int> hypothesis_inliers;
+    for (size_t i = 0; i < num_matches; i++) {
+      if (bearingError(adaptor, i, R, t) < ransac_threshold) {
+        hypothesis_inliers.push_back(int(i));
+      }
+    }
+    if (hypothesis_inliers.size() > best_inliers.size()) {
+      best_inliers = std::move(hypothesis_inliers);
+    }
+  }
+  return best_inliers;
+}
+
+bool Frontend::solve3d2dRansac(
+    gtsam::Pose3& pose, std::vector<bool>& inliers,
+    FrameAbsoluteAdaptor& adaptor, double ransac_threshold, int max_iterations,
+    const std::optional<gtsam::Rot3>& known_rotation) const {
   dyno::utils::ChronoTimingStats pnp_t("frontend.pnp");
   const size_t num_matches = adaptor.getNumberCorrespondences();
   if (num_matches < 5) {
@@ -1463,8 +1547,27 @@ bool Frontend::solve3d2dRansac(gtsam::Pose3& pose, std::vector<bool>& inliers,
 
   using AbsolutePoseProblem =
       opengv::sac_problems::absolute_pose::AbsolutePoseSacProblem;
+  // Candidate correspondences for the P3P RANSAC: all of them, or with a
+  // known (predicted) rotation only those consistent with it. This rejects
+  // points that do not move with the camera; P3P still estimates the pose.
+  std::vector<int> candidates;
+  if (known_rotation) {
+    candidates =
+        knownRotationInliers(adaptor, *known_rotation,
+                             known_rotation_threshold_3d_2d_, max_iterations);
+  } else {
+    candidates.resize(num_matches);
+    std::iota(candidates.begin(), candidates.end(), 0);
+  }
+  if (candidates.size() < 5) {
+    VLOG(10) << "3D2D RANSAC failed: not enough candidate matches ("
+             << candidates.size() << ")";
+    return false;
+  }
+
+  // minimal P3P (Kneip) RANSAC over the candidates
   auto problem = std::make_shared<AbsolutePoseProblem>(
-      adaptor, AbsolutePoseProblem::KNEIP);
+      adaptor, AbsolutePoseProblem::KNEIP, candidates);
 
   opengv::sac::Ransac<AbsolutePoseProblem> ransac;
   ransac.sac_model_ = problem;
@@ -1474,6 +1577,8 @@ bool Frontend::solve3d2dRansac(gtsam::Pose3& pose, std::vector<bool>& inliers,
   // run the ransac
   ransac.computeModel(0);
 
+  // acceptance relative to all matches (not only the candidates), as without
+  // a known rotation
   int ransac_inliers = int(ransac.inliers_.size());
   float ransac_ratio = float(ransac_inliers) / float(num_matches);
   const bool ransac_success = ransac_inliers > 10 && ransac_ratio > 0.6;
