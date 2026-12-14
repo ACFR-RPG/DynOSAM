@@ -70,6 +70,7 @@ add_library(${PROJECT_NAME} SHARED
   src/estimator/FullGraph.cc
   src/estimator/SlamBackend.cc
   src/estimator/GraphStager.cc
+  src/estimator/TrajectoryRecovery.cc
   src/estimator/ImuError.cc
 
   src/DynamicSlam.cc
@@ -183,6 +184,7 @@ if(BUILD_TESTING)
     test/test_types.cc
     test/test_frame.cc
     test/test_pending_measurements.cc
+    test/test_trajectory_recovery.cc
 )
 
   target_include_directories(${PROJECT_NAME}_test
