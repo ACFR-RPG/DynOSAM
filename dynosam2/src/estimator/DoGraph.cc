@@ -178,7 +178,9 @@ Timestamp DoGraph::getTimestamp(dyno::FrameId frame_id) const {
   return this->state(frame_id).timestamp;
 }
 
-size_t DoGraph::removeOutliersByDetection(const VioGraph& vio_graph) {
+size_t DoGraph::removeOutliersByDetection(
+    const VioGraph& vio_graph, dyno::TrackletIds* removed_landmarks,
+    std::vector<dyno::KeypointIdentifier>* removed_measurements) {
   struct ReprojectionStats {
     // Geometric validity
     size_t num_behind_camera{0};
@@ -300,6 +302,9 @@ size_t DoGraph::removeOutliersByDetection(const VioGraph& vio_graph) {
       observations_->removeLandmark(tid);
       this->removeLandmark(tid);
       ++num_removed;
+      if (removed_landmarks) {
+        removed_landmarks->push_back(tid);
+      }
       continue;
     }
 
@@ -307,12 +312,18 @@ size_t DoGraph::removeOutliersByDetection(const VioGraph& vio_graph) {
     auto lmk_node = observations_->getLandmark(tid);
     for (const auto fid : repr_stat.bad_measurements) {
       lmk_node->remove(fid);
+      if (removed_measurements) {
+        removed_measurements->emplace_back(fid, tid, object_id_);
+      }
     }
 
     // if we happen to have removed all measurements remove the landmark!
     if (lmk_node->numObservations() == 0) {
       this->removeLandmark(tid);
       ++num_removed;
+      if (removed_landmarks) {
+        removed_landmarks->push_back(tid);
+      }
     }
 
     // const double num_seen = static_cast<double>(repr_stat.seen.size());

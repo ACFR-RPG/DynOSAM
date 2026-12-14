@@ -83,6 +83,9 @@ class SlamBackend {
     full_estimator_.addStaticMeasurements(vio_estimator_, vo_measurements);
   }
 
+  //! full graph, for the stagers' commit (single-threaded only)
+  FullGraph& fullGraph() { return full_estimator_; }
+
   inline bool needsFullGraphOptimisation() const {
     return full_estimator_.needsFullGraphOptimisation();
   }

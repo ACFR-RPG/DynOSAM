@@ -98,7 +98,11 @@ class DoGraph : public BaGraphStates<DOGraphState> {
   Timestamp getTimestamp(dyno::FrameId frame_id) const;
 
   // TODo: and how to remove in the full graph as well?
-  size_t removeOutliersByDetection(const VioGraph& vio_graph);
+  // Optionally returns the landmarks removed entirely and the individual
+  // measurements removed (of landmarks that were kept)
+  size_t removeOutliersByDetection(
+      const VioGraph& vio_graph, dyno::TrackletIds* removed_landmarks = nullptr,
+      std::vector<dyno::KeypointIdentifier>* removed_measurements = nullptr);
 
  protected:
   /** Adds a frame if it does not exist, otherwise checks that the incoming
