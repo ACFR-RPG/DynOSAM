@@ -53,6 +53,12 @@ inline dyno::KeypointStatus makeStatusKeypointMeasurement(
                               object_id, dyno::ReferenceFrame::LOCAL);
 }
 
+/// The map's containers are unordered: compare tracklet ids as sets
+inline dyno::TrackletIds sorted(dyno::TrackletIds ids) {
+  std::sort(ids.begin(), ids.end());
+  return ids;
+}
+
 }  // namespace dyno_testing
 
 using namespace dyno;
@@ -143,7 +149,8 @@ TEST(Map, basicAddOnlyStatic) {
   EXPECT_TRUE(map->landmarkExists(9));
   EXPECT_FALSE(map->landmarkExists(10));
 
-  EXPECT_EQ(map->staticTrackletsByFrame(0), expected_tracklets);
+  EXPECT_EQ(dyno_testing::sorted(map->staticTrackletsByFrame(0)),
+            dyno_testing::sorted(expected_tracklets));
 
   // expected tracklets in frame 0
   TrackletIds expected_tracklets_f0 = expected_tracklets;
@@ -165,8 +172,10 @@ TEST(Map, basicAddOnlyStatic) {
   // TODO: these are currently failing becuase tracklets are not expected to be
   // ordered!
 
-  EXPECT_EQ(map->staticTrackletsByFrame(0), expected_tracklets_f0);
-  EXPECT_EQ(map->staticTrackletsByFrame(1), expected_tracklets_f1);
+  EXPECT_EQ(dyno_testing::sorted(map->staticTrackletsByFrame(0)),
+            dyno_testing::sorted(expected_tracklets_f0));
+  EXPECT_EQ(dyno_testing::sorted(map->staticTrackletsByFrame(1)),
+            dyno_testing::sorted(expected_tracklets_f1));
 
   // check for frames in some landmarks
   // should be seen in frames 0 and 1
@@ -1242,6 +1251,122 @@ TEST(Map, removeNonexistentLandmark) {
   EXPECT_EQ(object->trackletIds(), TrackletIds({0}));
   EXPECT_EQ(object->getSeenFrameIds(), FrameIds({0}));
   EXPECT_TRUE(map->getFrame(0)->objectObserved(1));
+}
+
+TEST(Map, mergeStaticLandmarkLinksBothSides) {
+  Map2d::Ptr map = Map2d::create();
+  StatusKeypointVector measurements;
+  // Static tracklet 0 in frames 0 and 1, static tracklet 1 in frames 2 and 3
+  // (e.g. the same point, re-found after its track was lost).
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      0, background_label, 0, Keypoint(1, 1)));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      0, background_label, 1, Keypoint(2, 2)));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      1, background_label, 2, Keypoint(3, 3)));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      1, background_label, 3, Keypoint(4, 4)));
+  map->updateObservations(measurements);
+
+  EXPECT_TRUE(map->mergeLandmark(1, 0));
+
+  // tracklet 1 is gone, tracklet 0 has all four measurements
+  EXPECT_FALSE(map->landmarkExists(1));
+  auto landmark0 = map->getLandmark(0);
+  ASSERT_NE(landmark0, nullptr);
+  EXPECT_EQ(landmark0->getSeenFrameIds(), FrameIds({0, 1, 2, 3}));
+  EXPECT_TRUE(landmark0->getMeasurement(2).isApprox(Keypoint(3, 3)));
+  EXPECT_TRUE(landmark0->getMeasurement(3).isApprox(Keypoint(4, 4)));
+
+  // the frames that observed tracklet 1 now list tracklet 0 (frame side)
+  for (FrameId k : {0u, 1u, 2u, 3u}) {
+    EXPECT_EQ(map->getFrame(k)->staticLandmarks().collectKeys(),
+              TrackletIds({0}))
+        << "frame " << k;
+  }
+
+  // removing the merged landmark afterwards works (previously the frame-side
+  // links were missing and the removal failed a CHECK)
+  EXPECT_TRUE(map->removeLandmark(0));
+  for (FrameId k : {0u, 1u, 2u, 3u}) {
+    EXPECT_TRUE(map->getFrame(k)->staticLandmarks().empty()) << "frame " << k;
+  }
+}
+
+TEST(Map, mergeDynamicLandmarkKeepsObjectAssociation) {
+  Map2d::Ptr map = Map2d::create();
+  StatusKeypointVector measurements;
+  // Object 1: tracklet 0 in frames 0 and 1, tracklet 1 in frame 2.
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 0));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 1));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(1, 1, 2));
+  map->updateObservations(measurements);
+
+  EXPECT_TRUE(map->mergeLandmark(1, 0));
+
+  auto object = map->getObject(1);
+  ASSERT_NE(object, nullptr);
+  EXPECT_EQ(object->trackletIds(), TrackletIds({0}));
+  EXPECT_EQ(object->getSeenFrameIds(), FrameIds({0, 1, 2}));
+
+  auto frame2 = map->getFrame(2);
+  ASSERT_NE(frame2, nullptr);
+  EXPECT_TRUE(frame2->objectObserved(1));
+  EXPECT_EQ(frame2->dynamicLandmarks().collectKeys(), TrackletIds({0}));
+}
+
+TEST(Map, mergeLandmarkRefusedWhenSeenInSameFrame) {
+  Map2d::Ptr map = Map2d::create();
+  StatusKeypointVector measurements;
+  // both tracklets measured at frame 1: distinct landmarks
+  measurements.push_back(
+      dyno_testing::makeStatusKeypointMeasurement(0, background_label, 0));
+  measurements.push_back(
+      dyno_testing::makeStatusKeypointMeasurement(0, background_label, 1));
+  measurements.push_back(
+      dyno_testing::makeStatusKeypointMeasurement(1, background_label, 1));
+  measurements.push_back(
+      dyno_testing::makeStatusKeypointMeasurement(1, background_label, 2));
+  map->updateObservations(measurements);
+
+  EXPECT_FALSE(map->mergeLandmark(1, 0));
+
+  // nothing changed
+  EXPECT_EQ(map->getLandmark(0)->getSeenFrameIds(), FrameIds({0, 1}));
+  EXPECT_EQ(map->getLandmark(1)->getSeenFrameIds(), FrameIds({1, 2}));
+  EXPECT_EQ(map->getFrame(1)->staticLandmarks().collectKeys(),
+            TrackletIds({0, 1}));
+}
+
+TEST(Map, mergeLandmarkRefusedForDifferentObjects) {
+  Map2d::Ptr map = Map2d::create();
+  StatusKeypointVector measurements;
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 0));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(1, 2, 1));
+  measurements.push_back(
+      dyno_testing::makeStatusKeypointMeasurement(2, background_label, 2));
+  map->updateObservations(measurements);
+
+  EXPECT_FALSE(map->mergeLandmark(1, 0));
+  EXPECT_FALSE(map->mergeLandmark(2, 0));
+
+  EXPECT_TRUE(map->landmarkExists(0));
+  EXPECT_TRUE(map->landmarkExists(1));
+  EXPECT_TRUE(map->landmarkExists(2));
+  EXPECT_EQ(map->getObject(2)->trackletIds(), TrackletIds({1}));
+}
+
+TEST(Map, mergeLandmarkInvalidIds) {
+  Map2d::Ptr map = Map2d::create();
+  StatusKeypointVector measurements;
+  measurements.push_back(
+      dyno_testing::makeStatusKeypointMeasurement(0, background_label, 0));
+  map->updateObservations(measurements);
+
+  EXPECT_FALSE(map->mergeLandmark(42, 0));
+  EXPECT_FALSE(map->mergeLandmark(0, 42));
+  EXPECT_FALSE(map->mergeLandmark(0, 0));
+  EXPECT_EQ(map->getLandmark(0)->getSeenFrameIds(), FrameIds({0}));
 }
 
 // TODO: bring back!!
