@@ -77,12 +77,6 @@ class SlamBackend {
 
   // all VoStates should have a timestamp?
 
-  // add to full problem!
-  void addStaticMeasurements(
-      const std::vector<KeypointIdentifier>& vo_measurements) {
-    full_estimator_.addStaticMeasurements(vio_estimator_, vo_measurements);
-  }
-
   //! full graph, for the stagers' commit (single-threaded only)
   FullGraph& fullGraph() { return full_estimator_; }
 

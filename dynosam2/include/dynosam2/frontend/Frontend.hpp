@@ -5,6 +5,7 @@
 
 #include "dynosam2/common/Parameters.hpp"
 #include "dynosam2/estimator/DoGraph.hpp"
+#include "dynosam2/estimator/GraphStager.hpp"
 #include "dynosam2/estimator/ImuError.hpp"
 #include "dynosam2/estimator/SlamBackend.hpp"
 #include "dynosam2/estimator/VioGraph.hpp"
@@ -76,12 +77,11 @@ class Frontend {
                       dyno::ImageContainer::Ptr container_in_out,
                       const gtsam::Rot3& R_k_km1);
 
-  void solveVisualOdometry(VioGraphEstimator& estimator,
+  void solveVisualOdometry(VioGraphEstimator& estimator, VioStager& stager,
                            FeatureBlockContainer& features,
                            FeatureBlockGeometry& geometry,
                            AyncVO& async_context,
                            std::vector<FrameId>& frames_updated,
-                           std::vector<KeypointIdentifier>& new_measurements,
                            std::vector<TrackletId>& correspondences,
                            bool& success, const ImageContainer& image_container,
                            const VioMotionPropagation& T_k_km1_propagated);
@@ -89,9 +89,9 @@ class Frontend {
   void solveObjectOdometry(
       ObjectId object_id, const VioGraphEstimator& vo_estimator,
       const EstimationParameters& params, const ImageContainer& image_container,
-      DoGraphEstimator& estimator, FeatureBlockContainer& features,
-      FeatureBlockGeometry& geometry, AyncVO& async_context,
-      std::vector<FrameId>& frames_updated,
+      DoGraphEstimator& estimator, DoStager& stager,
+      FeatureBlockContainer& features, FeatureBlockGeometry& geometry,
+      AyncVO& async_context, std::vector<FrameId>& frames_updated,
       std::vector<TrackletId>& correspondences, uchar& success);
 
   inline bool isVioInitalised() const {
@@ -128,8 +128,8 @@ class Frontend {
    * track's id to the landmark's id (empty without merge).
    */
   void matchToVioMap(
-      VioGraphEstimator& estimator, const ImageContainer& container,
-      ViFrame::Ptr frame, bool merge,
+      VioGraphEstimator& estimator, VioStager& stager,
+      const ImageContainer& container, ViFrame::Ptr frame, bool merge,
       std::unordered_map<dyno::TrackletId, dyno::TrackletId>& merged_lmks);
 
   /// Map matching verification: the matches consistent with one camera pose,
@@ -146,11 +146,10 @@ class Frontend {
   /// state, the frame's geometry and the correspondences, and add the frame's
   /// observations of the landmarks to the BA
   void applyMapMatchMerges(
-      VioGraphEstimator& estimator, ViFrame::Ptr frame,
+      VioGraphEstimator& estimator, VioStager& stager, ViFrame::Ptr frame,
       const std::unordered_map<dyno::TrackletId, dyno::TrackletId>& merged_lmks,
       FeatureBlockContainer& features, FeatureBlockGeometry& geometry,
-      std::unordered_set<TrackletId>& correspondences,
-      std::unordered_set<KeypointIdentifier>& new_measurements) const;
+      std::unordered_set<TrackletId>& correspondences) const;
 
   /// Debug image of matchToVioMap, written to
   /// <output_path>/vio_map_matching/<frame id>.png
@@ -166,12 +165,10 @@ class Frontend {
    * @param estimator
    * @param frames
    * @param frame'
-   * @param new_measurements
    * @return size_t
    */
-  size_t temporalVioTriangultion(
-      VioGraphEstimator& estimator, ViFrame::Ptr frame,
-      std::unordered_set<KeypointIdentifier>& new_measurements);
+  size_t temporalVioTriangultion(VioGraphEstimator& estimator,
+                                 VioStager& stager, ViFrame::Ptr frame);
 
   /**
    * @brief 3D-2D P3P (Kneip) RANSAC for the pose of the current camera in the

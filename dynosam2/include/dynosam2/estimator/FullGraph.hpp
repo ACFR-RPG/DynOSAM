@@ -7,6 +7,8 @@
 
 #include <optional>
 #include <thread>
+#include <unordered_map>
+#include <vector>
 
 #include "dynosam2/estimator/BaGraph.hpp"
 #include "dynosam2/estimator/DoGraph.hpp"
@@ -22,6 +24,26 @@ struct FullGraphState {
 };
 
 typedef std::unordered_map<dyno::ObjectId, DoGraph*> DoGraphPtrMap;
+
+/**
+ * @brief Static (VIO) content of one frame handed to the full graph
+ * (VioStager::commit): observations made at keyframes, plus initial values,
+ * one per variable, for every keyframe and landmark they observe. The stager
+ * does not know what the full graph already has, so it sends a value for
+ * each; the full graph uses it only for a variable that is new to it.
+ * Plain data: the full graph does not read the VIO graph.
+ */
+struct VioFullGraphUpdate {
+  struct Observation {
+    dyno::KeypointIdentifier kpi;
+    dyno::StereoMeasurement measurement;
+  };
+  std::vector<Observation> observations;
+  //! initial value: state of every keyframe observed
+  std::unordered_map<dyno::FrameId, VioGraphState> keyframe_states;
+  //! initial value: landmark (m_W) of every landmark observed
+  std::unordered_map<dyno::TrackletId, dyno::Landmark> landmarks;
+};
 
 template <typename STATE>
 class KeyframeStates : public States<STATE> {
@@ -49,9 +71,9 @@ class FullGraph : public States<FullGraphState>, public LandmarkMap {
   FullGraph(dyno::Camera::Ptr camera);
   ~FullGraph();
 
-  void addStaticMeasurements(
-      const VioGraph& estimator,
-      const std::vector<KeypointIdentifier>& vo_measurements);
+  /// Adds static observations at keyframes (and new keyframes/landmarks) to
+  /// the next update. Not thread safe: call only when no solve runs.
+  void addVioUpdate(const VioFullGraphUpdate& update);
 
   inline bool needsFullGraphOptimisation() const {
     return needs_full_graph_opt_;

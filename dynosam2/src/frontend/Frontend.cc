@@ -76,10 +76,9 @@ void Frontend::detectAndTrack(FeatureBlockContainer*& features_out,
 }
 
 void Frontend::solveVisualOdometry(
-    VioGraphEstimator& estimator, FeatureBlockContainer& features,
-    FeatureBlockGeometry& geometry, AyncVO& async_context,
-    std::vector<FrameId>& frames_updated,
-    std::vector<KeypointIdentifier>& new_measurements,
+    VioGraphEstimator& estimator, VioStager& stager,
+    FeatureBlockContainer& features, FeatureBlockGeometry& geometry,
+    AyncVO& async_context, std::vector<FrameId>& frames_updated,
     std::vector<TrackletId>& correspondences, bool& success,
     const ImageContainer& image_container,
     const VioMotionPropagation& T_k_km1_propagated) {
@@ -173,7 +172,7 @@ void Frontend::solveVisualOdometry(
     vi_frame->setRelativePose(T_k_km1_propagated.relative_pose);
     vi_frame->setImuError(T_k_km1_propagated.imu_error);
 
-    estimator.initaliseStates(vi_frame, T_k_km1_propagated.predicted_pv);
+    stager.initaliseState(vi_frame, T_k_km1_propagated.predicted_pv);
 
     success = true;
     async_context.markReadyAndValidAndNotify(
@@ -224,10 +223,10 @@ void Frontend::solveVisualOdometry(
   // initial velocity: the IMU prediction when available (a BA variable on the
   // IMU path), otherwise a finite difference of the poses
   if (T_k_km1_propagated.imu_error) {
-    estimator.initaliseStates(vi_frame, X_W,
-                              T_k_km1_propagated.predicted_pv.velocity);
+    stager.initaliseState(vi_frame, X_W,
+                          T_k_km1_propagated.predicted_pv.velocity);
   } else {
-    estimator.initaliseStates(vi_frame, X_W);
+    stager.initaliseState(vi_frame, X_W);
   }
 
   LOG(INFO) << "Solved VO k= " << frame_id;
@@ -240,7 +239,6 @@ void Frontend::solveVisualOdometry(
   observation_ids.reserve(adapter.getNumberCorrespondences());
   correspondences_set.reserve(adapter.getNumberCorrespondences());
 
-  std::unordered_set<KeypointIdentifier> new_measurements_set;
   // Computed flow between tracked points. This is used to help determine if
   // there is a zero velocity update
   std::vector<double> flows;
@@ -261,7 +259,6 @@ void Frontend::solveVisualOdometry(
       //  have this as a map poing
       if (estimator.landmarkExists(id)) {
         observation_ids.push_back(id);
-        new_measurements_set.emplace(frame_id, id, dyno::background_label);
       }
     }
   }
@@ -271,7 +268,6 @@ void Frontend::solveVisualOdometry(
   if (zero_velocity_update) {
     LOG(INFO) << "Zero velocity update found! Skipping adding new points!";
     frames_updated.push_back(frame_id);
-    new_measurements.clear();
     correspondences = dyno::TrackletIds(correspondences_set.begin(),
                                         correspondences_set.end());
     success = true;
@@ -280,7 +276,7 @@ void Frontend::solveVisualOdometry(
 
   // all measurements are for the same frame use this function call which runs a
   // bit faster!
-  estimator.addMeasurements(vi_frame, observation_ids);
+  stager.addMeasurements(vi_frame, observation_ids);
 
   std::set<dyno::FrameId> frames_updated_set;
   frames_updated_set.insert(frame_id);
@@ -288,6 +284,8 @@ void Frontend::solveVisualOdometry(
   if (!vi_tracking_condition_.is_initalized) {
     // as this is the first initalised frame, now also add the previous
     // measurements
+    // into the BA graph only: these were never handed to the full graph
+    // (kept as before; candidate change)
     estimator.addMeasurements(vi_frame_previous_ptr, observation_ids);
     vi_tracking_condition_.is_initalized = true;
     LOG(INFO) << "Initialized VI Map!";
@@ -307,32 +305,29 @@ void Frontend::solveVisualOdometry(
     if (FLAGS_vio_map_matching > 0) {
       vi_frame->describe(describer_);
       std::unordered_map<dyno::TrackletId, dyno::TrackletId> merged_lmks;
-      matchToVioMap(estimator, image_container, vi_frame,
+      matchToVioMap(estimator, stager, image_container, vi_frame,
                     FLAGS_vio_map_matching > 1, merged_lmks);
-      applyMapMatchMerges(estimator, vi_frame, merged_lmks, features, geometry,
-                          correspondences_set, new_measurements_set);
+      applyMapMatchMerges(estimator, stager, vi_frame, merged_lmks, features,
+                          geometry, correspondences_set);
     }
 
     // initlaise new points in the map by attempting to triangulate points
     // at all active keyframes
     const size_t init_triangulation =
-        temporalVioTriangultion(estimator, vi_frame, new_measurements_set);
+        temporalVioTriangultion(estimator, stager, vi_frame);
     (void)(init_triangulation);
     // LOG(INFO) << "Init triangulation: " << init_triangulation;
     LOG(INFO) << "Made VIO keyframe k=" << frame_id;
-    estimator.setKeyframe(frame_id, true);
+    stager.setKeyframe();
   }
 
   if (estimator.keyFrames().size() > 2) {
     std::vector<TrackletId> outliers;
     // we need images at this point in the vi_frame
-    estimator.removeOutliers(vi_frame, outliers);
+    stager.removeOutliers(vi_frame, outliers);
 
     VLOG(20) << "VIO removed " << outliers.size() << " map outliers";
     for (dyno::TrackletId tid : outliers) {
-      new_measurements_set.erase(
-          dyno::KeypointIdentifier(frame_id, tid, dyno::background_label));
-
       Index fc_index = geometry.getFeatureContainerIndex(tid);
       CHECK_EQ(features.ids[fc_index], tid);
       features.inlier[fc_index] = 0;
@@ -361,8 +356,6 @@ void Frontend::solveVisualOdometry(
                                               frames_updated_set.end());
   correspondences =
       dyno::TrackletIds(correspondences_set.begin(), correspondences_set.end());
-  new_measurements = std::vector<KeypointIdentifier>(
-      new_measurements_set.begin(), new_measurements_set.end());
 
   success = true;
 }
@@ -370,9 +363,9 @@ void Frontend::solveVisualOdometry(
 void Frontend::solveObjectOdometry(
     ObjectId object_id, const VioGraphEstimator& vo_estimator,
     const EstimationParameters& params, const ImageContainer& image_container,
-    DoGraphEstimator& estimator, FeatureBlockContainer& features,
-    FeatureBlockGeometry& geometry, AyncVO& async_context,
-    std::vector<FrameId>& frames_updated,
+    DoGraphEstimator& estimator, DoStager& stager,
+    FeatureBlockContainer& features, FeatureBlockGeometry& geometry,
+    AyncVO& async_context, std::vector<FrameId>& frames_updated,
     std::vector<TrackletId>& correspondences, uchar& success) {
   const FrameId frame_id = image_container.frameId();
   const Timestamp timestamp = image_container.timestamp();
@@ -384,7 +377,7 @@ void Frontend::solveObjectOdometry(
     DoFrame::Ptr frame =
         std::make_shared<DoFrame>(frame_id, timestamp, object_id);
     frame->fill(geometry, features);
-    estimator.initaliseFrame(frame);
+    stager.initaliseFrame(frame);
     success = false;
     return;
   }
@@ -412,7 +405,7 @@ void Frontend::solveObjectOdometry(
         std::make_shared<DoFrame>(frame_id, timestamp, object_id);
     // still have to fill frame
     frame->fill(geometry, features);
-    estimator.initaliseFrame(frame);
+    stager.initaliseFrame(frame);
     success = 0;
     return;
   }
@@ -551,8 +544,8 @@ void Frontend::solveObjectOdometry(
     // added
     // TODO: unfortunately we dont have access to image_container_i (previous)
     // do_frame_i->setImages(image_container);
-    estimator.initalizeNewAnchorState(do_frame_i, L_W_i_centroid);
-    estimator.addMeasurements(do_frame_i, measurements_i);
+    stager.initaliseAnchorState(do_frame_i, L_W_i_centroid);
+    stager.addMeasurements(do_frame_i, measurements_i);
     frames_updated_set.insert(frame_id_i);
   }
 
@@ -572,8 +565,8 @@ void Frontend::solveObjectOdometry(
     }
   }
 
-  estimator.initalizeStatesPropogate(do_frame_j, G_i_ij, X_W_j, X_W_i);
-  estimator.addMeasurements(do_frame_j, measurements_j);
+  stager.initaliseStatePropagate(do_frame_j, G_i_ij, X_W_j, X_W_i);
+  stager.addMeasurements(do_frame_j, measurements_j);
   frames_updated_set.insert(frame_id_j);
 
   const bool is_keyframe = shouldBeDoKeyFrame(estimator, do_frame_j);
@@ -583,7 +576,7 @@ void Frontend::solveObjectOdometry(
 
     // set images for this keyframe
     do_frame_j->setImages(image_container);
-    estimator.setRegularKeyframe(frame_id_j);
+    stager.setKeyframe();
 
     // TODO: before adding points do radial outlier rejection
     // TODO: then mark those ones as outliers
@@ -611,7 +604,7 @@ void Frontend::solveObjectOdometry(
       if (!estimator.landmarkExists(id)) {
         const gtsam::Point3& m_C = adapter.getPoint(idx);
         const gtsam::Point3& m_L = T_LC_i * m_C;
-        estimator.setLandmark(id, m_L);
+        stager.setLandmark(id, m_L);
       }
 
       if (!estimator.hasMeasurement(frame_id_i, id)) {
@@ -623,15 +616,15 @@ void Frontend::solveObjectOdometry(
       }
     }
 
-    estimator.addMeasurements(do_frame_i, measurements_i);
-    estimator.addMeasurements(do_frame_j, measurements_j);
+    stager.addMeasurements(do_frame_i, measurements_i);
+    stager.addMeasurements(do_frame_j, measurements_j);
   }
 
   std::vector<dyno::FrameId> affected_in_opt;
   estimator.optimize(frame_id_j, vo_estimator, affected_in_opt,
                      params.num_dynamic_keyframes);
 
-  estimator.removeOutliersByDetection(vo_estimator);
+  stager.removeOutliersByDetection(vo_estimator);
 
   frames_updated_set.insert(affected_in_opt.begin(), affected_in_opt.end());
   frames_updated = std::vector<dyno::FrameId>(frames_updated_set.begin(),
@@ -824,8 +817,8 @@ struct BestTwoMatches {
 };
 
 void Frontend::matchToVioMap(
-    VioGraphEstimator& estimator, const ImageContainer& container,
-    ViFrame::Ptr frame, bool merge,
+    VioGraphEstimator& estimator, VioStager& stager,
+    const ImageContainer& container, ViFrame::Ptr frame, bool merge,
     std::unordered_map<dyno::TrackletId, dyno::TrackletId>& merged_lmks) {
   utils::ChronoTimingStats timer_t("frontend.vo.match_to_map");
   merged_lmks.clear();
@@ -1132,7 +1125,7 @@ void Frontend::matchToVioMap(
       CHECK_EQ(window_frame->ids[index], from_id);
       window_frame->ids[index] = to_id;
     }
-    estimator.mergeLandmark(from_id, to_id);
+    stager.mergeLandmark(from_id, to_id);
     merged_lmks.emplace(from_id, to_id);
   }
 }
@@ -1207,11 +1200,10 @@ std::vector<VioMapMatch> Frontend::verifyMapMatches(
 }
 
 void Frontend::applyMapMatchMerges(
-    VioGraphEstimator& estimator, ViFrame::Ptr frame,
+    VioGraphEstimator& estimator, VioStager& stager, ViFrame::Ptr frame,
     const std::unordered_map<dyno::TrackletId, dyno::TrackletId>& merged_lmks,
     FeatureBlockContainer& features, FeatureBlockGeometry& geometry,
-    std::unordered_set<TrackletId>& correspondences,
-    std::unordered_set<KeypointIdentifier>& new_measurements) const {
+    std::unordered_set<TrackletId>& correspondences) const {
   if (merged_lmks.empty()) {
     return;
   }
@@ -1237,9 +1229,8 @@ void Frontend::applyMapMatchMerges(
     }
     // the frame now observes an existing landmark: add it to the BA
     observed_landmarks.push_back(to_id);
-    new_measurements.emplace(frame_id, to_id, dyno::background_label);
   }
-  estimator.addMeasurements(frame, observed_landmarks);
+  stager.addMeasurements(frame, observed_landmarks);
   VLOG(10) << "Merged " << merged_lmks.size()
            << " tracks into landmarks at k=" << frame_id;
 }
@@ -1318,9 +1309,9 @@ struct StereoMeasurementFiller {
   }
 };
 
-size_t Frontend::temporalVioTriangultion(
-    VioGraphEstimator& estimator, ViFrame::Ptr frame,
-    std::unordered_set<KeypointIdentifier>& new_measurements) {
+size_t Frontend::temporalVioTriangultion(VioGraphEstimator& estimator,
+                                         VioStager& stager,
+                                         ViFrame::Ptr frame) {
   const size_t num_threads = std::max(1u, std::thread::hardware_concurrency());
   const size_t num_tracklets = frame->numKeypoints();
   const size_t chunk_size = (num_tracklets + num_threads - 1) / num_threads;
@@ -1411,7 +1402,7 @@ size_t Frontend::temporalVioTriangultion(
     }
 
     CHECK(!estimator.landmarkExists(match_info.id));
-    estimator.setLandmark(match_info.id, match_info.m_W);
+    stager.setLandmark(match_info.id, match_info.m_W);
 
     // keyframes used for triangulation
     const dyno::FrameIds& matched_frames = matching_frames[i];
@@ -1422,8 +1413,7 @@ size_t Frontend::temporalVioTriangultion(
       }
     }
   }
-  estimator.addMeasurements(observations);
-  new_measurements.insert(observations.begin(), observations.end());
+  stager.addMeasurements(observations);
   triangulate_t.stop();
 
   return observations.size();

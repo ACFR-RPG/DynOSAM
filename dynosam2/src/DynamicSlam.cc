@@ -135,7 +135,7 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
         frame->fill(geometry, features);
 
         auto& do_estimator = estimator_.allocateDoEstimator(object_id);
-        do_estimator.initaliseFrame(frame);
+        DoStager(do_estimator, frame_id).initaliseFrame(frame);
 
         if (parameters_.estimator.enforce_realtime) {
           do_estimator.setOptimisationTimeLimit(
@@ -172,11 +172,12 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
         }
 
         VioGraphEstimator& vio_estimator = estimator_.vioEstimator();
-        vio_estimator.initaliseStates(vi_frame, T_WS);
+        VioStager vio_stager(vio_estimator, frame_id);
+        vio_stager.initaliseState(vi_frame, T_WS);
         // first frame must be keyframe
         // measurements SHOULD get added in the solveVisualOdometry step
         // after outlier rejection
-        vio_estimator.setKeyframe(frame_id, true);
+        vio_stager.setKeyframe();
       }
     }
 
@@ -232,6 +233,8 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
   struct ObjectContext {
     FeatureBlockGeometry* geometry;
     DoGraphEstimator* estimator;
+    //! changes to the object's graph this frame (used only by its thread)
+    std::shared_ptr<DoStager> stager;
   };
 
   std::vector<ObjectContext> object_contexts;
@@ -258,6 +261,7 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
       ObjectContext context;
       context.geometry = CHECK_NOTNULL(&geometry);
       context.estimator = CHECK_NOTNULL(&do_estimator);
+      context.stager = std::make_shared<DoStager>(do_estimator, frame_id);
       object_contexts.push_back(context);
       object_ids.push_back(object_id);
 
@@ -271,6 +275,10 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
       vo_geometry = &geometry;
     }
   }
+
+  // changes to the VIO graph this frame (used only by the VO thread, or here
+  // when there is no VO)
+  VioStager vio_stager(estimator_.vioEstimator(), frame_id);
 
   PublicationData::Ptr publication_data =
       std::make_shared<PublicationData>(frame_id, timestamp);
@@ -314,7 +322,7 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
     //  using the RelativePoseError term which we could do, arguably.. in
     //  practive we probably dont need to bother for the PhD and for the
     //  datasets we will test.
-    vio_estimator.initaliseStates(vi_frame, vio_propagation.predicted_pv);
+    vio_stager.initaliseState(vi_frame, vio_propagation.predicted_pv);
     run_vo = false;
     vo_success = true;
     // still try and solve for objects, just immedidately by pass the waiting on
@@ -328,8 +336,6 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
   std::vector<std::vector<FrameId>> updated_object_frames(num_objects);
   std::vector<std::vector<TrackletId>> object_correspondences(num_objects);
 
-  // vector of keypoints which had measurements added to the bundle adjustment
-  std::vector<KeypointIdentifier> vo_measurements_added;
   std::vector<TrackletId> vo_correspondences;
   dyno::utils::ChronoTimingStats solve_t("slam.solve");
   tbb::task_group group;
@@ -338,9 +344,9 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
       dyno::utils::ChronoTimingStats vo_t("slam.vo");
       VioGraphEstimator& vio_estimator = estimator_.vioEstimator();
       frontend_.solveVisualOdometry(
-          vio_estimator, features, *vo_geometry, async_context,
-          updated_vo_states, vo_measurements_added, vo_correspondences,
-          vo_success, *image_container, vio_propagation);
+          vio_estimator, vio_stager, features, *vo_geometry, async_context,
+          updated_vo_states, vo_correspondences, vo_success, *image_container,
+          vio_propagation);
     });
   }
 
@@ -355,8 +361,9 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
       std::vector<TrackletId>& correspondences = object_correspondences.at(i);
       frontend_.solveObjectOdometry(
           object_id, vio_estimator, parameters_.estimator, *image_container,
-          *object_context.estimator, features, *object_context.geometry,
-          async_context, updated_frames, correspondences, solve_success);
+          *object_context.estimator, *object_context.stager, features,
+          *object_context.geometry, async_context, updated_frames,
+          correspondences, solve_success);
     });
   }
   group.wait();
@@ -386,8 +393,13 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
   estimator.pruneKeyframes(parameters_.estimator.num_static_keyframes,
                            parameters_.estimator.num_keyframe_candidates);
 
-  if (vi_tracking_state.is_keyframe && parameters_.debug.use_fullgraph) {
-    estimator_.addStaticMeasurements(vo_measurements_added);
+  // hand this frame's changes to the full graph (single-threaded: all solves
+  // have finished)
+  if (parameters_.debug.use_fullgraph) {
+    vio_stager.commit(estimator_.fullGraph());
+    for (const ObjectContext& object_context : object_contexts) {
+      object_context.stager->commit(estimator_.fullGraph());
+    }
   }
 
   FrontendViz::Data::Ptr visualization_data =
@@ -396,7 +408,7 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
   visualization_data->object_detection = object_detection;
   visualization_data->vi_tracks.frame = estimator.getFramePtr(frame_id);
   visualization_data->vi_tracks.correspondences = vo_correspondences;
-  visualization_data->vi_tracks.measurements = vo_measurements_added;
+  visualization_data->vi_tracks.measurements = vio_stager.measurements();
   visualization_data->vi_tracks.is_keyframe = vi_tracking_state.is_keyframe;
 
   for (size_t i = 0; i < num_objects; i++) {

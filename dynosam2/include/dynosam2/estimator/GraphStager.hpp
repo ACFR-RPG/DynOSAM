@@ -1,14 +1,69 @@
 #pragma once
 
 #include <algorithm>
+#include <functional>
+#include <optional>
 #include <vector>
 
 #include "dynosam2/estimator/DoGraph.hpp"
 #include "dynosam2/estimator/FullGraph.hpp"
 #include "dynosam2/estimator/VioGraph.hpp"
 #include "dynosam_common/Types.hpp"
+#include "dynosam_opt/Map.hpp"  // UnorderedFlatSet
 
 namespace dyno2 {
+
+/**
+ * @brief The net set of new measurements a GraphStager will hand to the full
+ * graph at commit, as measurement ids (KeypointIdentifier).
+ *
+ * Two indexes, always holding the same measurements:
+ *  - measurements_: the set itself. Adding, removing (the common edit: outlier
+ *    removal) and lookup are O(1).
+ *  - by_landmark_: landmark -> frames it is measured at. Lets a merge or the
+ *    removal of a whole landmark touch only that landmark's measurements (at
+ *    most one per window frame) instead of scanning the set.
+ * Only the methods below change them, which keeps them in step.
+ *
+ * All measurements belong to one graph and so share one object id (set by the
+ * first add, checked on every later one).
+ */
+class PendingMeasurements {
+ public:
+  /// Adds a measurement. False if it is already pending.
+  bool add(const dyno::KeypointIdentifier& kpi);
+
+  /// Removes a measurement. False if it was not pending.
+  bool remove(const dyno::KeypointIdentifier& kpi);
+
+  /// Removes every measurement of a landmark. Returns how many were removed.
+  size_t removeLandmark(dyno::TrackletId tid);
+
+  /// Merge: the measurements of landmark from_id become measurements of
+  /// to_id. Same rule as Map::mergeLandmark: refused (false, nothing changed)
+  /// if from_id == to_id or both are measured at the same frame. True
+  /// otherwise, including when from_id has nothing pending.
+  bool renameLandmark(dyno::TrackletId from_id, dyno::TrackletId to_id);
+
+  bool contains(const dyno::KeypointIdentifier& kpi) const;
+  //! number of pending measurements of a landmark
+  size_t count(dyno::TrackletId tid) const;
+  size_t size() const { return measurements_.size(); }
+  bool empty() const { return measurements_.empty(); }
+
+  /// The measurements as a list, in no particular order (built on each call:
+  /// used at commit and for visualisation)
+  std::vector<dyno::KeypointIdentifier> toVector() const;
+
+ private:
+  UnorderedFlatSet<dyno::KeypointIdentifier,
+                   std::hash<dyno::KeypointIdentifier>,
+                   std::equal_to<dyno::KeypointIdentifier>>
+      measurements_;
+  UnorderedFlatMap<dyno::TrackletId, std::vector<dyno::FrameId>> by_landmark_;
+  //! object id shared by all measurements (unset until the first add)
+  std::optional<dyno::ObjectId> object_id_;
+};
 
 /**
  * @brief Changes the contents of one real-time BA graph (VioGraph or a
@@ -43,15 +98,16 @@ class GraphStager {
     graph_.addMeasurements(frame, ids);
     const dyno::FrameId frame_id = frame->getFrameId();
     const dyno::ObjectId object_id = frame->getObjectId();
-    measurements_.reserve(measurements_.size() + ids.size());
     for (const dyno::TrackletId id : ids) {
-      measurements_.emplace_back(frame_id, id, object_id);
+      pending_.add(dyno::KeypointIdentifier(frame_id, id, object_id));
     }
   }
 
   void addMeasurements(const std::vector<dyno::KeypointIdentifier>& kpis) {
     graph_.addMeasurements(kpis);
-    measurements_.insert(measurements_.end(), kpis.begin(), kpis.end());
+    for (const dyno::KeypointIdentifier& kpi : kpis) {
+      pending_.add(kpi);
+    }
   }
 
   /// New (or updated) landmark value. Its value reaches the full graph at
@@ -74,37 +130,29 @@ class GraphStager {
     if (!graph_.mergeLandmark(from_id, to_id)) {
       return false;
     }
-    for (dyno::KeypointIdentifier& kpi : measurements_) {
-      if (kpi.trackletId() == from_id) {
-        kpi = dyno::KeypointIdentifier(kpi.frameId(), to_id, kpi.objectId());
-      }
-    }
+    // the pending measurements are a subset of the graph's, so a merge the
+    // graph accepted cannot conflict here
+    const bool renamed = pending_.renameLandmark(from_id, to_id);
+    CHECK(renamed);
     return true;
   }
 
-  //! net new measurements of this frame (also used for visualisation)
-  const std::vector<dyno::KeypointIdentifier>& measurements() const {
-    return measurements_;
+  //! net new measurements of this frame (built on each call; used at commit
+  //! and for visualisation)
+  std::vector<dyno::KeypointIdentifier> measurements() const {
+    return pending_.toVector();
   }
 
  protected:
   void dropPending(const dyno::KeypointIdentifier& kpi) {
-    measurements_.erase(
-        std::remove(measurements_.begin(), measurements_.end(), kpi),
-        measurements_.end());
+    pending_.remove(kpi);
   }
-  void dropPendingLandmark(dyno::TrackletId id) {
-    measurements_.erase(
-        std::remove_if(measurements_.begin(), measurements_.end(),
-                       [id](const dyno::KeypointIdentifier& k) {
-                         return k.trackletId() == id;
-                       }),
-        measurements_.end());
-  }
+  void dropPendingLandmark(dyno::TrackletId id) { pending_.removeLandmark(id); }
 
   GRAPH& graph_;
   const dyno::FrameId frame_id_;
-  std::vector<dyno::KeypointIdentifier> measurements_;
+  //! net new measurements, handed to the full graph at commit
+  PendingMeasurements pending_;
 };
 
 /// Stager of the VIO (static) graph

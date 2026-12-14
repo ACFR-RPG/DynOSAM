@@ -33,36 +33,31 @@ FullGraph::~FullGraph() {
   }
 }
 
-void FullGraph::addStaticMeasurements(
-    const VioGraph& estimator,
-    const std::vector<KeypointIdentifier>& vo_measurements) {
+void FullGraph::addVioUpdate(const VioFullGraphUpdate& vio_update) {
   const bool is_initalised = !states_.empty();
 
   std::unordered_set<dyno::FrameId> involved_frames;
-  for (const auto& kpi : vo_measurements) {
-    // only add for keyframes
+  for (const VioFullGraphUpdate::Observation& observation :
+       vio_update.observations) {
+    const dyno::KeypointIdentifier& kpi = observation.kpi;
     const dyno::FrameId fid = kpi.frameId();
-    if (!estimator.isKeyframe(fid)) {
-      continue;
-    }
+    const auto state_it = vio_update.keyframe_states.find(fid);
+    CHECK(state_it != vio_update.keyframe_states.end())
+        << "No state for keyframe " << fid;
+    const VioGraphState& vio_state = state_it->second;
 
     involved_frames.insert(fid);
 
-    StereoMeasurement stereo_measurement;
-    CHECK(estimator.getMeasurement(kpi, stereo_measurement));
-
-    const dyno::TrackletId& tid = kpi.trackletId();
-    CHECK(estimator.landmarkExists(tid));
-
-    auto [measurement, model] = stereo_measurement;
+    auto [measurement, model] = observation.measurement;
     model = dyno::factor_graph_tools::robustifyHuber(0.01, model);
 
+    const dyno::TrackletId& tid = kpi.trackletId();
     const gtsam::Symbol pose_sym('x', fid);
     const gtsam::Symbol lmk_sym('l', tid);
 
     if (!stateExists(fid)) {
       FullGraphState full_state;
-      full_state.vio_state.emplace(estimator.getVioState(fid));
+      full_state.vio_state.emplace(vio_state);
       states_[fid] = full_state;
       update_.new_states.vo.push_back(fid);
     }
@@ -70,21 +65,20 @@ void FullGraph::addStaticMeasurements(
     update_.new_factors.emplace_shared<GenericStereoFactor>(
         measurement, model, pose_sym, lmk_sym, K_stereo_);
 
-    // not in the estimator and not yet added
     if (!this->landmarkExists(tid)) {
       CHECK(!isam_->valueExists(lmk_sym) &&
             !update_.new_values.exists(lmk_sym));
-      const dyno::Landmark& lmk = estimator.getLandmark(tid);
-
-      update_.new_values.insert(lmk_sym, lmk);
+      const auto lmk_it = vio_update.landmarks.find(tid);
+      CHECK(lmk_it != vio_update.landmarks.end())
+          << "No initial value for landmark " << tid;
+      const dyno::Landmark& m_W = lmk_it->second;
+      update_.new_values.insert(lmk_sym, m_W);
       update_.new_lmks.push_back(kpi);
-      this->setLandmark(tid, lmk);
+      this->setLandmark(tid, m_W);
     }
 
     if (!isam_->valueExists(pose_sym) && !update_.new_values.exists(pose_sym)) {
-      // still take the best pose from the estimator
-      const gtsam::Pose3& pose = estimator.getPose(fid);
-      update_.new_values.insert(pose_sym, pose);
+      update_.new_values.insert(pose_sym, vio_state.pose_W);
     }
   }
 
@@ -93,20 +87,16 @@ void FullGraph::addStaticMeasurements(
   LOG(INFO) << "Affected sates full graph: "
             << dyno::container_to_string(involved_frames);
 
-  // there are at least some frames involved
   if (involved_frames.size() > 0) {
-    // wait until we have at least a few states before we begin to optimise
     if (states_.size() > 3) {
       needs_full_graph_opt_ = true;
     }
 
     if (!is_initalised) {
-      // add prior on first pose
       const dyno::FrameId frame_id = firstFrameId();
-
-      // TODO: eventually from state?
       update_.new_factors.addPrior<gtsam::Pose3>(
-          gtsam::Symbol('x', frame_id), estimator.getPose(frame_id),
+          gtsam::Symbol('x', frame_id),
+          vio_update.keyframe_states.at(frame_id).pose_W,
           gtsam::noiseModel::Isotropic::Sigma(6u, 0.00001));
     }
   }
