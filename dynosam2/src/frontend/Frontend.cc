@@ -189,7 +189,14 @@ void Frontend::solveVisualOdometry(
       T_ij, previous_frame_id, vi_frame->getFrameId()));
   vi_frame->setImuError(T_k_km1_propagated.imu_error);
 
-  estimator.initaliseStates(vi_frame, X_W);
+  // initial velocity: the IMU prediction when available (a BA variable on the
+  // IMU path), otherwise a finite difference of the poses
+  if (T_k_km1_propagated.imu_error) {
+    estimator.initaliseStates(vi_frame, X_W,
+                              T_k_km1_propagated.predicted_pv.velocity);
+  } else {
+    estimator.initaliseStates(vi_frame, X_W);
+  }
 
   LOG(INFO) << "Solved VO k= " << frame_id;
   async_context.markReadyAndValidAndNotify(X_W);

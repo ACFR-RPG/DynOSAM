@@ -129,6 +129,15 @@ class VioGraph : public BaGraphStates<VioGraphState> {
  protected:
   CombinedPIMParamPtr imu_config_{nullptr};
   ImuError::Bias initial_bias_{};
+
+  //! IMU bias reference for the window's bias prior: the bias estimate of the
+  //! newest keyframe that left the window, and its time (the initial bias at
+  //! the first state until the first keyframe is pruned)
+  struct BiasReference {
+    ImuError::Bias bias{};
+    dyno::Timestamp timestamp{0};
+  };
+  BiasReference bias_reference_;
   //! Active keyframes used for selection and bundle adjustmement!
   std::set<dyno::FrameId> keyframes_;
   //! Mutex lock for the few functions that we expect to be accessed by thread
@@ -148,6 +157,32 @@ class VioGraphEstimator : public VioGraph, public BaProblemInterface {
                 bool only_states = false);
 
  private:
+  /**
+   * @brief IMU path of the BA: velocity (v) and bias (b) variables at every
+   * window frame, a CombinedImuFactor between each pair of consecutive window
+   * frames, a weak velocity prior on the oldest frame and a bias prior centred
+   * on the bias reference.
+   */
+  void addImuFactors(const std::vector<dyno::FrameId>& frames,
+                     gtsam::Values& values,
+                     gtsam::NonlinearFactorGraph& graph) const;
+
+  /**
+   * @brief The frames' IMU preintegrations merged over frame_a -> frame_b
+   * (frames frame_a+1 .. frame_b each hold their own k-1 -> k interval), or
+   * nullptr if any frame in between has none.
+   */
+  ImuError::Ptr mergedImuError(dyno::FrameId frame_a,
+                               dyno::FrameId frame_b) const;
+
+  /**
+   * @brief Noise of the prior that holds the oldest window frame's pose fixed.
+   * Without an IMU it fixes all 6 DoF; with an IMU only yaw and position (the
+   * gauge), while roll and pitch (observable from gravity) get the weak
+   * prior_tilt_sigma_.
+   */
+  gtsam::SharedNoiseModel fixedPoseNoise(const gtsam::Pose3& X_W) const;
+
   /**
    * @brief Add stereo observations of the given (free) landmarks from up to
    * max_observers keyframes older than anchor_frame. Those keyframe poses are
@@ -169,6 +204,14 @@ class VioGraphEstimator : public VioGraph, public BaProblemInterface {
   //! their poses held fixed. They pin the landmarks so the window cannot slide
   //! with them. Hardcoded for now (2 tested on KITTI/VIODE; 1 and 4 not).
   size_t max_outside_observers_{2};
+
+  //! Weak prior on the oldest window frame's velocity [m/s] (IMU path),
+  //! re-centred on its estimate every solve. Hand-set (no marginalisation in
+  //! the window; the full smoother keeps the long-term estimate).
+  double prior_velocity_sigma_{0.3};
+  //! Weak prior on the oldest window frame's roll and pitch [rad] (IMU path):
+  //! gravity corrects tilt; yaw and position stay fixed (the gauge)
+  double prior_tilt_sigma_{0.05};
 };
 
 }  // namespace dyno2

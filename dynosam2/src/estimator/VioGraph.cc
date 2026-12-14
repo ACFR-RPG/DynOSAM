@@ -58,8 +58,14 @@ VioGraphState& VioGraph::initaliseStatesWithPose(ViFrame::Ptr frame,
   // IMU bias: a random walk, so a new state starts from the previous state's
   // bias (the initial bias for the first state)
   VioGraphState* previous_state{nullptr};
-  state.bias = stateByAge(frame_id, 1, previous_state) ? previous_state->bias
-                                                       : initial_bias_;
+  if (stateByAge(frame_id, 1, previous_state)) {
+    state.bias = previous_state->bias;
+  } else {
+    // first state: the bias reference starts at the configured initial bias
+    state.bias = initial_bias_;
+    bias_reference_.bias = initial_bias_;
+    bias_reference_.timestamp = frame->timestamp;
+  }
 
   return state;
 }
@@ -166,6 +172,14 @@ bool VioGraph::pruneKeyframes(size_t num_keyframes, size_t num_motion_frames) {
 
   std::set_difference(keyframes_.begin(), keyframes_.end(), keyframes.begin(),
                       keyframes.end(), std::back_inserter(pruned_keyframes));
+
+  // IMU bias reference: the estimate of the newest keyframe leaving the
+  // window (its bias was refined while it was in the window)
+  if (usingImu() && !pruned_keyframes.empty()) {
+    const VioGraphState& leaving_state = state(pruned_keyframes.back());
+    bias_reference_.bias = leaving_state.bias;
+    bias_reference_.timestamp = leaving_state.timestamp;
+  }
 
   // release image memory. We only store images for keyframes
   for (dyno::FrameId pruned_frame : pruned_keyframes) {
@@ -351,6 +365,133 @@ void VioGraphEstimator::addOutsideObservations(
   }
 }
 
+gtsam::SharedNoiseModel VioGraphEstimator::fixedPoseNoise(
+    const gtsam::Pose3& X_W) const {
+  constexpr double kFixedSigma = 0.0001;
+  // Without an IMU the pose fixes all 6 degrees of freedom (the gauge)
+  if (!usingImu()) {
+    return gtsam::noiseModel::Isotropic::Sigma(6u, kFixedSigma);
+  }
+
+  // With an IMU only yaw and position are the gauge: roll and pitch are
+  // observable from gravity, so they get a weak prior and the IMU factors can
+  // correct visual tilt drift. Rotation sigmas are given about W's axes, where
+  // y is the gravity (yaw) axis (OpenCV convention, y down)
+  const gtsam::Vector3 rot_sigmas_W(prior_tilt_sigma_, kFixedSigma,
+                                    prior_tilt_sigma_);
+  const gtsam::Matrix3 rot_cov_W =
+      rot_sigmas_W.array().square().matrix().asDiagonal();
+
+  // GTSAM's Pose3 prior measures the rotation error in the body frame:
+  // xi_W = R_W_body * xi_body, so cov_body = R^T * cov_W * R
+  const gtsam::Matrix3 R_W_body = X_W.rotation().matrix();
+  gtsam::Matrix6 cov = gtsam::Matrix6::Zero();
+  cov.block<3, 3>(0, 0) = R_W_body.transpose() * rot_cov_W * R_W_body;
+  cov.block<3, 3>(3, 3) =
+      kFixedSigma * kFixedSigma * gtsam::Matrix3::Identity();
+  return gtsam::noiseModel::Gaussian::Covariance(cov);
+}
+
+ImuError::Ptr VioGraphEstimator::mergedImuError(dyno::FrameId frame_a,
+                                                dyno::FrameId frame_b) const {
+  CHECK_LT(frame_a, frame_b);
+  ImuError::Ptr merged;
+  for (dyno::FrameId k = frame_a + 1; k <= frame_b; k++) {
+    // each frame k holds its own interval k-1 -> k
+    const ViFrame::Ptr vi_frame = getFramePtr(k);
+    const ImuError::Ptr imu_error =
+        vi_frame ? vi_frame->getImuError() : nullptr;
+    if (!imu_error) {
+      return nullptr;
+    }
+    CHECK_EQ(imu_error->from(), k - 1);
+
+    // copy the first interval so the frame's own preintegration is unchanged
+    if (!merged) {
+      merged = std::make_shared<ImuError>(*imu_error);
+    } else {
+      merged->append(*imu_error);
+    }
+  }
+  CHECK_EQ(merged->from(), frame_a);
+  CHECK_EQ(merged->to(), frame_b);
+  return merged;
+}
+
+void VioGraphEstimator::addImuFactors(
+    const std::vector<dyno::FrameId>& frames, gtsam::Values& values,
+    gtsam::NonlinearFactorGraph& graph) const {
+  const auto v_sym = [](dyno::FrameId k) { return gtsam::Symbol('v', k); };
+  const auto b_sym = [](dyno::FrameId k) { return gtsam::Symbol('b', k); };
+
+  // Weak priors holding a frame's velocity and bias near their estimates
+  // (approximate marginalisation of the information that left the window)
+  const auto velocity_prior_noise =
+      gtsam::noiseModel::Isotropic::Sigma(3u, prior_velocity_sigma_);
+  // Bias prior: centred on the bias reference (the estimate of the newest
+  // keyframe that has left the window, see pruneKeyframes), with the random
+  // walk accrued since then: sigma = random_walk * sqrt(t_k - t_reference).
+  // The reference only changes when a keyframe leaves the window, so a solve
+  // cannot re-centre the prior on its own estimate. Re-centring every solve
+  // (as before) let the bias move a little at every frame under any
+  // consistent pull (e.g. visual tilt vs gravity), an effective random walk
+  // far larger than the IMU's, and the bias ran away. The full smoother can
+  // later supply the reference instead (no marginalisation in the window).
+  const auto imu_params = getImuConfig();
+  CHECK(imu_params);
+  const auto bias_prior_noise = [&](dyno::FrameId k) {
+    const double dt =
+        std::max(getVioState(k).timestamp - bias_reference_.timestamp, 1e-3);
+    const double acc_sigma =
+        std::sqrt(imu_params->biasAccCovariance(0, 0) * dt);
+    const double gyro_sigma =
+        std::sqrt(imu_params->biasOmegaCovariance(0, 0) * dt);
+    return gtsam::noiseModel::Diagonal::Sigmas(
+        (gtsam::Vector6() << gtsam::Vector3::Constant(acc_sigma),
+         gtsam::Vector3::Constant(gyro_sigma))
+            .finished());
+  };
+  const auto add_velocity_bias_priors = [&](dyno::FrameId k) {
+    const VioGraphState& vio_state = getVioState(k);
+    graph.addPrior<gtsam::Vector3>(v_sym(k), vio_state.velocity_W.linear,
+                                   velocity_prior_noise);
+    graph.addPrior<ImuError::Bias>(b_sym(k), bias_reference_.bias,
+                                   bias_prior_noise(k));
+  };
+
+  // Velocity and bias variables at every window frame
+  for (dyno::FrameId k : frames) {
+    const VioGraphState& vio_state = getVioState(k);
+    values.insert(v_sym(k), vio_state.velocity_W.linear);
+    values.insert(b_sym(k), vio_state.bias);
+  }
+
+  // Oldest frame: its pose is fixed by the anchor prior; velocity and bias
+  // get weak priors so the window can still correct them
+  add_velocity_bias_priors(frames.front());
+
+  // One IMU factor between each pair of consecutive window frames, from the
+  // frames' preintegrations merged over the frames in between
+  for (size_t i = 1; i < frames.size(); i++) {
+    const dyno::FrameId frame_a = frames[i - 1];
+    const dyno::FrameId frame_b = frames[i];
+
+    const ImuError::Ptr imu_error = mergedImuError(frame_a, frame_b);
+    if (!imu_error) {
+      // no IMU link: keep frame_b's velocity and bias determined
+      LOG(WARNING) << "No IMU measurements between window frames " << frame_a
+                   << " and " << frame_b << ": no IMU factor";
+      add_velocity_bias_priors(frame_b);
+      continue;
+    }
+
+    graph.emplace_shared<gtsam::CombinedImuFactor>(
+        gtsam::Symbol('x', frame_a), v_sym(frame_a),
+        gtsam::Symbol('x', frame_b), v_sym(frame_b), b_sym(frame_a),
+        b_sym(frame_b), imu_error->getPim());
+  }
+}
+
 void VioGraphEstimator::optimize(dyno::FrameId frame_id,
                                  std::vector<dyno::FrameId>& frames_affected,
                                  bool only_states) {
@@ -485,95 +626,10 @@ void VioGraphEstimator::optimize(dyno::FrameId frame_id,
     return;
   }
 
-  // try and form IMU factors
-  bool use_imu_factors = false;
-  // std::unordered_map<dyno::FrameId, gtsam::NonlinearFactor::shared_ptr>
-  // imu_factors; if(const auto imu_params = getImuConfig()) {
-  //   use_imu_factors = true;
-  //   for(size_t i = 1; i < frames_to_use.size(); i++) {
-  //      const dyno::FrameId from_frame = frames_to_use[i - 1];
-  //     const dyno::FrameId to_frame = frames_to_use[i];
-
-  //     // Start with the IMU error stored at the frame immediately after
-  //     // from_frame, which represents from_frame -> from_frame + 1.
-  //     dyno::FrameId current_frame = from_frame + 1;
-
-  //     const ViFrame::Ptr first_vi_frame = getFramePtr(current_frame);
-  //     CHECK(first_vi_frame);
-
-  //     const RelativePoseErrorBase::Ptr first_rel_pose =
-  //         first_vi_frame->getRelativePose();
-  //     CHECK(first_rel_pose);
-
-  //     ImuError::Ptr imu_error =
-  //         std::dynamic_pointer_cast<ImuError>(first_rel_pose);
-
-  //     if (!imu_error) {
-  //       LOG(WARNING) << "IMU config provided by relative error is not
-  //       ImuError!"; imu_factors.clear(); use_imu_factors = false; break;
-  //     }
-
-  //     // copy to not effect original preintegraion
-  //     ImuError::Ptr accumulated_imu_error =
-  //     std::make_shared<ImuError>(*imu_error);
-  //     CHECK_EQ(accumulated_imu_error->from(), from_frame);
-  //     CHECK_EQ(accumulated_imu_error->to(), current_frame);
-
-  //     // Accumulate subsequent IMU errors until reaching to_frame.
-  //     while (current_frame < to_frame) {
-  //       ++current_frame;
-
-  //       const ViFrame::Ptr vi_frame = getFramePtr(current_frame);
-  //       CHECK(vi_frame);
-
-  //       const RelativePoseErrorBase::Ptr rel_pose =
-  //           vi_frame->getRelativePose();
-  //       CHECK(rel_pose);
-
-  //       const ImuError::Ptr next_imu_error =
-  //           std::dynamic_pointer_cast<ImuError>(rel_pose);
-
-  //       if (!next_imu_error) {
-  //         LOG(WARNING) << "Missing intermediate IMU error at frame "
-  //                     << current_frame;
-  //         imu_factors.clear();
-  //         use_imu_factors = false;
-  //         break;
-  //       }
-
-  //       CHECK_EQ(next_imu_error->from(), current_frame - 1);
-  //       CHECK_EQ(next_imu_error->to(), current_frame);
-
-  //       accumulated_imu_error->append(*next_imu_error);
-  //     }
-
-  //     // if (imu_factors.empty() && i > 1) {
-  //     //   break;
-  //     // }
-
-  //     CHECK_EQ(accumulated_imu_error->from(), from_frame);
-  //     CHECK_EQ(accumulated_imu_error->to(), to_frame);
-
-  //     //TODO: CACHE!
-  //     gtsam::CombinedImuFactor::shared_ptr imu_factor =
-  //     boost::make_shared<gtsam::CombinedImuFactor>(
-  //       gtsam::Symbol('x', from_frame),
-  //       gtsam::Symbol('v', from_frame),
-  //       gtsam::Symbol('x', to_frame),
-  //       gtsam::Symbol('v', to_frame),
-  //       gtsam::Symbol('b', from_frame),
-  //       gtsam::Symbol('b', to_frame),
-  //       accumulated_imu_error->getPim()
-  //     );
-
-  //     imu_factors[to_frame] = imu_factor;
-
-  //     // Add the merged IMU factor.
-  //     // imu_factors.push_back(imu_error);
-  //     LOG(INFO) << "Generated IMU factor: " << accumulated_imu_error->from()
-  //     << " -> " << accumulated_imu_error->to();
-  //   }
-  // }
+  // IMU path: velocity and bias are also variables at every window frame,
+  // linked by preintegrated IMU factors (addImuFactors). Without an IMU the
+  // BA has only poses and landmarks.
+  const bool use_imu_factors = usingImu();
 
   // very important frames_to_try  is in order!
   for (dyno::FrameId k0 : frames_to_use) {
@@ -584,16 +640,6 @@ void VioGraphEstimator::optimize(dyno::FrameId frame_id,
     // gtsam::Pose3 T_A_k0 = T_W_A_inv * getPose(k0)
     values.insert(pose_sym, getPose(k0));
     poses_with_update.push_back(k0);
-
-    // if(use_imu_factors) {
-    //   values.insert(gtsam::Symbol('v', k0), getVelocity(k0).linear);
-    //   values.insert(gtsam::Symbol('b', k0), getVioState(k0).bias);
-
-    //   if(k0 > frames_to_use.at(0)) {
-    //     auto imu_factor = imu_factors[k0];
-    //     graph.add(imu_factor);
-    //   }
-    // }
 
     auto selected_it = selected_tracklets_by_frame.find(k0);
     const auto& selected_tracklets = selected_it->second;
@@ -651,8 +697,11 @@ void VioGraphEstimator::optimize(dyno::FrameId frame_id,
       values.insert(anchor_sym, T_W_A);
     }
 
-    graph.addPrior<gtsam::Pose3>(
-        anchor_sym, T_W_A, gtsam::noiseModel::Isotropic::Sigma(6u, 0.0001));
+    graph.addPrior<gtsam::Pose3>(anchor_sym, T_W_A, fixedPoseNoise(T_W_A));
+  }
+
+  if (use_imu_factors) {
+    addImuFactors(frames_to_use, values, graph);
   }
 
   build_t.stop();
@@ -704,6 +753,17 @@ void VioGraphEstimator::optimize(dyno::FrameId frame_id,
   //   // }
   // }
 
+  // IMU path: velocity and bias of the window frames come from the BA
+  if (use_imu_factors) {
+    for (dyno::FrameId k0 : frames_to_use) {
+      VioGraphState& vio_state = state(k0);
+      vio_state.velocity_W.linear =
+          optimised_values.at<gtsam::Vector3>(gtsam::Symbol('v', k0));
+      vio_state.bias =
+          optimised_values.at<ImuError::Bias>(gtsam::Symbol('b', k0));
+    }
+  }
+
   // TODO: covariance from estimation!!!
   gtsam::SharedNoiseModel relative_noise_model =
       gtsam::noiseModel::Isotropic::Sigma(6u, 0.8);
@@ -748,8 +808,13 @@ void VioGraphEstimator::optimize(dyno::FrameId frame_id,
     const gtsam::Pose3& X_W_k0_refined =
         optimised_traj.at<gtsam::Pose3>(gtsam::Symbol('x', k0));
     setPose(k0, X_W_k0_refined);
-    // since we dont have IMU!
-    setVelocityFromPose(k0);
+    // Velocity: estimated by the BA on the IMU path, otherwise (and for the
+    // intermediate frames on the IMU path, for now) by finite difference
+    const bool velocity_from_ba =
+        use_imu_factors && optimised_values.exists(gtsam::Symbol('v', k0));
+    if (!velocity_from_ba) {
+      setVelocityFromPose(k0);
+    }
 
     frames_affected.push_back(k0);
   }

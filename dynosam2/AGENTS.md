@@ -71,8 +71,14 @@ Verified from `src/DynamicSlam.cc` and `src/frontend/Frontend.cc`.
   optional time budget (`setOptimisationTimeLimit`, min iterations).
 - `VioGraph(Estimator)` — static/ego sliding window: states
   `VioGraphState{pose_W, velocity_W, bias, is_keyframe}`, stereo factors to
-  world landmarks. IMU factors in the window are currently commented out
-  (IMU used for prediction / initialisation only) — verify before relying on it.
+  world landmarks. With an IMU the window also has velocity and bias
+  variables at every window frame, linked by `CombinedImuFactor`s merged from
+  the frames' preintegrations (`addImuFactors`); the oldest frame keeps yaw and
+  position fixed (roll/pitch weak), a weak velocity prior, and a bias prior
+  centred on the bias reference (estimate of the newest keyframe that left
+  the window, sigma from the random walk since then). No marginalisation in
+  the window (owner decision): the full smoother is meant to keep the
+  long-term estimate. Without an IMU the BA has poses and landmarks only.
 - `DoGraph(Estimator)` — one per object. States `DOGraphState{L_W_k,
   H_W_km1_k, H_W_KF_k, keyframe_status}`. Optimisation (decoupled from the
   camera): camera poses `X_W_k` are **fixed** inputs from VIO; variables are
@@ -118,9 +124,9 @@ Verified from `src/DynamicSlam.cc` and `src/frontend/Frontend.cc`.
 
 ## Known gaps (from TODOs in code)
 
-IMU bias not estimated in prediction; angular velocity not propagated; IMU
-factors not in the window; loop closure / map matching (`matchToVioMap`)
-disabled; object full-graph integration incomplete; `FlowRefinement` and
+Angular velocity not propagated; intermediate (non-window) frames get
+finite-difference velocities; the window's velocity prior is hand-set; loop
+closure / map matching (`matchToVioMap`) disabled; object full-graph integration incomplete; `FlowRefinement` and
 keyframe heuristics have hard-coded thresholds; `StateEstimate` is an empty
 placeholder (outputs go through `PublicationData`).
 
