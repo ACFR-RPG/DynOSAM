@@ -1,14 +1,14 @@
 <map id="dyno::utils::Accumulator::Mean" name="dyno::utils::Accumulator::Mean">
-<area shape="rect" id="node1" title=" " alt="" coords="999,133,1179,173"/>
-<area shape="rect" id="node2" href="$structdyno_1_1utils_1_1StatisticsMapValue.html#adc4a45177a157d2fe1b53abfb3791755" title=" " alt="" coords="764,5,951,45"/>
-<area shape="rect" id="node3" href="$structdyno_1_1utils_1_1StatisticsMapValue.html#ae3f0197068fbe56024840e9c60fe8ff3" title=" " alt="" coords="764,69,951,109"/>
-<area shape="rect" id="node4" href="$structdyno_1_1utils_1_1StatisticsMapValue.html#a538c9f1a43dfbefd160977943b121a49" title=" " alt="" coords="764,133,951,173"/>
-<area shape="rect" id="node5" href="$classdyno_1_1utils_1_1Accumulator.html#aece479049b2aa36bb65e809716620480" title=" " alt="" coords="5,284,185,324"/>
-<area shape="rect" id="node6" href="$classdyno_1_1utils_1_1Accumulator.html#a4a6a69e744872d11c3b60f703f6e703a" title=" " alt="" coords="767,280,947,320"/>
-<area shape="rect" id="node7" href="$classdyno_1_1utils_1_1Accumulator.html#a7a03f1b62427b80d373a3c5107de069d" title=" " alt="" coords="519,264,699,304"/>
-<area shape="rect" id="node11" href="$structdyno_1_1utils_1_1StatisticsMapValue.html#a413f05a547cab122e3bc88f59a2d3898" title=" " alt="" coords="515,328,702,368"/>
-<area shape="rect" id="node12" href="$structdyno_1_1utils_1_1StatisticsMapValue.html#a222cbc0de73512b9c43aada5023a3525" title=" " alt="" coords="501,392,716,432"/>
-<area shape="rect" id="node8" href="$structdyno_1_1utils_1_1StatisticsMapValue.html#a6930f23d2385be1739c668924ddf091c" title=" " alt="" coords="250,248,437,288"/>
-<area shape="rect" id="node9" href="$structdyno_1_1utils_1_1StatisticsMapValue.html#a2b42f3b4114b642fb3157c79b3230caf" title=" " alt="" coords="233,312,453,352"/>
-<area shape="rect" id="node10" href="$classdyno_1_1utils_1_1Accumulator.html#a0b3a429f94eb6b0df30698c52690023b" title=" " alt="" coords="253,376,433,416"/>
+<area shape="rect" id="node1" title=" " alt="" coords="996,144,1175,189"/>
+<area shape="rect" id="node2" href="$structdyno_1_1utils_1_1StatisticsMapValue.html#adc4a45177a157d2fe1b53abfb3791755" title=" " alt="" coords="762,5,948,50"/>
+<area shape="rect" id="node3" href="$structdyno_1_1utils_1_1StatisticsMapValue.html#ae3f0197068fbe56024840e9c60fe8ff3" title=" " alt="" coords="762,75,948,119"/>
+<area shape="rect" id="node4" href="$structdyno_1_1utils_1_1StatisticsMapValue.html#a538c9f1a43dfbefd160977943b121a49" title=" " alt="" coords="762,144,948,189"/>
+<area shape="rect" id="node5" href="$classdyno_1_1utils_1_1Accumulator.html#aece479049b2aa36bb65e809716620480" title=" " alt="" coords="5,304,185,349"/>
+<area shape="rect" id="node6" href="$classdyno_1_1utils_1_1Accumulator.html#a4a6a69e744872d11c3b60f703f6e703a" title=" " alt="" coords="765,333,945,378"/>
+<area shape="rect" id="node7" href="$classdyno_1_1utils_1_1Accumulator.html#a7a03f1b62427b80d373a3c5107de069d" title=" " alt="" coords="518,299,697,343"/>
+<area shape="rect" id="node11" href="$structdyno_1_1utils_1_1StatisticsMapValue.html#a413f05a547cab122e3bc88f59a2d3898" title=" " alt="" coords="514,368,700,413"/>
+<area shape="rect" id="node12" href="$structdyno_1_1utils_1_1StatisticsMapValue.html#a222cbc0de73512b9c43aada5023a3525" title=" " alt="" coords="500,437,714,482"/>
+<area shape="rect" id="node8" href="$structdyno_1_1utils_1_1StatisticsMapValue.html#a6930f23d2385be1739c668924ddf091c" title=" " alt="" coords="250,264,435,309"/>
+<area shape="rect" id="node9" href="$structdyno_1_1utils_1_1StatisticsMapValue.html#a2b42f3b4114b642fb3157c79b3230caf" title=" " alt="" coords="233,333,452,378"/>
+<area shape="rect" id="node10" href="$classdyno_1_1utils_1_1Accumulator.html#a0b3a429f94eb6b0df30698c52690023b" title=" " alt="" coords="253,403,432,447"/>
 </map>

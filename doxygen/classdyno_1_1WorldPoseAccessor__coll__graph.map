@@ -1,7 +1,7 @@
 <map id="dyno::WorldPoseAccessor" name="dyno::WorldPoseAccessor">
-<area shape="rect" id="node1" title=" " alt="" coords="30,256,218,281"/>
-<area shape="rect" id="node2" href="$classdyno_1_1AccessorT.html" title=" " alt="" coords="11,181,237,207"/>
-<area shape="rect" id="node3" href="$classdyno_1_1Accessor.html" title="Accessor defines the interface between the structured output of a BackendModule and any formulation u..." alt="" coords="5,93,125,119"/>
-<area shape="rect" id="node4" href="$structdyno_1_1SharedFormulationData.html" title="Data shared between a Formulation and its accessor." alt="" coords="149,93,365,119"/>
-<area shape="rect" id="node5" href="$structdyno_1_1FormulationHooks.html" title="Defines a set of input hooks to the formulation that allow communication to outside the formulation." alt="" coords="167,5,348,31"/>
+<area shape="rect" id="node1" title=" " alt="" coords="24,268,212,295"/>
+<area shape="rect" id="node2" href="$classdyno_1_1AccessorT.html" title=" " alt="" coords="5,191,231,218"/>
+<area shape="rect" id="node3" href="$classdyno_1_1Accessor.html" title="Accessor defines the interface between the structured output of a BackendModule and any formulation u..." alt="" coords="37,98,156,126"/>
+<area shape="rect" id="node4" href="$structdyno_1_1SharedFormulationData.html" title="Data shared between a Formulation and its accessor." alt="" coords="181,98,396,126"/>
+<area shape="rect" id="node5" href="$structdyno_1_1FormulationHooks.html" title="Defines a set of input hooks to the formulation that allow communication to outside the formulation." alt="" coords="198,5,379,33"/>
 </map>

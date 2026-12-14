@@ -1,6 +1,6 @@
 <map id="dyno::calculateBodyMotion" name="dyno::calculateBodyMotion">
-<area shape="rect" id="node1" title="Calculate the local body velocity given the motion in world from k&#45;1 to k and the object pose at k&#45;1...." alt="" coords="529,56,728,81"/>
-<area shape="rect" id="node2" href="$classdyno_1_1DSDTransport.html#a68cd19d60a58b1b568f9006d5483ee97" title=" " alt="" coords="284,49,481,89"/>
-<area shape="rect" id="node3" href="$classdyno_1_1DSDTransport.html#a6181566479bf9f5bad14d66c048afd9e" title=" " alt="" coords="5,5,236,60"/>
-<area shape="rect" id="node4" href="$classdyno_1_1DSDTransport.html#aa25a57f09531c34b256273e8b0fc2c63" title=" " alt="" coords="17,85,225,125"/>
+<area shape="rect" id="node1" title="Calculate the local body velocity given the motion in world from k&#45;1 to k and the object pose at k&#45;1...." alt="" coords="527,61,725,89"/>
+<area shape="rect" id="node2" href="$classdyno_1_1DSDTransport.html#a68cd19d60a58b1b568f9006d5483ee97" title=" " alt="" coords="283,52,479,97"/>
+<area shape="rect" id="node3" href="$classdyno_1_1DSDTransport.html#a6181566479bf9f5bad14d66c048afd9e" title=" " alt="" coords="5,5,235,67"/>
+<area shape="rect" id="node4" href="$classdyno_1_1DSDTransport.html#aa25a57f09531c34b256273e8b0fc2c63" title=" " alt="" coords="16,91,224,136"/>
 </map>

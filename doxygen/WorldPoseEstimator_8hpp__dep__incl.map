@@ -1,13 +1,13 @@
 <map id="dynosam/include/dynosam/backend/rgbd/WorldPoseEstimator.hpp" name="dynosam/include/dynosam/backend/rgbd/WorldPoseEstimator.hpp">
-<area shape="rect" id="node1" title=" " alt="" coords="472,5,747,45"/>
-<area shape="rect" id="node2" href="$BackendFactory_8hpp.html" title=" " alt="" coords="321,181,533,221"/>
-<area shape="rect" id="node9" href="$WorldMotionEstimator_8hpp.html" title=" " alt="" coords="465,93,754,133"/>
-<area shape="rect" id="node11" href="$WorldPoseEstimator_8cc.html" title=" " alt="" coords="778,93,985,133"/>
-<area shape="rect" id="node3" href="$RegularBackendModule_8cc.html" title=" " alt="" coords="5,277,203,317"/>
-<area shape="rect" id="node4" href="$PipelineManager_8cc.html" title=" " alt="" coords="227,277,389,317"/>
-<area shape="rect" id="node5" href="$BackendDisplayPolicyRos_8hpp.html" title=" " alt="" coords="464,269,685,324"/>
-<area shape="rect" id="node6" href="$PipelineRos_8cc.html" title=" " alt="" coords="333,379,521,419"/>
-<area shape="rect" id="node8" href="$backend__experiments__node_8cc.html" title=" " alt="" coords="709,277,920,317"/>
-<area shape="rect" id="node7" href="$HybridBackendDisplay_8cc.html" title=" " alt="" coords="545,372,788,427"/>
-<area shape="rect" id="node10" href="$WorldMotionEstimator_8cc.html" title=" " alt="" coords="557,181,779,221"/>
+<area shape="rect" id="node1" title=" " alt="" coords="468,5,742,50"/>
+<area shape="rect" id="node2" href="$BackendFactory_8hpp.html" title=" " alt="" coords="318,191,529,235"/>
+<area shape="rect" id="node9" href="$WorldMotionEstimator_8hpp.html" title=" " alt="" coords="461,98,749,143"/>
+<area shape="rect" id="node11" href="$WorldPoseEstimator_8cc.html" title=" " alt="" coords="774,98,980,143"/>
+<area shape="rect" id="node3" href="$RegularBackendModule_8cc.html" title=" " alt="" coords="5,292,202,336"/>
+<area shape="rect" id="node4" href="$PipelineManager_8cc.html" title=" " alt="" coords="226,292,386,336"/>
+<area shape="rect" id="node5" href="$BackendDisplayPolicyRos_8hpp.html" title=" " alt="" coords="461,283,682,345"/>
+<area shape="rect" id="node6" href="$PipelineRos_8cc.html" title=" " alt="" coords="330,402,517,446"/>
+<area shape="rect" id="node8" href="$backend__experiments__node_8cc.html" title=" " alt="" coords="706,292,915,336"/>
+<area shape="rect" id="node7" href="$HybridBackendDisplay_8cc.html" title=" " alt="" coords="541,393,783,455"/>
+<area shape="rect" id="node10" href="$WorldMotionEstimator_8cc.html" title=" " alt="" coords="553,191,774,235"/>
 </map>

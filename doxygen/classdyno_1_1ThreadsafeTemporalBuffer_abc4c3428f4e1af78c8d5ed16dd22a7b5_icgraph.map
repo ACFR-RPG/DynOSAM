@@ -1,6 +1,6 @@
 <map id="dyno::ThreadsafeTemporalBuffer::size" name="dyno::ThreadsafeTemporalBuffer::size">
-<area shape="rect" id="node1" title=" " alt="" coords="804,5,999,45"/>
-<area shape="rect" id="node2" href="$classdyno_1_1ThreadsafeImuBuffer.html#a250effe6321d200e5df351da69a2cff8" title=" " alt="" coords="557,5,756,45"/>
-<area shape="rect" id="node3" href="$classdyno_1_1ImuInterfaceHandler.html#a44f540d893c2a84ea332fc163787e2fa" title="getTimeSyncedImuMeasurements Time synchronizes the IMU buffer with the given timestamp (this is typic..." alt="" coords="256,5,509,45"/>
-<area shape="rect" id="node4" href="$classdyno_1_1DataInterfacePipeline.html#a9173a04b9b1ac30f2de87597b3be2200" title=" " alt="" coords="5,5,208,45"/>
+<area shape="rect" id="node1" title=" " alt="" coords="802,5,997,50"/>
+<area shape="rect" id="node2" href="$classdyno_1_1ThreadsafeImuBuffer.html#a250effe6321d200e5df351da69a2cff8" title=" " alt="" coords="556,5,754,50"/>
+<area shape="rect" id="node3" href="$classdyno_1_1ImuInterfaceHandler.html#a44f540d893c2a84ea332fc163787e2fa" title="getTimeSyncedImuMeasurements Time synchronizes the IMU buffer with the given timestamp (this is typic..." alt="" coords="256,5,508,50"/>
+<area shape="rect" id="node4" href="$classdyno_1_1DataInterfacePipeline.html#a9173a04b9b1ac30f2de87597b3be2200" title=" " alt="" coords="5,5,208,50"/>
 </map>

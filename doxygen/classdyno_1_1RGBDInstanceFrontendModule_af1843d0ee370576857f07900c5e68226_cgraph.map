@@ -1,4 +1,4 @@
 <map id="dyno::RGBDInstanceFrontendModule::~RGBDInstanceFrontendModule" name="dyno::RGBDInstanceFrontendModule::~RGBDInstanceFrontendModule">
-<area shape="rect" id="node1" title=" " alt="" coords="5,5,292,45"/>
-<area shape="rect" id="node2" href="$namespacedyno.html#a80a71f28f4f692dc9c21976237dfcfe1" title="Constructs a file path (using the file name) where the root of the path is defined by the FLAGS_outpu..." alt="" coords="340,13,519,38"/>
+<area shape="rect" id="node1" title=" " alt="" coords="5,5,292,50"/>
+<area shape="rect" id="node2" href="$namespacedyno.html#a80a71f28f4f692dc9c21976237dfcfe1" title="Constructs a file path (using the file name) where the root of the path is defined by the FLAGS_outpu..." alt="" coords="340,14,517,42"/>
 </map>

@@ -1,4 +1,4 @@
 <map id="dyno::Feature::hasDepth" name="dyno::Feature::hasDepth">
-<area shape="rect" id="node1" title=" " alt="" coords="257,13,439,38"/>
-<area shape="rect" id="node2" href="$namespacedyno_1_1vision__tools.html#a5c6d086771d8b0ea5b2576d911eeea09" title="From a feature with valid depth, backproject to a 3D point in the camera frame with the associated co..." alt="" coords="5,5,209,45"/>
+<area shape="rect" id="node1" title=" " alt="" coords="257,14,437,42"/>
+<area shape="rect" id="node2" href="$namespacedyno_1_1vision__tools.html#a5c6d086771d8b0ea5b2576d911eeea09" title="From a feature with valid depth, backproject to a 3D point in the camera frame with the associated co..." alt="" coords="5,5,209,50"/>
 </map>

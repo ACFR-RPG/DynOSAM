@@ -1,52 +1,52 @@
 <map id="dynosam/include/dynosam/dataprovider/DatasetProvider.hpp" name="dynosam/include/dynosam/dataprovider/DatasetProvider.hpp">
-<area shape="rect" id="node1" title=" " alt="" coords="2806,5,3051,45"/>
-<area shape="rect" id="node2" title=" " alt="" coords="1438,629,1553,654"/>
-<area shape="rect" id="node3" title=" " alt="" coords="3273,541,3363,566"/>
-<area shape="rect" id="node4" title=" " alt="" coords="3388,541,3461,566"/>
-<area shape="rect" id="node5" title=" " alt="" coords="2471,629,2557,654"/>
-<area shape="rect" id="node6" title=" " alt="" coords="3222,629,3302,654"/>
-<area shape="rect" id="node7" title=" " alt="" coords="3537,101,3665,126"/>
-<area shape="rect" id="node8" title=" " alt="" coords="2232,629,2447,654"/>
-<area shape="rect" id="node9" href="$DataProvider_8hpp.html" title=" " alt="" coords="1207,93,1376,133"/>
-<area shape="rect" id="node22" href="$Macros_8hpp.html" title=" " alt="" coords="1862,621,2041,661"/>
-<area shape="rect" id="node24" href="$Tuple_8hpp.html" title=" " alt="" coords="2969,533,3147,573"/>
-<area shape="rect" id="node29" href="$Exceptions_8hpp.html" title=" " alt="" coords="2695,541,2944,566"/>
-<area shape="rect" id="node50" href="$DatasetLoader_8hpp.html" title=" " alt="" coords="2992,445,3161,485"/>
-<area shape="rect" id="node10" href="$DataInterfacePipeline_8hpp.html" title=" " alt="" coords="425,269,619,309"/>
-<area shape="rect" id="node13" href="$Types_8hpp.html" title=" " alt="" coords="1183,541,1397,566"/>
-<area shape="rect" id="node37" href="$ImuParams_8hpp.html" title=" " alt="" coords="570,445,741,485"/>
-<area shape="rect" id="node40" href="$Frame_8hpp.html" title=" " alt="" coords="1563,181,1747,221"/>
-<area shape="rect" id="node47" href="$CameraParams_8hpp.html" title=" " alt="" coords="866,453,1101,478"/>
-<area shape="rect" id="node11" href="$FrontendInputPacket_8hpp.html" title=" " alt="" coords="1874,357,2077,397"/>
-<area shape="rect" id="node34" href="$ThreadSafeImuBuffer_8hpp.html" title=" " alt="" coords="355,445,545,485"/>
-<area shape="rect" id="node35" href="$PipelineBase_8hpp.html" title=" " alt="" coords="158,533,353,573"/>
-<area shape="rect" id="node36" href="$ThreadSafeQueue_8hpp.html" title=" " alt="" coords="35,621,251,661"/>
-<area shape="rect" id="node12" title=" " alt="" coords="2116,629,2208,654"/>
-<area shape="rect" id="node28" href="$ImageContainer_8hpp.html" title=" " alt="" coords="1976,453,2215,478"/>
-<area shape="rect" id="node14" title=" " alt="" coords="926,629,1094,654"/>
-<area shape="rect" id="node15" title=" " alt="" coords="1119,629,1275,654"/>
-<area shape="rect" id="node16" title=" " alt="" coords="428,629,613,654"/>
-<area shape="rect" id="node17" title=" " alt="" coords="637,629,780,654"/>
-<area shape="rect" id="node18" title=" " alt="" coords="1977,709,2051,735"/>
-<area shape="rect" id="node19" title=" " alt="" coords="804,629,901,654"/>
-<area shape="rect" id="node20" title=" " alt="" coords="1351,629,1413,654"/>
-<area shape="rect" id="node21" href="$Cuda_8hpp.html" title=" " alt="" coords="1577,629,1787,654"/>
-<area shape="rect" id="node23" title=" " alt="" coords="351,709,429,735"/>
-<area shape="rect" id="node25" title=" " alt="" coords="2997,629,3068,654"/>
-<area shape="rect" id="node26" title=" " alt="" coords="3092,629,3147,654"/>
-<area shape="rect" id="node27" title=" " alt="" coords="40,709,100,735"/>
-<area shape="rect" id="node30" title=" " alt="" coords="2845,629,2921,654"/>
-<area shape="rect" id="node31" title=" " alt="" coords="2635,629,2710,654"/>
-<area shape="rect" id="node32" title=" " alt="" coords="2735,629,2821,654"/>
-<area shape="rect" id="node33" title=" " alt="" coords="259,709,318,735"/>
-<area shape="rect" id="node38" title=" " alt="" coords="765,533,925,573"/>
-<area shape="rect" id="node39" title=" " alt="" coords="578,541,733,566"/>
-<area shape="rect" id="node41" href="$Vision-Definitions_8hpp.html" title=" " alt="" coords="1794,269,1978,309"/>
-<area shape="rect" id="node42" href="$Feature_8hpp.html" title=" " alt="" coords="1664,365,1849,390"/>
-<area shape="rect" id="node43" href="$StructuredContainers_8hpp.html" title=" " alt="" coords="1531,445,1748,485"/>
-<area shape="rect" id="node44" href="$DynamicObjects_8hpp.html" title=" " alt="" coords="1125,277,1410,302"/>
-<area shape="rect" id="node45" href="$PointCloudProcess_8hpp.html" title=" " alt="" coords="2341,445,2561,485"/>
-<area shape="rect" id="node46" href="$Camera_8hpp.html" title=" " alt="" coords="965,365,1151,390"/>
-<area shape="rect" id="node48" href="$UndistortRectifier_8hpp.html" title=" " alt="" coords="1276,365,1525,390"/>
-<area shape="rect" id="node49" href="$Frame-inl_8hpp.html" title=" " alt="" coords="1434,269,1618,309"/>
+<area shape="rect" id="node1" title=" " alt="" coords="2787,5,3031,50"/>
+<area shape="rect" id="node2" title=" " alt="" coords="1431,662,1545,690"/>
+<area shape="rect" id="node3" title=" " alt="" coords="3255,570,3345,598"/>
+<area shape="rect" id="node4" title=" " alt="" coords="3369,570,3441,598"/>
+<area shape="rect" id="node5" title=" " alt="" coords="2458,662,2544,690"/>
+<area shape="rect" id="node6" title=" " alt="" coords="3204,662,3284,690"/>
+<area shape="rect" id="node7" title=" " alt="" coords="3516,106,3644,134"/>
+<area shape="rect" id="node8" title=" " alt="" coords="2221,662,2435,690"/>
+<area shape="rect" id="node9" href="$DataProvider_8hpp.html" title=" " alt="" coords="1194,98,1363,143"/>
+<area shape="rect" id="node22" href="$Macros_8hpp.html" title=" " alt="" coords="1854,654,2031,699"/>
+<area shape="rect" id="node24" href="$Tuple_8hpp.html" title=" " alt="" coords="2951,561,3129,606"/>
+<area shape="rect" id="node29" href="$Exceptions_8hpp.html" title=" " alt="" coords="2678,570,2927,598"/>
+<area shape="rect" id="node50" href="$DatasetLoader_8hpp.html" title=" " alt="" coords="2972,469,3140,513"/>
+<area shape="rect" id="node10" href="$DataInterfacePipeline_8hpp.html" title=" " alt="" coords="379,283,573,328"/>
+<area shape="rect" id="node13" href="$Types_8hpp.html" title=" " alt="" coords="1171,570,1386,598"/>
+<area shape="rect" id="node37" href="$ImuParams_8hpp.html" title=" " alt="" coords="559,469,729,513"/>
+<area shape="rect" id="node40" href="$Frame_8hpp.html" title=" " alt="" coords="1550,191,1733,235"/>
+<area shape="rect" id="node47" href="$CameraParams_8hpp.html" title=" " alt="" coords="855,477,1089,505"/>
+<area shape="rect" id="node11" href="$FrontendInputPacket_8hpp.html" title=" " alt="" coords="1859,376,2061,421"/>
+<area shape="rect" id="node34" href="$ThreadSafeImuBuffer_8hpp.html" title=" " alt="" coords="345,469,535,513"/>
+<area shape="rect" id="node35" href="$PipelineBase_8hpp.html" title=" " alt="" coords="159,561,353,606"/>
+<area shape="rect" id="node36" href="$ThreadSafeQueue_8hpp.html" title=" " alt="" coords="36,654,252,699"/>
+<area shape="rect" id="node12" title=" " alt="" coords="2106,662,2198,690"/>
+<area shape="rect" id="node28" href="$ImageContainer_8hpp.html" title=" " alt="" coords="1961,477,2199,505"/>
+<area shape="rect" id="node14" title=" " alt="" coords="924,662,1092,690"/>
+<area shape="rect" id="node15" title=" " alt="" coords="1116,662,1271,690"/>
+<area shape="rect" id="node16" title=" " alt="" coords="428,662,612,690"/>
+<area shape="rect" id="node17" title=" " alt="" coords="637,662,779,690"/>
+<area shape="rect" id="node18" title=" " alt="" coords="1968,747,2042,774"/>
+<area shape="rect" id="node19" title=" " alt="" coords="804,662,900,690"/>
+<area shape="rect" id="node20" title=" " alt="" coords="1345,662,1407,690"/>
+<area shape="rect" id="node21" href="$Cuda_8hpp.html" title=" " alt="" coords="1568,662,1778,690"/>
+<area shape="rect" id="node23" title=" " alt="" coords="352,747,429,774"/>
+<area shape="rect" id="node25" title=" " alt="" coords="2983,662,3052,690"/>
+<area shape="rect" id="node26" title=" " alt="" coords="3075,662,3130,690"/>
+<area shape="rect" id="node27" title=" " alt="" coords="42,747,102,774"/>
+<area shape="rect" id="node30" title=" " alt="" coords="2833,662,2908,690"/>
+<area shape="rect" id="node31" title=" " alt="" coords="2625,662,2700,690"/>
+<area shape="rect" id="node32" title=" " alt="" coords="2724,662,2809,690"/>
+<area shape="rect" id="node33" title=" " alt="" coords="260,747,318,774"/>
+<area shape="rect" id="node38" title=" " alt="" coords="752,561,912,606"/>
+<area shape="rect" id="node39" title=" " alt="" coords="567,570,721,598"/>
+<area shape="rect" id="node41" href="$Vision-Definitions_8hpp.html" title=" " alt="" coords="1780,283,1964,328"/>
+<area shape="rect" id="node42" href="$Feature_8hpp.html" title=" " alt="" coords="1650,384,1835,412"/>
+<area shape="rect" id="node43" href="$StructuredContainers_8hpp.html" title=" " alt="" coords="1518,469,1735,513"/>
+<area shape="rect" id="node44" href="$DynamicObjects_8hpp.html" title=" " alt="" coords="1112,292,1397,320"/>
+<area shape="rect" id="node45" href="$PointCloudProcess_8hpp.html" title=" " alt="" coords="2324,469,2543,513"/>
+<area shape="rect" id="node46" href="$Camera_8hpp.html" title=" " alt="" coords="953,384,1140,412"/>
+<area shape="rect" id="node48" href="$UndistortRectifier_8hpp.html" title=" " alt="" coords="1265,384,1513,412"/>
+<area shape="rect" id="node49" href="$Frame-inl_8hpp.html" title=" " alt="" coords="1420,283,1604,328"/>
 </map>

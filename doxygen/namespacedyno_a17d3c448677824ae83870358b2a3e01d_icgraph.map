@@ -1,23 +1,23 @@
 <map id="dyno::container_to_string" name="dyno::container_to_string">
-<area shape="rect" id="node1" title=" " alt="" coords="812,331,955,371"/>
-<area shape="rect" id="node2" href="$classdyno_1_1Frame.html#ab038b536516e42beb788f1b794801270" title=" " alt="" coords="535,5,764,45"/>
-<area shape="rect" id="node3" href="$classdyno_1_1RegularBackendModule.html#adc99585a2a17b45657ad063a59aefe70" title=" " alt="" coords="542,69,757,109"/>
-<area shape="rect" id="node6" href="$classdyno_1_1WorldMotionFormulation.html#ad60f9621d41608943694144aad4d2e22" title=" " alt="" coords="538,133,761,173"/>
-<area shape="rect" id="node7" href="$classdyno_1_1VirtualKittiTextGtLoader.html#a01356211695c59b6ec68677bb81ab59b" title=" " alt="" coords="549,197,749,237"/>
-<area shape="rect" id="node9" href="$classdyno_1_1ClusterSlamAllLoader.html#abcfd6e30d4452f898bed934965e1bd4e" title=" " alt="" coords="270,241,473,281"/>
-<area shape="rect" id="node11" href="$classdyno_1_1ClusterSlamAllLoader.html#a1595d55b903ac7ece3902808aef764f4" title=" " alt="" coords="270,305,473,345"/>
-<area shape="rect" id="node12" href="$InstanceVizReader_8cc.html#a0ddf1224851353fc92bfbff6f499fa97" title=" " alt="" coords="622,363,677,389"/>
-<area shape="rect" id="node13" href="$classdyno_1_1ClusterSlamAllLoader.html#a35bb5a50e7fe4d28cfbc225443aa5361" title=" " alt="" coords="548,413,751,453"/>
-<area shape="rect" id="node15" href="$classdyno_1_1FeatureTracker.html#aa56ab13c85913180c0a8169458452d3b" title="Check which objects require new features to be detected on them based on a set of &#39;keyframing&#39; criter..." alt="" coords="571,477,728,517"/>
-<area shape="rect" id="node17" href="$classdyno_1_1FeatureTracker.html#a40ee79c94fe2de7f16d2a4508cc2ba11" title=" " alt="" coords="28,497,185,537"/>
-<area shape="rect" id="node19" href="$structdyno_1_1FrameNode.html#a95fc3bac0f68b28780e4d24dec0b6975" title=" " alt="" coords="551,613,747,638"/>
-<area shape="rect" id="node20" href="$classdyno_1_1ParallelObjectISAM.html#a96475152a11275ac46c4767b5dbae8aa" title=" " alt="" coords="556,663,743,703"/>
-<area shape="rect" id="node4" href="$classdyno_1_1RegularBackendModule.html#ab253e9d8df2177ea7a5bdb044239af46" title=" " alt="" coords="264,28,479,68"/>
-<area shape="rect" id="node5" href="$classdyno_1_1RegularBackendModule.html#a2ffdf0389a19bc9898825b8e3a86eccb" title=" " alt="" coords="264,92,479,132"/>
-<area shape="rect" id="node8" href="$classdyno_1_1VirtualKittiTextGtLoader.html#acd84a6178b51cde7490b662d4c0143d7" title="Construct a new Virtual Kitti Text Gt Laoder object." alt="" coords="256,177,487,217"/>
-<area shape="rect" id="node10" href="$classdyno_1_1ClusterSlamAllLoader.html#a3475570fea904450975ee52c48fb298c" title="Construct a new Cluster Slam Gt Loader object." alt="" coords="5,305,208,345"/>
-<area shape="rect" id="node14" href="$classdyno_1_1ClusterSlamAllLoader.html#ab475a49ae3fc624f16b9b5cf3210dda7" title=" " alt="" coords="270,369,473,409"/>
-<area shape="rect" id="node16" href="$classdyno_1_1FeatureTracker.html#a145614fe29bef7728075492870ac9c41" title=" " alt="" coords="293,433,450,473"/>
-<area shape="rect" id="node18" href="$classdyno_1_1FeatureTracker.html#a4796a29c1f89cde0ace1668fc8fcd9a3" title=" " alt="" coords="293,497,450,537"/>
-<area shape="rect" id="node21" href="$classdyno_1_1ParallelObjectISAM.html#aebe02d7a654d9829c361eece7374dd1f" title=" " alt="" coords="278,663,465,703"/>
+<area shape="rect" id="node1" title=" " alt="" coords="808,349,951,394"/>
+<area shape="rect" id="node2" href="$classdyno_1_1Frame.html#ab038b536516e42beb788f1b794801270" title=" " alt="" coords="532,5,760,50"/>
+<area shape="rect" id="node3" href="$classdyno_1_1RegularBackendModule.html#adc99585a2a17b45657ad063a59aefe70" title=" " alt="" coords="539,75,753,119"/>
+<area shape="rect" id="node6" href="$classdyno_1_1WorldMotionFormulation.html#ad60f9621d41608943694144aad4d2e22" title=" " alt="" coords="536,144,757,189"/>
+<area shape="rect" id="node7" href="$classdyno_1_1VirtualKittiTextGtLoader.html#a01356211695c59b6ec68677bb81ab59b" title=" " alt="" coords="546,213,746,258"/>
+<area shape="rect" id="node9" href="$classdyno_1_1ClusterSlamAllLoader.html#abcfd6e30d4452f898bed934965e1bd4e" title=" " alt="" coords="269,255,470,299"/>
+<area shape="rect" id="node11" href="$classdyno_1_1ClusterSlamAllLoader.html#a1595d55b903ac7ece3902808aef764f4" title=" " alt="" coords="269,324,470,369"/>
+<area shape="rect" id="node12" href="$InstanceVizReader_8cc.html#a0ddf1224851353fc92bfbff6f499fa97" title=" " alt="" coords="619,383,673,411"/>
+<area shape="rect" id="node13" href="$classdyno_1_1ClusterSlamAllLoader.html#a35bb5a50e7fe4d28cfbc225443aa5361" title=" " alt="" coords="546,435,747,479"/>
+<area shape="rect" id="node15" href="$classdyno_1_1FeatureTracker.html#aa56ab13c85913180c0a8169458452d3b" title="Check which objects require new features to be detected on them based on a set of &#39;keyframing&#39; criter..." alt="" coords="568,504,724,549"/>
+<area shape="rect" id="node17" href="$classdyno_1_1FeatureTracker.html#a40ee79c94fe2de7f16d2a4508cc2ba11" title=" " alt="" coords="28,532,184,577"/>
+<area shape="rect" id="node19" href="$structdyno_1_1FrameNode.html#a95fc3bac0f68b28780e4d24dec0b6975" title=" " alt="" coords="548,651,744,679"/>
+<area shape="rect" id="node20" href="$classdyno_1_1ParallelObjectISAM.html#a96475152a11275ac46c4767b5dbae8aa" title=" " alt="" coords="554,703,739,747"/>
+<area shape="rect" id="node4" href="$classdyno_1_1RegularBackendModule.html#ab253e9d8df2177ea7a5bdb044239af46" title=" " alt="" coords="262,27,476,71"/>
+<area shape="rect" id="node5" href="$classdyno_1_1RegularBackendModule.html#a2ffdf0389a19bc9898825b8e3a86eccb" title=" " alt="" coords="262,96,476,141"/>
+<area shape="rect" id="node8" href="$classdyno_1_1VirtualKittiTextGtLoader.html#acd84a6178b51cde7490b662d4c0143d7" title="Construct a new Virtual Kitti Text Gt Laoder object." alt="" coords="255,185,484,230"/>
+<area shape="rect" id="node10" href="$classdyno_1_1ClusterSlamAllLoader.html#a3475570fea904450975ee52c48fb298c" title="Construct a new Cluster Slam Gt Loader object." alt="" coords="5,324,207,369"/>
+<area shape="rect" id="node14" href="$classdyno_1_1ClusterSlamAllLoader.html#ab475a49ae3fc624f16b9b5cf3210dda7" title=" " alt="" coords="269,393,470,438"/>
+<area shape="rect" id="node16" href="$classdyno_1_1FeatureTracker.html#a145614fe29bef7728075492870ac9c41" title=" " alt="" coords="291,463,448,507"/>
+<area shape="rect" id="node18" href="$classdyno_1_1FeatureTracker.html#a4796a29c1f89cde0ace1668fc8fcd9a3" title=" " alt="" coords="291,532,448,577"/>
+<area shape="rect" id="node21" href="$classdyno_1_1ParallelObjectISAM.html#aebe02d7a654d9829c361eece7374dd1f" title=" " alt="" coords="277,703,462,747"/>
 </map>

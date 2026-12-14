@@ -1,52 +1,52 @@
 <map id="dynosam_ros/src/displays/dynamic_slam_displays/DSDCommonRos.cc" name="dynosam_ros/src/displays/dynamic_slam_displays/DSDCommonRos.cc">
-<area shape="rect" id="node1" title=" " alt="" coords="2201,5,2391,60"/>
-<area shape="rect" id="node2" href="$DSDCommonRos_8hpp.html" title=" " alt="" coords="499,108,682,163"/>
-<area shape="rect" id="node7" title=" " alt="" coords="2659,585,2773,610"/>
-<area shape="rect" id="node26" href="$DisplaysCommon_8hpp.html" title=" " alt="" coords="1174,218,1343,258"/>
-<area shape="rect" id="node30" href="$Colour_8hpp.html" title=" " alt="" coords="1946,401,2115,441"/>
-<area shape="rect" id="node40" href="$DynamicObjects_8hpp.html" title=" " alt="" coords="2308,321,2593,346"/>
-<area shape="rect" id="node44" href="$RosUtils_8hpp.html" title=" " alt="" coords="2840,409,3035,434"/>
-<area shape="rect" id="node3" title=" " alt="" coords="414,211,623,265"/>
-<area shape="rect" id="node4" title=" " alt="" coords="955,218,1149,258"/>
-<area shape="rect" id="node5" title=" " alt="" coords="5,218,237,258"/>
-<area shape="rect" id="node6" href="$Types_8hpp.html" title=" " alt="" coords="1413,497,1627,522"/>
-<area shape="rect" id="node19" href="$Macros_8hpp.html" title=" " alt="" coords="261,577,440,617"/>
-<area shape="rect" id="node25" href="$Display-Definitions_8hpp.html" title=" " alt="" coords="127,313,289,353"/>
-<area shape="rect" id="node37" title=" " alt="" coords="594,321,726,346"/>
-<area shape="rect" id="node39" title=" " alt="" coords="699,225,930,251"/>
-<area shape="rect" id="node8" title=" " alt="" coords="1064,585,1232,610"/>
-<area shape="rect" id="node9" title=" " alt="" coords="1922,665,2078,691"/>
-<area shape="rect" id="node10" title=" " alt="" coords="2449,585,2634,610"/>
-<area shape="rect" id="node11" title=" " alt="" coords="1257,585,1399,610"/>
-<area shape="rect" id="node12" title=" " alt="" coords="2210,585,2425,610"/>
-<area shape="rect" id="node13" title=" " alt="" coords="427,665,501,691"/>
-<area shape="rect" id="node14" title=" " alt="" coords="1423,585,1521,610"/>
-<area shape="rect" id="node15" title=" " alt="" coords="930,665,1022,691"/>
-<area shape="rect" id="node16" title=" " alt="" coords="1545,585,1607,610"/>
-<area shape="rect" id="node17" href="$Cuda_8hpp.html" title=" " alt="" coords="1631,585,1841,610"/>
-<area shape="rect" id="node18" href="$Flags_8hpp.html" title=" " alt="" coords="725,585,939,610"/>
-<area shape="rect" id="node21" href="$SensorModels_8hpp.html" title=" " alt="" coords="1865,585,2135,610"/>
-<area shape="rect" id="node24" href="$Types-inl_8hpp.html" title=" " alt="" coords="515,577,701,617"/>
-<area shape="rect" id="node20" title=" " alt="" coords="312,665,389,691"/>
-<area shape="rect" id="node22" href="$Exceptions_8hpp.html" title=" " alt="" coords="2842,665,3091,691"/>
-<area shape="rect" id="node23" title=" " alt="" coords="1191,739,1249,764"/>
-<area shape="rect" id="node27" title=" " alt="" coords="996,313,1145,353"/>
-<area shape="rect" id="node28" title=" " alt="" coords="1169,313,1345,353"/>
-<area shape="rect" id="node29" href="$PointCloudProcess_8hpp.html" title=" " alt="" coords="2013,313,2233,353"/>
-<area shape="rect" id="node34" title=" " alt="" coords="1370,313,1545,353"/>
-<area shape="rect" id="node35" title=" " alt="" coords="1569,321,1783,346"/>
-<area shape="rect" id="node36" title=" " alt="" coords="1807,321,1988,346"/>
-<area shape="rect" id="node38" title=" " alt="" coords="751,313,921,353"/>
-<area shape="rect" id="node31" title=" " alt="" coords="1929,497,1991,522"/>
-<area shape="rect" id="node32" title=" " alt="" coords="2067,497,2235,522"/>
-<area shape="rect" id="node33" href="$Numerical_8hpp.html" title=" " alt="" coords="1725,489,1904,529"/>
-<area shape="rect" id="node41" title=" " alt="" coords="2397,409,2593,434"/>
-<area shape="rect" id="node42" href="$GroundTruthPacket_8hpp.html" title=" " alt="" coords="2143,401,2372,441"/>
-<area shape="rect" id="node43" title=" " alt="" coords="2411,497,2557,522"/>
-<area shape="rect" id="node45" title=" " alt="" coords="3526,489,3669,529"/>
-<area shape="rect" id="node46" title=" " alt="" coords="2875,497,3000,522"/>
-<area shape="rect" id="node47" title=" " alt="" coords="3024,497,3184,522"/>
-<area shape="rect" id="node48" title=" " alt="" coords="3208,497,3331,522"/>
-<area shape="rect" id="node49" title=" " alt="" coords="3355,489,3501,529"/>
-<area shape="rect" id="node50" href="$RosUtils-inl_8hpp.html" title=" " alt="" coords="2633,489,2799,529"/>
+<area shape="rect" id="node1" title=" " alt="" coords="2252,5,2441,67"/>
+<area shape="rect" id="node2" href="$DSDCommonRos_8hpp.html" title=" " alt="" coords="497,115,678,177"/>
+<area shape="rect" id="node7" title=" " alt="" coords="2651,621,2764,648"/>
+<area shape="rect" id="node26" href="$DisplaysCommon_8hpp.html" title=" " alt="" coords="1168,233,1336,278"/>
+<area shape="rect" id="node30" href="$Colour_8hpp.html" title=" " alt="" coords="1940,427,2108,472"/>
+<area shape="rect" id="node40" href="$DynamicObjects_8hpp.html" title=" " alt="" coords="2295,343,2579,370"/>
+<area shape="rect" id="node44" href="$RosUtils_8hpp.html" title=" " alt="" coords="2830,436,3025,463"/>
+<area shape="rect" id="node3" title=" " alt="" coords="413,225,621,286"/>
+<area shape="rect" id="node4" title=" " alt="" coords="950,233,1143,278"/>
+<area shape="rect" id="node5" title=" " alt="" coords="5,233,237,278"/>
+<area shape="rect" id="node6" href="$Types_8hpp.html" title=" " alt="" coords="1408,528,1623,556"/>
+<area shape="rect" id="node19" href="$Macros_8hpp.html" title=" " alt="" coords="259,612,436,657"/>
+<area shape="rect" id="node25" href="$Display-Definitions_8hpp.html" title=" " alt="" coords="128,334,290,379"/>
+<area shape="rect" id="node37" title=" " alt="" coords="590,343,721,370"/>
+<area shape="rect" id="node39" title=" " alt="" coords="696,242,925,269"/>
+<area shape="rect" id="node8" title=" " alt="" coords="1061,621,1229,648"/>
+<area shape="rect" id="node9" title=" " alt="" coords="1918,705,2073,733"/>
+<area shape="rect" id="node10" title=" " alt="" coords="2442,621,2626,648"/>
+<area shape="rect" id="node11" title=" " alt="" coords="1252,621,1395,648"/>
+<area shape="rect" id="node12" title=" " alt="" coords="2205,621,2418,648"/>
+<area shape="rect" id="node13" title=" " alt="" coords="424,705,498,733"/>
+<area shape="rect" id="node14" title=" " alt="" coords="1420,621,1516,648"/>
+<area shape="rect" id="node15" title=" " alt="" coords="927,705,1019,733"/>
+<area shape="rect" id="node16" title=" " alt="" coords="1540,621,1603,648"/>
+<area shape="rect" id="node17" href="$Cuda_8hpp.html" title=" " alt="" coords="1626,621,1837,648"/>
+<area shape="rect" id="node18" href="$Flags_8hpp.html" title=" " alt="" coords="723,621,935,648"/>
+<area shape="rect" id="node21" href="$SensorModels_8hpp.html" title=" " alt="" coords="1862,621,2130,648"/>
+<area shape="rect" id="node24" href="$Types-inl_8hpp.html" title=" " alt="" coords="512,612,698,657"/>
+<area shape="rect" id="node20" title=" " alt="" coords="310,705,386,733"/>
+<area shape="rect" id="node22" href="$Exceptions_8hpp.html" title=" " alt="" coords="2832,705,3080,733"/>
+<area shape="rect" id="node23" title=" " alt="" coords="1188,781,1246,808"/>
+<area shape="rect" id="node27" title=" " alt="" coords="991,334,1139,379"/>
+<area shape="rect" id="node28" title=" " alt="" coords="1163,334,1338,379"/>
+<area shape="rect" id="node29" href="$PointCloudProcess_8hpp.html" title=" " alt="" coords="2001,334,2220,379"/>
+<area shape="rect" id="node34" title=" " alt="" coords="1362,334,1536,379"/>
+<area shape="rect" id="node35" title=" " alt="" coords="1560,343,1772,370"/>
+<area shape="rect" id="node36" title=" " alt="" coords="1796,343,1976,370"/>
+<area shape="rect" id="node38" title=" " alt="" coords="745,334,916,379"/>
+<area shape="rect" id="node31" title=" " alt="" coords="1923,528,1986,556"/>
+<area shape="rect" id="node32" title=" " alt="" coords="2060,528,2227,556"/>
+<area shape="rect" id="node33" href="$Numerical_8hpp.html" title=" " alt="" coords="1722,520,1899,564"/>
+<area shape="rect" id="node41" title=" " alt="" coords="2385,436,2580,463"/>
+<area shape="rect" id="node42" href="$GroundTruthPacket_8hpp.html" title=" " alt="" coords="2132,427,2360,472"/>
+<area shape="rect" id="node43" title=" " alt="" coords="2404,528,2550,556"/>
+<area shape="rect" id="node45" title=" " alt="" coords="3513,520,3654,564"/>
+<area shape="rect" id="node46" title=" " alt="" coords="2866,528,2990,556"/>
+<area shape="rect" id="node47" title=" " alt="" coords="3013,528,3173,556"/>
+<area shape="rect" id="node48" title=" " alt="" coords="3197,528,3320,556"/>
+<area shape="rect" id="node49" title=" " alt="" coords="3343,520,3488,564"/>
+<area shape="rect" id="node50" href="$RosUtils-inl_8hpp.html" title=" " alt="" coords="2624,520,2791,564"/>
 </map>

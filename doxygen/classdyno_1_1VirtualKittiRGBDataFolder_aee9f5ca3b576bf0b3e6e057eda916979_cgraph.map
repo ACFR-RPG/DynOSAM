@@ -1,5 +1,5 @@
 <map id="dyno::VirtualKittiRGBDataFolder::getItem" name="dyno::VirtualKittiRGBDataFolder::getItem">
-<area shape="rect" id="node1" title="Get the Item at an index in the dataset." alt="" coords="5,23,196,63"/>
-<area shape="rect" id="node2" href="$namespacedyno_1_1utils.html#a5a99bccec94ae25e68cdfef2c093b7da" title=" " alt="" coords="244,5,399,31"/>
-<area shape="rect" id="node3" href="$namespacedyno_1_1utils.html#a71785ed8de386df1fce95751bf5bec15" title=" " alt="" coords="447,23,645,63"/>
+<area shape="rect" id="node1" title="Get the Item at an index in the dataset." alt="" coords="5,22,196,67"/>
+<area shape="rect" id="node2" href="$namespacedyno_1_1utils.html#a5a99bccec94ae25e68cdfef2c093b7da" title=" " alt="" coords="244,5,397,33"/>
+<area shape="rect" id="node3" href="$namespacedyno_1_1utils.html#a71785ed8de386df1fce95751bf5bec15" title=" " alt="" coords="445,22,643,67"/>
 </map>

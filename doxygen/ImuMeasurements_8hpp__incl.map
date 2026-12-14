@@ -1,50 +1,50 @@
 <map id="dynosam/include/dynosam/frontend/imu/ImuMeasurements.hpp" name="dynosam/include/dynosam/frontend/imu/ImuMeasurements.hpp">
-<area shape="rect" id="node1" title=" " alt="" coords="408,5,672,45"/>
-<area shape="rect" id="node2" href="$Imu-Definitions_8hpp.html" title=" " alt="" coords="5,255,176,295"/>
-<area shape="rect" id="node6" href="$Types_8hpp.html" title=" " alt="" coords="963,93,1178,119"/>
-<area shape="rect" id="node3" title=" " alt="" coords="251,350,365,375"/>
-<area shape="rect" id="node4" title=" " alt="" coords="1415,438,1571,463"/>
-<area shape="rect" id="node5" title=" " alt="" coords="22,350,125,375"/>
-<area shape="rect" id="node7" title=" " alt="" coords="251,174,419,199"/>
-<area shape="rect" id="node8" title=" " alt="" coords="390,350,575,375"/>
-<area shape="rect" id="node9" title=" " alt="" coords="494,174,637,199"/>
-<area shape="rect" id="node10" title=" " alt="" coords="599,350,814,375"/>
-<area shape="rect" id="node11" title=" " alt="" coords="839,350,913,375"/>
-<area shape="rect" id="node12" title=" " alt="" coords="763,174,861,199"/>
-<area shape="rect" id="node13" title=" " alt="" coords="3787,350,3879,375"/>
-<area shape="rect" id="node14" title=" " alt="" coords="1119,174,1182,199"/>
-<area shape="rect" id="node15" href="$Cuda_8hpp.html" title=" " alt="" coords="885,174,1096,199"/>
-<area shape="rect" id="node18" href="$Flags_8hpp.html" title=" " alt="" coords="1257,174,1471,199"/>
-<area shape="rect" id="node20" href="$Macros_8hpp.html" title=" " alt="" coords="1495,167,1673,207"/>
-<area shape="rect" id="node22" href="$SensorModels_8hpp.html" title=" " alt="" coords="2760,174,3029,199"/>
-<area shape="rect" id="node48" href="$Types-inl_8hpp.html" title=" " alt="" coords="3053,167,3240,207"/>
-<area shape="rect" id="node16" title=" " alt="" coords="808,262,968,287"/>
-<area shape="rect" id="node17" title=" " alt="" coords="992,262,1139,287"/>
-<area shape="rect" id="node19" title=" " alt="" coords="1306,262,1422,287"/>
-<area shape="rect" id="node21" title=" " alt="" coords="1469,262,1547,287"/>
-<area shape="rect" id="node23" title=" " alt="" coords="3580,438,3735,463"/>
-<area shape="rect" id="node24" title=" " alt="" coords="2932,262,3161,287"/>
-<area shape="rect" id="node25" title=" " alt="" coords="3185,262,3383,287"/>
-<area shape="rect" id="node26" href="$Exceptions_8hpp.html" title=" " alt="" coords="3407,262,3657,287"/>
-<area shape="rect" id="node32" href="$GtsamUtils_8hpp.html" title=" " alt="" coords="1767,255,1945,295"/>
-<area shape="rect" id="node27" title=" " alt="" coords="3231,350,3318,375"/>
-<area shape="rect" id="node28" title=" " alt="" coords="3342,350,3418,375"/>
-<area shape="rect" id="node29" title=" " alt="" coords="3443,350,3517,375"/>
-<area shape="rect" id="node30" title=" " alt="" coords="3542,350,3629,375"/>
-<area shape="rect" id="node31" title=" " alt="" coords="3653,350,3712,375"/>
-<area shape="rect" id="node33" title=" " alt="" coords="2138,350,2337,375"/>
-<area shape="rect" id="node34" title=" " alt="" coords="2361,350,2548,375"/>
-<area shape="rect" id="node35" title=" " alt="" coords="2572,350,2748,375"/>
-<area shape="rect" id="node36" title=" " alt="" coords="2772,350,2953,375"/>
-<area shape="rect" id="node37" title=" " alt="" coords="938,350,1105,375"/>
-<area shape="rect" id="node38" title=" " alt="" coords="1129,350,1322,375"/>
-<area shape="rect" id="node39" title=" " alt="" coords="1347,350,1520,375"/>
-<area shape="rect" id="node40" title=" " alt="" coords="1544,343,1739,383"/>
-<area shape="rect" id="node41" title=" " alt="" coords="1763,350,1949,375"/>
-<area shape="rect" id="node42" title=" " alt="" coords="1974,350,2114,375"/>
-<area shape="rect" id="node43" href="$Numerical_8hpp.html" title=" " alt="" coords="3028,343,3207,383"/>
-<area shape="rect" id="node44" title=" " alt="" coords="3232,431,3413,471"/>
-<area shape="rect" id="node45" title=" " alt="" coords="2824,431,3005,471"/>
-<area shape="rect" id="node46" title=" " alt="" coords="3030,438,3103,463"/>
-<area shape="rect" id="node47" title=" " alt="" coords="3128,438,3208,463"/>
+<area shape="rect" id="node1" title=" " alt="" coords="405,5,668,50"/>
+<area shape="rect" id="node2" href="$Imu-Definitions_8hpp.html" title=" " alt="" coords="5,266,175,311"/>
+<area shape="rect" id="node6" href="$Types_8hpp.html" title=" " alt="" coords="958,98,1172,126"/>
+<area shape="rect" id="node3" title=" " alt="" coords="251,368,364,395"/>
+<area shape="rect" id="node4" title=" " alt="" coords="1408,460,1564,488"/>
+<area shape="rect" id="node5" title=" " alt="" coords="23,368,125,395"/>
+<area shape="rect" id="node7" title=" " alt="" coords="250,182,418,210"/>
+<area shape="rect" id="node8" title=" " alt="" coords="388,368,573,395"/>
+<area shape="rect" id="node9" title=" " alt="" coords="492,182,634,210"/>
+<area shape="rect" id="node10" title=" " alt="" coords="597,368,810,395"/>
+<area shape="rect" id="node11" title=" " alt="" coords="834,368,908,395"/>
+<area shape="rect" id="node12" title=" " alt="" coords="759,182,856,210"/>
+<area shape="rect" id="node13" title=" " alt="" coords="3767,368,3858,395"/>
+<area shape="rect" id="node14" title=" " alt="" coords="1114,182,1176,210"/>
+<area shape="rect" id="node15" href="$Cuda_8hpp.html" title=" " alt="" coords="880,182,1090,210"/>
+<area shape="rect" id="node18" href="$Flags_8hpp.html" title=" " alt="" coords="1250,182,1463,210"/>
+<area shape="rect" id="node20" href="$Macros_8hpp.html" title=" " alt="" coords="1487,174,1664,218"/>
+<area shape="rect" id="node22" href="$SensorModels_8hpp.html" title=" " alt="" coords="2746,182,3015,210"/>
+<area shape="rect" id="node48" href="$Types-inl_8hpp.html" title=" " alt="" coords="3040,174,3226,218"/>
+<area shape="rect" id="node16" title=" " alt="" coords="802,275,962,302"/>
+<area shape="rect" id="node17" title=" " alt="" coords="986,275,1132,302"/>
+<area shape="rect" id="node19" title=" " alt="" coords="1299,275,1414,302"/>
+<area shape="rect" id="node21" title=" " alt="" coords="1461,275,1538,302"/>
+<area shape="rect" id="node23" title=" " alt="" coords="3561,460,3715,488"/>
+<area shape="rect" id="node24" title=" " alt="" coords="2918,275,3147,302"/>
+<area shape="rect" id="node25" title=" " alt="" coords="3170,275,3367,302"/>
+<area shape="rect" id="node26" href="$Exceptions_8hpp.html" title=" " alt="" coords="3391,275,3640,302"/>
+<area shape="rect" id="node32" href="$GtsamUtils_8hpp.html" title=" " alt="" coords="1759,266,1936,311"/>
+<area shape="rect" id="node27" title=" " alt="" coords="3216,368,3302,395"/>
+<area shape="rect" id="node28" title=" " alt="" coords="3327,368,3402,395"/>
+<area shape="rect" id="node29" title=" " alt="" coords="3426,368,3500,395"/>
+<area shape="rect" id="node30" title=" " alt="" coords="3525,368,3610,395"/>
+<area shape="rect" id="node31" title=" " alt="" coords="3634,368,3692,395"/>
+<area shape="rect" id="node33" title=" " alt="" coords="2127,368,2325,395"/>
+<area shape="rect" id="node34" title=" " alt="" coords="2349,368,2535,395"/>
+<area shape="rect" id="node35" title=" " alt="" coords="2560,368,2735,395"/>
+<area shape="rect" id="node36" title=" " alt="" coords="2758,368,2939,395"/>
+<area shape="rect" id="node37" title=" " alt="" coords="933,368,1098,395"/>
+<area shape="rect" id="node38" title=" " alt="" coords="1122,368,1314,395"/>
+<area shape="rect" id="node39" title=" " alt="" coords="1338,368,1511,395"/>
+<area shape="rect" id="node40" title=" " alt="" coords="1536,359,1730,404"/>
+<area shape="rect" id="node41" title=" " alt="" coords="1754,368,1940,395"/>
+<area shape="rect" id="node42" title=" " alt="" coords="1964,368,2104,395"/>
+<area shape="rect" id="node43" href="$Numerical_8hpp.html" title=" " alt="" coords="3015,359,3192,404"/>
+<area shape="rect" id="node44" title=" " alt="" coords="3216,452,3396,496"/>
+<area shape="rect" id="node45" title=" " alt="" coords="2812,452,2992,496"/>
+<area shape="rect" id="node46" title=" " alt="" coords="3016,460,3089,488"/>
+<area shape="rect" id="node47" title=" " alt="" coords="3113,460,3192,488"/>
 </map>

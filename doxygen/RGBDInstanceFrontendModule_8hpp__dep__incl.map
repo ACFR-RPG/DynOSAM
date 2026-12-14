@@ -1,6 +1,6 @@
 <map id="dynosam/include/dynosam/frontend/RGBDInstanceFrontendModule.hpp" name="dynosam/include/dynosam/frontend/RGBDInstanceFrontendModule.hpp">
-<area shape="rect" id="node1" title=" " alt="" coords="236,5,471,60"/>
-<area shape="rect" id="node2" href="$RGBDInstanceFrontendModule_8cc.html" title=" " alt="" coords="5,108,248,148"/>
-<area shape="rect" id="node3" href="$PipelineManager_8cc.html" title=" " alt="" coords="273,108,434,148"/>
-<area shape="rect" id="node4" href="$backend__experiments__node_8cc.html" title=" " alt="" coords="459,108,669,148"/>
+<area shape="rect" id="node1" title=" " alt="" coords="234,5,468,67"/>
+<area shape="rect" id="node2" href="$RGBDInstanceFrontendModule_8cc.html" title=" " alt="" coords="5,115,247,160"/>
+<area shape="rect" id="node3" href="$PipelineManager_8cc.html" title=" " alt="" coords="271,115,432,160"/>
+<area shape="rect" id="node4" href="$backend__experiments__node_8cc.html" title=" " alt="" coords="456,115,665,160"/>
 </map>

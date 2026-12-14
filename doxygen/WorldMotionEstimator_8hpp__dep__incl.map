@@ -1,11 +1,11 @@
 <map id="dynosam/include/dynosam/backend/rgbd/WorldMotionEstimator.hpp" name="dynosam/include/dynosam/backend/rgbd/WorldMotionEstimator.hpp">
-<area shape="rect" id="node1" title=" " alt="" coords="402,5,691,45"/>
-<area shape="rect" id="node2" href="$BackendFactory_8hpp.html" title=" " alt="" coords="321,93,533,133"/>
-<area shape="rect" id="node9" href="$WorldMotionEstimator_8cc.html" title=" " alt="" coords="557,93,779,133"/>
-<area shape="rect" id="node3" href="$RegularBackendModule_8cc.html" title=" " alt="" coords="5,189,203,229"/>
-<area shape="rect" id="node4" href="$PipelineManager_8cc.html" title=" " alt="" coords="227,189,389,229"/>
-<area shape="rect" id="node5" href="$BackendDisplayPolicyRos_8hpp.html" title=" " alt="" coords="464,181,685,236"/>
-<area shape="rect" id="node6" href="$PipelineRos_8cc.html" title=" " alt="" coords="333,291,521,331"/>
-<area shape="rect" id="node8" href="$backend__experiments__node_8cc.html" title=" " alt="" coords="709,189,920,229"/>
-<area shape="rect" id="node7" href="$HybridBackendDisplay_8cc.html" title=" " alt="" coords="545,284,788,339"/>
+<area shape="rect" id="node1" title=" " alt="" coords="399,5,688,50"/>
+<area shape="rect" id="node2" href="$BackendFactory_8hpp.html" title=" " alt="" coords="318,98,529,143"/>
+<area shape="rect" id="node9" href="$WorldMotionEstimator_8cc.html" title=" " alt="" coords="553,98,774,143"/>
+<area shape="rect" id="node3" href="$RegularBackendModule_8cc.html" title=" " alt="" coords="5,199,202,244"/>
+<area shape="rect" id="node4" href="$PipelineManager_8cc.html" title=" " alt="" coords="226,199,386,244"/>
+<area shape="rect" id="node5" href="$BackendDisplayPolicyRos_8hpp.html" title=" " alt="" coords="461,191,682,252"/>
+<area shape="rect" id="node6" href="$PipelineRos_8cc.html" title=" " alt="" coords="330,309,517,354"/>
+<area shape="rect" id="node8" href="$backend__experiments__node_8cc.html" title=" " alt="" coords="706,199,915,244"/>
+<area shape="rect" id="node7" href="$HybridBackendDisplay_8cc.html" title=" " alt="" coords="541,300,783,362"/>
 </map>

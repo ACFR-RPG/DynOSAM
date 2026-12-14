@@ -1,8 +1,8 @@
 <map id="dynosam_cv/include/dynosam_cv/StereoCamera.hpp" name="dynosam_cv/include/dynosam_cv/StereoCamera.hpp">
-<area shape="rect" id="node1" title=" " alt="" coords="200,5,433,45"/>
-<area shape="rect" id="node2" href="$StereoMatcher_8hpp.html" title=" " alt="" coords="191,93,442,133"/>
-<area shape="rect" id="node3" href="$ClusterSlamDataProvider_8cc.html" title=" " alt="" coords="5,181,212,221"/>
-<area shape="rect" id="node6" href="$StereoCamera_8cc.html" title=" " alt="" coords="466,101,709,126"/>
-<area shape="rect" id="node4" href="$ViodeDataProvider_8cc.html" title=" " alt="" coords="237,181,429,221"/>
-<area shape="rect" id="node5" href="$StereoMatcher_8cc.html" title=" " alt="" coords="453,181,634,221"/>
+<area shape="rect" id="node1" title=" " alt="" coords="199,5,431,50"/>
+<area shape="rect" id="node2" href="$StereoMatcher_8hpp.html" title=" " alt="" coords="190,98,440,143"/>
+<area shape="rect" id="node3" href="$ClusterSlamDataProvider_8cc.html" title=" " alt="" coords="5,191,212,235"/>
+<area shape="rect" id="node6" href="$StereoCamera_8cc.html" title=" " alt="" coords="464,106,705,134"/>
+<area shape="rect" id="node4" href="$ViodeDataProvider_8cc.html" title=" " alt="" coords="236,191,427,235"/>
+<area shape="rect" id="node5" href="$StereoMatcher_8cc.html" title=" " alt="" coords="450,191,631,235"/>
 </map>

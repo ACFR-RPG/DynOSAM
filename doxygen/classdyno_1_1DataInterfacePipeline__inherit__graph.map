@@ -1,7 +1,7 @@
 <map id="dyno::DataInterfacePipeline" name="dyno::DataInterfacePipeline">
-<area shape="rect" id="node1" title="Takes data, synchronizes it and sends it to the output queue which should be connected to the fronten..." alt="" coords="664,52,867,77"/>
-<area shape="rect" id="node2" href="$classdyno_1_1MIMOPipelineModule.html" title=" " alt="" coords="411,5,616,60"/>
-<area shape="rect" id="node3" href="$classdyno_1_1PipelineModule.html" title="A PipelineModule is responsible for taking data from an input (or input queues) processing it,..." alt="" coords="200,13,363,53"/>
-<area shape="rect" id="node4" href="$classdyno_1_1PipelineBase.html" title=" " alt="" coords="5,20,152,45"/>
-<area shape="rect" id="node5" href="$classdyno_1_1ImuInterfaceHandler.html" title=" " alt="" coords="415,84,611,109"/>
+<area shape="rect" id="node1" title="Takes data, synchronizes it and sends it to the output queue which should be connected to the fronten..." alt="" coords="660,57,863,85"/>
+<area shape="rect" id="node2" href="$classdyno_1_1MIMOPipelineModule.html" title=" " alt="" coords="408,5,612,67"/>
+<area shape="rect" id="node3" href="$classdyno_1_1PipelineModule.html" title="A PipelineModule is responsible for taking data from an input (or input queues) processing it,..." alt="" coords="199,14,360,58"/>
+<area shape="rect" id="node4" href="$classdyno_1_1PipelineBase.html" title=" " alt="" coords="5,22,151,50"/>
+<area shape="rect" id="node5" href="$classdyno_1_1ImuInterfaceHandler.html" title=" " alt="" coords="412,92,608,119"/>
 </map>

@@ -1,9 +1,9 @@
 <map id="dynosam/include/dynosam/frontend/anms/NonMaximumSuppression.h" name="dynosam/include/dynosam/frontend/anms/NonMaximumSuppression.h">
-<area shape="rect" id="node1" title="Base class for non maximum suppression interface." alt="" coords="123,5,431,45"/>
-<area shape="rect" id="node2" title=" " alt="" coords="5,101,108,126"/>
-<area shape="rect" id="node3" title=" " alt="" coords="133,101,287,126"/>
-<area shape="rect" id="node4" title=" " alt="" coords="312,101,375,126"/>
-<area shape="rect" id="node5" href="$Macros_8hpp.html" title=" " alt="" coords="399,93,578,133"/>
-<area shape="rect" id="node6" title=" " alt="" coords="399,181,477,207"/>
-<area shape="rect" id="node7" title=" " alt="" coords="501,181,575,207"/>
+<area shape="rect" id="node1" title="Base class for non maximum suppression interface." alt="" coords="120,5,428,50"/>
+<area shape="rect" id="node2" title=" " alt="" coords="5,106,108,134"/>
+<area shape="rect" id="node3" title=" " alt="" coords="131,106,286,134"/>
+<area shape="rect" id="node4" title=" " alt="" coords="309,106,372,134"/>
+<area shape="rect" id="node5" href="$Macros_8hpp.html" title=" " alt="" coords="396,98,573,143"/>
+<area shape="rect" id="node6" title=" " alt="" coords="396,191,472,218"/>
+<area shape="rect" id="node7" title=" " alt="" coords="497,191,571,218"/>
 </map>

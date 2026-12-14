@@ -1,9 +1,9 @@
 <map id="dyno::DisplayBase&lt; INPUT &gt;" name="dyno::DisplayBase&lt; INPUT &gt;">
-<area shape="rect" id="node1" title=" " alt="" coords="267,133,421,173"/>
-<area shape="rect" id="node3" href="$classdyno_1_1BackendDSDRos.html" title=" " alt="" coords="483,5,676,45"/>
-<area shape="rect" id="node4" href="$classdyno_1_1BackendInbuiltDisplayRos.html" title=" " alt="" coords="471,69,688,109"/>
-<area shape="rect" id="node5" href="$classdyno_1_1FrontendDSDRos.html" title=" " alt="" coords="494,133,665,173"/>
-<area shape="rect" id="node6" href="$classdyno_1_1FrontendInbuiltDisplayRos.html" title=" " alt="" coords="475,197,684,237"/>
-<area shape="rect" id="node7" href="$classdyno_1_1OpenCVFrontendDisplay.html" title=" " alt="" coords="469,261,689,301"/>
-<area shape="rect" id="node2" href="$structdyno_1_1SharedModuleInterface.html" title=" " alt="" coords="5,141,219,166"/>
+<area shape="rect" id="node1" title=" " alt="" coords="266,144,419,189"/>
+<area shape="rect" id="node3" href="$classdyno_1_1BackendDSDRos.html" title=" " alt="" coords="480,5,673,50"/>
+<area shape="rect" id="node4" href="$classdyno_1_1BackendInbuiltDisplayRos.html" title=" " alt="" coords="468,75,685,119"/>
+<area shape="rect" id="node5" href="$classdyno_1_1FrontendDSDRos.html" title=" " alt="" coords="492,144,662,189"/>
+<area shape="rect" id="node6" href="$classdyno_1_1FrontendInbuiltDisplayRos.html" title=" " alt="" coords="472,213,681,258"/>
+<area shape="rect" id="node7" href="$classdyno_1_1OpenCVFrontendDisplay.html" title=" " alt="" coords="467,283,686,327"/>
+<area shape="rect" id="node2" href="$structdyno_1_1SharedModuleInterface.html" title=" " alt="" coords="5,152,218,180"/>
 </map>

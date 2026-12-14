@@ -1,8 +1,8 @@
 <map id="dynosam/include/dynosam/factors/LandmarkMotionPoseFactor.hpp" name="dynosam/include/dynosam/factors/LandmarkMotionPoseFactor.hpp">
-<area shape="rect" id="node1" title=" " alt="" coords="347,5,630,45"/>
-<area shape="rect" id="node2" title=" " alt="" coords="5,101,161,126"/>
-<area shape="rect" id="node3" title=" " alt="" coords="186,101,341,126"/>
-<area shape="rect" id="node4" title=" " alt="" coords="365,101,612,126"/>
-<area shape="rect" id="node5" title=" " alt="" coords="636,101,821,126"/>
-<area shape="rect" id="node6" title=" " alt="" coords="846,93,1041,133"/>
+<area shape="rect" id="node1" title=" " alt="" coords="345,5,626,50"/>
+<area shape="rect" id="node2" title=" " alt="" coords="5,106,161,134"/>
+<area shape="rect" id="node3" title=" " alt="" coords="185,106,338,134"/>
+<area shape="rect" id="node4" title=" " alt="" coords="362,106,609,134"/>
+<area shape="rect" id="node5" title=" " alt="" coords="634,106,818,134"/>
+<area shape="rect" id="node6" title=" " alt="" coords="842,98,1036,143"/>
 </map>

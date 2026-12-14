@@ -1,8 +1,8 @@
 <map id="dynosam/include/dynosam/factors/LandmarkPoseSmoothingFactor.hpp" name="dynosam/include/dynosam/factors/LandmarkPoseSmoothingFactor.hpp">
-<area shape="rect" id="node1" title=" " alt="" coords="368,5,609,60"/>
-<area shape="rect" id="node2" title=" " alt="" coords="5,115,161,141"/>
-<area shape="rect" id="node3" title=" " alt="" coords="186,115,341,141"/>
-<area shape="rect" id="node4" title=" " alt="" coords="365,115,612,141"/>
-<area shape="rect" id="node5" title=" " alt="" coords="636,115,821,141"/>
-<area shape="rect" id="node6" title=" " alt="" coords="846,108,1041,148"/>
+<area shape="rect" id="node1" title=" " alt="" coords="366,5,606,67"/>
+<area shape="rect" id="node2" title=" " alt="" coords="5,124,161,151"/>
+<area shape="rect" id="node3" title=" " alt="" coords="185,124,338,151"/>
+<area shape="rect" id="node4" title=" " alt="" coords="362,124,609,151"/>
+<area shape="rect" id="node5" title=" " alt="" coords="634,124,818,151"/>
+<area shape="rect" id="node6" title=" " alt="" coords="842,115,1036,160"/>
 </map>

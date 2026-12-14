@@ -1,4 +1,4 @@
 <map id="dyno::createDirectory" name="dyno::createDirectory">
-<area shape="rect" id="node1" title="Create a directory at the given path." alt="" coords="312,13,475,38"/>
-<area shape="rect" id="node2" href="$namespacedyno_1_1vision__tools.html#a5d8b89d2b560b498934853c77a7d9f28" title="Saves a re&#45;projected 3D point cloud with labelled points to file as a cv::Mat." alt="" coords="5,5,264,45"/>
+<area shape="rect" id="node1" title="Create a directory at the given path." alt="" coords="311,14,473,42"/>
+<area shape="rect" id="node2" href="$namespacedyno_1_1vision__tools.html#a5d8b89d2b560b498934853c77a7d9f28" title="Saves a re&#45;projected 3D point cloud with labelled points to file as a cv::Mat." alt="" coords="5,5,263,50"/>
 </map>

@@ -1,5 +1,5 @@
 <map id="dyno::ImageContainer::hasDepth" name="dyno::ImageContainer::hasDepth">
-<area shape="rect" id="node1" title=" " alt="" coords="264,35,431,75"/>
-<area shape="rect" id="node2" href="$classdyno_1_1Frame.html#af5e5ed1065480684da54421c6fcf395e" title=" " alt="" coords="5,5,216,45"/>
-<area shape="rect" id="node3" href="$classdyno_1_1Frame.html#a1d378252c37b147d489923e1d30235f0" title="Update the depth values on all contained features. Clips the static and dynamic features (marking the..." alt="" coords="9,70,212,95"/>
+<area shape="rect" id="node1" title=" " alt="" coords="264,36,429,81"/>
+<area shape="rect" id="node2" href="$classdyno_1_1Frame.html#af5e5ed1065480684da54421c6fcf395e" title=" " alt="" coords="5,5,216,50"/>
+<area shape="rect" id="node3" href="$classdyno_1_1Frame.html#a1d378252c37b147d489923e1d30235f0" title="Update the depth values on all contained features. Clips the static and dynamic features (marking the..." alt="" coords="10,74,211,102"/>
 </map>

@@ -1,6 +1,6 @@
 <map id="dyno::KltFeatureTracker::constructNewStaticFeature" name="dyno::KltFeatureTracker::constructNewStaticFeature">
-<area shape="rect" id="node1" title="Construct a new static feature with a unique tracklet id." alt="" coords="5,37,211,77"/>
-<area shape="rect" id="node2" href="$classdyno_1_1TrackletIdManager.html#acf6eded9b5e98917d2510d96074ef138" title=" " alt="" coords="259,5,464,45"/>
-<area shape="rect" id="node3" href="$classdyno_1_1TrackletIdManager.html#a53cb3472fa0367b8dd2a9127111277b2" title=" " alt="" coords="270,69,453,109"/>
-<area shape="rect" id="node4" href="$classdyno_1_1TrackletIdManager.html#a2a115366087e907d04e6c0d62643ef20" title=" " alt="" coords="512,69,695,109"/>
+<area shape="rect" id="node1" title="Construct a new static feature with a unique tracklet id." alt="" coords="5,40,210,85"/>
+<area shape="rect" id="node2" href="$classdyno_1_1TrackletIdManager.html#acf6eded9b5e98917d2510d96074ef138" title=" " alt="" coords="258,5,462,50"/>
+<area shape="rect" id="node3" href="$classdyno_1_1TrackletIdManager.html#a53cb3472fa0367b8dd2a9127111277b2" title=" " alt="" coords="269,75,450,119"/>
+<area shape="rect" id="node4" href="$classdyno_1_1TrackletIdManager.html#a2a115366087e907d04e6c0d62643ef20" title=" " alt="" coords="510,75,691,119"/>
 </map>

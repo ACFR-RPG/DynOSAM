@@ -1,4 +1,4 @@
 <map id="dyno::DataProviderRos::readMaskRosImage" name="dyno::DataProviderRos::readMaskRosImage">
-<area shape="rect" id="node1" title="Convers a sensor_msgs::msg::Image to a cv::Mat while testing that the input has the correct datatype ..." alt="" coords="276,5,447,45"/>
-<area shape="rect" id="node2" href="$classdyno_1_1AllImagesOnlineProviderRos.html#aa919b75571cfe2e8ffd8a0e8dc0c1c51" title=" " alt="" coords="5,5,228,45"/>
+<area shape="rect" id="node1" title="Convers a sensor_msgs::msg::Image to a cv::Mat while testing that the input has the correct datatype ..." alt="" coords="276,5,446,50"/>
+<area shape="rect" id="node2" href="$classdyno_1_1AllImagesOnlineProviderRos.html#aa919b75571cfe2e8ffd8a0e8dc0c1c51" title=" " alt="" coords="5,5,228,50"/>
 </map>

@@ -1,7 +1,7 @@
 <map id="dyno::DSDTransport::Publisher::publishObjectOdometry" name="dyno::DSDTransport::Publisher::publishObjectOdometry">
-<area shape="rect" id="node1" title="Publish the contained object odometries." alt="" coords="447,62,633,117"/>
-<area shape="rect" id="node2" href="$classdyno_1_1BackendDSDRos.html#a67d3309d1d64b1a812ee713147196361" title=" " alt="" coords="227,5,396,45"/>
-<area shape="rect" id="node3" href="$classdyno_1_1FrontendDSDRos.html#a74c8db1eea412197af4934298700e93a" title=" " alt="" coords="224,69,399,109"/>
-<area shape="rect" id="node5" href="$classdyno_1_1FrontendDSDRos.html#afc399912f88290e381ced1860200ac4b" title=" " alt="" coords="226,133,397,173"/>
-<area shape="rect" id="node4" href="$classdyno_1_1FrontendDSDRos.html#a9ea761222ea4517c1ee4e562f6bdde83" title=" " alt="" coords="5,101,176,141"/>
+<area shape="rect" id="node1" title="Publish the contained object odometries." alt="" coords="445,66,631,128"/>
+<area shape="rect" id="node2" href="$classdyno_1_1BackendDSDRos.html#a67d3309d1d64b1a812ee713147196361" title=" " alt="" coords="226,5,394,50"/>
+<area shape="rect" id="node3" href="$classdyno_1_1FrontendDSDRos.html#a74c8db1eea412197af4934298700e93a" title=" " alt="" coords="224,75,397,119"/>
+<area shape="rect" id="node5" href="$classdyno_1_1FrontendDSDRos.html#afc399912f88290e381ced1860200ac4b" title=" " alt="" coords="225,144,396,189"/>
+<area shape="rect" id="node4" href="$classdyno_1_1FrontendDSDRos.html#a9ea761222ea4517c1ee4e562f6bdde83" title=" " alt="" coords="5,109,176,154"/>
 </map>

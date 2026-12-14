@@ -1,6 +1,6 @@
 <map id="dyno::VirtualKittiFlowDataFolder::vKittiPngToFlow" name="dyno::VirtualKittiFlowDataFolder::vKittiPngToFlow">
-<area shape="rect" id="node1" title=" " alt="" coords="5,23,200,63"/>
-<area shape="rect" id="node2" href="$namespacedyno_1_1utils.html#a4bed389606523e7a31694ad904523c4d" title=" " alt="" coords="248,5,443,31"/>
-<area shape="rect" id="node3" href="$namespacedyno_1_1utils.html#a5a99bccec94ae25e68cdfef2c093b7da" title=" " alt="" coords="268,55,423,80"/>
-<area shape="rect" id="node4" href="$namespacedyno_1_1utils.html#a71785ed8de386df1fce95751bf5bec15" title=" " alt="" coords="491,47,689,87"/>
+<area shape="rect" id="node1" title=" " alt="" coords="5,24,199,68"/>
+<area shape="rect" id="node2" href="$namespacedyno_1_1utils.html#a4bed389606523e7a31694ad904523c4d" title=" " alt="" coords="247,5,441,33"/>
+<area shape="rect" id="node3" href="$namespacedyno_1_1utils.html#a5a99bccec94ae25e68cdfef2c093b7da" title=" " alt="" coords="267,57,420,85"/>
+<area shape="rect" id="node4" href="$namespacedyno_1_1utils.html#a71785ed8de386df1fce95751bf5bec15" title=" " alt="" coords="489,49,687,94"/>
 </map>

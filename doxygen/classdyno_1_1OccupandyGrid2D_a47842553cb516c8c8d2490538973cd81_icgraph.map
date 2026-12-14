@@ -1,6 +1,6 @@
 <map id="dyno::OccupandyGrid2D::getCellIndex" name="dyno::OccupandyGrid2D::getCellIndex">
-<area shape="rect" id="node1" title=" " alt="" coords="249,69,428,109"/>
-<area shape="rect" id="node2" href="$classdyno_1_1OccupandyGrid2D.html#ae60f54ed3819de59a407c75b3851a977" title=" " alt="" coords="14,5,193,45"/>
-<area shape="rect" id="node3" href="$classdyno_1_1OccupandyGrid2D.html#a22537190c0434333bc80b01651848d8e" title=" " alt="" coords="14,69,193,109"/>
-<area shape="rect" id="node4" href="$classdyno_1_1ExternalFlowFeatureTracker.html#aedf0b07caf85d853756cb878f22d2ad7" title="Base function to perform feature tracking on static points." alt="" coords="5,133,201,173"/>
+<area shape="rect" id="node1" title=" " alt="" coords="249,75,427,119"/>
+<area shape="rect" id="node2" href="$classdyno_1_1OccupandyGrid2D.html#ae60f54ed3819de59a407c75b3851a977" title=" " alt="" coords="14,5,192,50"/>
+<area shape="rect" id="node3" href="$classdyno_1_1OccupandyGrid2D.html#a22537190c0434333bc80b01651848d8e" title=" " alt="" coords="14,75,192,119"/>
+<area shape="rect" id="node4" href="$classdyno_1_1ExternalFlowFeatureTracker.html#aedf0b07caf85d853756cb878f22d2ad7" title="Base function to perform feature tracking on static points." alt="" coords="5,144,201,189"/>
 </map>

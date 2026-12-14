@@ -1,4 +1,4 @@
 <map id="ThreadsafeQueue::popBlocking" name="ThreadsafeQueue::popBlocking">
-<area shape="rect" id="node1" title="Pop value. Waits for data to be available in the queue. Returns false if the queue has been shutdown." alt="" coords="256,13,481,38"/>
-<area shape="rect" id="node2" href="$classdyno_1_1DataInterfacePipeline.html#a9173a04b9b1ac30f2de87597b3be2200" title=" " alt="" coords="5,5,208,45"/>
+<area shape="rect" id="node1" title="Pop value. Waits for data to be available in the queue. Returns false if the queue has been shutdown." alt="" coords="256,14,480,42"/>
+<area shape="rect" id="node2" href="$classdyno_1_1DataInterfacePipeline.html#a9173a04b9b1ac30f2de87597b3be2200" title=" " alt="" coords="5,5,208,50"/>
 </map>

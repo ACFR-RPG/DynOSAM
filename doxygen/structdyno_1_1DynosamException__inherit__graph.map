@@ -1,20 +1,20 @@
 <map id="dyno::DynosamException" name="dyno::DynosamException">
-<area shape="rect" id="node1" title=" " alt="" coords="192,391,380,416"/>
-<area shape="rect" id="node3" href="$classdyno_1_1DynoDatasetException.html" title=" " alt="" coords="447,5,657,31"/>
-<area shape="rect" id="node4" href="$classdyno_1_1ImageContainerConstructionException.html" title=" " alt="" coords="428,55,676,95"/>
-<area shape="rect" id="node5" href="$classdyno_1_1ImageKeyAlreadyExists.html" title=" " alt="" coords="444,120,660,145"/>
-<area shape="rect" id="node6" href="$classdyno_1_1ImageKeyDoesNotExist.html" title=" " alt="" coords="445,169,659,195"/>
-<area shape="rect" id="node7" href="$classdyno_1_1IncorrectParallelHybridConstruction.html" title=" " alt="" coords="447,219,657,259"/>
-<area shape="rect" id="node8" href="$structdyno_1_1InvalidCsvHeaderException.html" title=" " alt="" coords="431,284,673,309"/>
-<area shape="rect" id="node9" href="$classdyno_1_1InvalidDefaultParameter.html" title="Exception thrown when a parameter is missing a default parameter and MUST be set by the user at runti..." alt="" coords="441,333,663,359"/>
-<area shape="rect" id="node10" href="$structdyno_1_1InvalidImageContainerException.html" title=" " alt="" coords="447,383,657,423"/>
-<area shape="rect" id="node11" href="$classdyno_1_1InvalidImageTypeException.html" title=" " alt="" coords="431,448,673,473"/>
-<area shape="rect" id="node12" href="$structdyno_1_1InvalidLandmarkException.html" title=" " alt="" coords="435,497,669,523"/>
-<area shape="rect" id="node14" href="$structdyno_1_1InvalidLandmarkQuery.html" title=" " alt="" coords="447,547,657,572"/>
-<area shape="rect" id="node15" href="$structdyno_1_1InvalidMapException.html" title=" " alt="" coords="453,596,651,621"/>
-<area shape="rect" id="node16" href="$classdyno_1_1InvalidRGBDCameraParams.html" title=" " alt="" coords="431,645,673,671"/>
-<area shape="rect" id="node17" href="$classdyno_1_1MismatchedImageWrapperTypes.html" title=" " alt="" coords="433,695,671,735"/>
-<area shape="rect" id="node18" href="$classdyno_1_1TimestampDataFolderDoesNotExist.html" title=" " alt="" coords="449,759,655,799"/>
-<area shape="rect" id="node2" title=" " alt="" coords="5,391,144,416"/>
-<area shape="rect" id="node13" href="$structdyno_1_1MissingLandmarkException.html" title=" " alt="" coords="724,497,965,523"/>
+<area shape="rect" id="node1" title=" " alt="" coords="192,409,379,437"/>
+<area shape="rect" id="node3" href="$classdyno_1_1DynoDatasetException.html" title=" " alt="" coords="446,5,656,33"/>
+<area shape="rect" id="node4" href="$classdyno_1_1ImageContainerConstructionException.html" title=" " alt="" coords="427,57,674,102"/>
+<area shape="rect" id="node5" href="$classdyno_1_1ImageKeyAlreadyExists.html" title=" " alt="" coords="443,125,658,153"/>
+<area shape="rect" id="node6" href="$classdyno_1_1ImageKeyDoesNotExist.html" title=" " alt="" coords="444,177,658,205"/>
+<area shape="rect" id="node7" href="$classdyno_1_1IncorrectParallelHybridConstruction.html" title=" " alt="" coords="446,229,655,274"/>
+<area shape="rect" id="node8" href="$structdyno_1_1InvalidCsvHeaderException.html" title=" " alt="" coords="430,297,671,325"/>
+<area shape="rect" id="node9" href="$classdyno_1_1InvalidDefaultParameter.html" title="Exception thrown when a parameter is missing a default parameter and MUST be set by the user at runti..." alt="" coords="440,349,661,377"/>
+<area shape="rect" id="node10" href="$structdyno_1_1InvalidImageContainerException.html" title=" " alt="" coords="446,401,655,446"/>
+<area shape="rect" id="node11" href="$classdyno_1_1InvalidImageTypeException.html" title=" " alt="" coords="430,469,671,497"/>
+<area shape="rect" id="node12" href="$structdyno_1_1InvalidLandmarkException.html" title=" " alt="" coords="434,521,668,549"/>
+<area shape="rect" id="node14" href="$structdyno_1_1InvalidLandmarkQuery.html" title=" " alt="" coords="446,573,655,601"/>
+<area shape="rect" id="node15" href="$structdyno_1_1InvalidMapException.html" title=" " alt="" coords="452,625,649,653"/>
+<area shape="rect" id="node16" href="$classdyno_1_1InvalidRGBDCameraParams.html" title=" " alt="" coords="430,677,672,705"/>
+<area shape="rect" id="node17" href="$classdyno_1_1MismatchedImageWrapperTypes.html" title=" " alt="" coords="432,729,669,774"/>
+<area shape="rect" id="node18" href="$classdyno_1_1TimestampDataFolderDoesNotExist.html" title=" " alt="" coords="448,798,654,843"/>
+<area shape="rect" id="node2" title=" " alt="" coords="5,409,144,437"/>
+<area shape="rect" id="node13" href="$structdyno_1_1MissingLandmarkException.html" title=" " alt="" coords="722,521,963,549"/>
 </map>

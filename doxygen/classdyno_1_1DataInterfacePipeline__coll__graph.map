@@ -1,11 +1,11 @@
 <map id="dyno::DataInterfacePipeline" name="dyno::DataInterfacePipeline">
-<area shape="rect" id="node1" title="Takes data, synchronizes it and sends it to the output queue which should be connected to the fronten..." alt="" coords="1039,84,1241,109"/>
-<area shape="rect" id="node2" href="$classdyno_1_1MIMOPipelineModule.html" title=" " alt="" coords="659,5,864,60"/>
-<area shape="rect" id="node3" href="$classdyno_1_1PipelineModule.html" title="A PipelineModule is responsible for taking data from an input (or input queues) processing it,..." alt="" coords="319,13,482,53"/>
-<area shape="rect" id="node4" href="$classdyno_1_1PipelineBase.html" title=" " alt="" coords="29,20,176,45"/>
-<area shape="rect" id="node5" href="$classdyno_1_1ImuInterfaceHandler.html" title=" " alt="" coords="663,84,859,109"/>
-<area shape="rect" id="node6" href="$classdyno_1_1ThreadsafeImuBuffer.html" title=" " alt="" coords="301,84,500,109"/>
-<area shape="rect" id="node7" href="$classdyno_1_1ThreadsafeTemporalBuffer.html" title=" " alt="" coords="5,69,200,124"/>
-<area shape="rect" id="node8" href="$classThreadsafeQueue.html" title=" " alt="" coords="633,134,889,174"/>
-<area shape="rect" id="node9" href="$classThreadsafeQueueBase.html" title=" " alt="" coords="297,141,504,167"/>
+<area shape="rect" id="node1" title="Takes data, synchronizes it and sends it to the output queue which should be connected to the fronten..." alt="" coords="1036,92,1239,119"/>
+<area shape="rect" id="node2" href="$classdyno_1_1MIMOPipelineModule.html" title=" " alt="" coords="658,5,862,67"/>
+<area shape="rect" id="node3" href="$classdyno_1_1PipelineModule.html" title="A PipelineModule is responsible for taking data from an input (or input queues) processing it,..." alt="" coords="319,14,480,58"/>
+<area shape="rect" id="node4" href="$classdyno_1_1PipelineBase.html" title=" " alt="" coords="30,22,175,50"/>
+<area shape="rect" id="node5" href="$classdyno_1_1ImuInterfaceHandler.html" title=" " alt="" coords="662,92,857,119"/>
+<area shape="rect" id="node6" href="$classdyno_1_1ThreadsafeImuBuffer.html" title=" " alt="" coords="301,92,499,119"/>
+<area shape="rect" id="node7" href="$classdyno_1_1ThreadsafeTemporalBuffer.html" title=" " alt="" coords="5,75,200,136"/>
+<area shape="rect" id="node8" href="$classThreadsafeQueue.html" title=" " alt="" coords="632,143,887,188"/>
+<area shape="rect" id="node9" href="$classThreadsafeQueueBase.html" title=" " alt="" coords="297,152,503,179"/>
 </map>

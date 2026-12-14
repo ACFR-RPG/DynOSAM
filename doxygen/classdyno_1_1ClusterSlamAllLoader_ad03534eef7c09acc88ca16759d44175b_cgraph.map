@@ -1,7 +1,7 @@
 <map id="dyno::ClusterSlamAllLoader::denseStereoReconstruction" name="dyno::ClusterSlamAllLoader::denseStereoReconstruction">
-<area shape="rect" id="node1" title=" " alt="" coords="5,37,213,77"/>
-<area shape="rect" id="node2" href="$classdyno_1_1ClusterSlamAllLoader.html#a24bee3be27badd9891e36a422b698f0c" title=" " alt="" coords="261,5,464,45"/>
-<area shape="rect" id="node5" href="$classdyno_1_1ClusterSlamAllLoader.html#af9ea327c53598fa588e38e625e06781e" title=" " alt="" coords="261,69,464,109"/>
-<area shape="rect" id="node3" href="$namespacedyno_1_1utils.html#a5a99bccec94ae25e68cdfef2c093b7da" title=" " alt="" coords="512,45,667,70"/>
-<area shape="rect" id="node4" href="$namespacedyno_1_1utils.html#a71785ed8de386df1fce95751bf5bec15" title=" " alt="" coords="715,37,913,77"/>
+<area shape="rect" id="node1" title=" " alt="" coords="5,40,213,85"/>
+<area shape="rect" id="node2" href="$classdyno_1_1ClusterSlamAllLoader.html#a24bee3be27badd9891e36a422b698f0c" title=" " alt="" coords="261,5,462,50"/>
+<area shape="rect" id="node5" href="$classdyno_1_1ClusterSlamAllLoader.html#af9ea327c53598fa588e38e625e06781e" title=" " alt="" coords="261,75,462,119"/>
+<area shape="rect" id="node3" href="$namespacedyno_1_1utils.html#a5a99bccec94ae25e68cdfef2c093b7da" title=" " alt="" coords="510,48,663,76"/>
+<area shape="rect" id="node4" href="$namespacedyno_1_1utils.html#a71785ed8de386df1fce95751bf5bec15" title=" " alt="" coords="711,40,910,85"/>
 </map>

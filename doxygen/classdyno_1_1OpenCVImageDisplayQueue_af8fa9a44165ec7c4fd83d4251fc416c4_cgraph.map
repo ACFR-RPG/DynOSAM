@@ -1,5 +1,5 @@
 <map id="dyno::OpenCVImageDisplayQueue::process" name="dyno::OpenCVImageDisplayQueue::process">
-<area shape="rect" id="node1" title=" " alt="" coords="5,27,209,67"/>
-<area shape="rect" id="node2" href="$classThreadsafeQueue.html#a33b9409368f81487e5999e208d7f69c6" title=" " alt="" coords="277,5,463,31"/>
-<area shape="rect" id="node3" href="$classThreadsafeQueue.html#a46d8add3de7c66d4b6e743020a5c3ffd" title="popBlockingUpToTime Same as Pop blocking, but further returns early if the given duration has passed...." alt="" coords="257,55,483,95"/>
+<area shape="rect" id="node1" title=" " alt="" coords="5,28,209,72"/>
+<area shape="rect" id="node2" href="$classThreadsafeQueue.html#a33b9409368f81487e5999e208d7f69c6" title=" " alt="" coords="276,5,462,33"/>
+<area shape="rect" id="node3" href="$classThreadsafeQueue.html#a46d8add3de7c66d4b6e743020a5c3ffd" title="popBlockingUpToTime Same as Pop blocking, but further returns early if the given duration has passed...." alt="" coords="257,57,481,102"/>
 </map>

@@ -1,14 +1,14 @@
 <map id="dyno::utils::StatsCollectorImpl::AddSample" name="dyno::utils::StatsCollectorImpl::AddSample">
-<area shape="rect" id="node1" title=" " alt="" coords="857,165,1047,205"/>
-<area shape="rect" id="node2" href="$classdyno_1_1DataInterfacePipeline.html#a9173a04b9b1ac30f2de87597b3be2200" title=" " alt="" coords="569,5,771,45"/>
-<area shape="rect" id="node3" href="$classdyno_1_1ParallelHybridBackendModule.html#a3ff7497b87c3ae0a18f604b0c0423cf6" title=" " alt="" coords="531,69,809,109"/>
-<area shape="rect" id="node5" href="$classdyno_1_1OpticalFlowAndPoseOptimizer.html#a4ed1443b579b5e4847a00b4a85da81d9" title="Builds the factor&#45;graph problem using the set of specificed correspondences (tracklets) in frame k&#45;1 ..." alt="" coords="573,133,767,173"/>
-<area shape="rect" id="node6" href="$classdyno_1_1MotionOnlyRefinementOptimizer.html#ab9ea6586ab1c0a64f008a05a38350aae" title=" " alt="" coords="564,197,776,237"/>
-<area shape="rect" id="node7" href="$classdyno_1_1RegularBackendModule.html#a8adffa54177bf64bfed8cc39bbd7e7cc" title=" " alt="" coords="563,261,777,301"/>
-<area shape="rect" id="node11" href="$classdyno_1_1ParallelObjectISAM.html#a71b737a3ffd6f37722393df4f46d37f4" title=" " alt="" coords="577,325,763,365"/>
-<area shape="rect" id="node4" href="$classdyno_1_1ParallelHybridBackendModule.html#ae77dace65f727f878afcb7d6bf82a059" title=" " alt="" coords="271,69,479,109"/>
-<area shape="rect" id="node8" href="$classdyno_1_1RegularBackendModule.html#af37be3fb74afbf6b6a170b0cd13f38da" title=" " alt="" coords="268,261,483,301"/>
-<area shape="rect" id="node9" href="$classdyno_1_1RegularBackendModule.html#ab253e9d8df2177ea7a5bdb044239af46" title=" " alt="" coords="5,229,220,269"/>
-<area shape="rect" id="node10" href="$classdyno_1_1RegularBackendModule.html#a2ffdf0389a19bc9898825b8e3a86eccb" title=" " alt="" coords="5,293,220,333"/>
-<area shape="rect" id="node12" href="$classdyno_1_1ParallelObjectISAM.html#aebe02d7a654d9829c361eece7374dd1f" title=" " alt="" coords="282,325,469,365"/>
+<area shape="rect" id="node1" title=" " alt="" coords="855,179,1044,223"/>
+<area shape="rect" id="node2" href="$classdyno_1_1DataInterfacePipeline.html#a9173a04b9b1ac30f2de87597b3be2200" title=" " alt="" coords="568,5,770,50"/>
+<area shape="rect" id="node3" href="$classdyno_1_1ParallelHybridBackendModule.html#a3ff7497b87c3ae0a18f604b0c0423cf6" title=" " alt="" coords="530,75,807,119"/>
+<area shape="rect" id="node5" href="$classdyno_1_1OpticalFlowAndPoseOptimizer.html#a4ed1443b579b5e4847a00b4a85da81d9" title="Builds the factor&#45;graph problem using the set of specificed correspondences (tracklets) in frame k&#45;1 ..." alt="" coords="572,144,766,189"/>
+<area shape="rect" id="node6" href="$classdyno_1_1MotionOnlyRefinementOptimizer.html#ab9ea6586ab1c0a64f008a05a38350aae" title=" " alt="" coords="563,213,774,258"/>
+<area shape="rect" id="node7" href="$classdyno_1_1RegularBackendModule.html#a8adffa54177bf64bfed8cc39bbd7e7cc" title=" " alt="" coords="562,283,776,327"/>
+<area shape="rect" id="node11" href="$classdyno_1_1ParallelObjectISAM.html#a71b737a3ffd6f37722393df4f46d37f4" title=" " alt="" coords="576,352,761,397"/>
+<area shape="rect" id="node4" href="$classdyno_1_1ParallelHybridBackendModule.html#ae77dace65f727f878afcb7d6bf82a059" title=" " alt="" coords="271,75,478,119"/>
+<area shape="rect" id="node8" href="$classdyno_1_1RegularBackendModule.html#af37be3fb74afbf6b6a170b0cd13f38da" title=" " alt="" coords="268,283,482,327"/>
+<area shape="rect" id="node9" href="$classdyno_1_1RegularBackendModule.html#ab253e9d8df2177ea7a5bdb044239af46" title=" " alt="" coords="5,248,220,293"/>
+<area shape="rect" id="node10" href="$classdyno_1_1RegularBackendModule.html#a2ffdf0389a19bc9898825b8e3a86eccb" title=" " alt="" coords="5,317,220,362"/>
+<area shape="rect" id="node12" href="$classdyno_1_1ParallelObjectISAM.html#aebe02d7a654d9829c361eece7374dd1f" title=" " alt="" coords="282,352,468,397"/>
 </map>

@@ -1,4 +1,4 @@
 <map id="dyno::FeatureContainer::remove" name="dyno::FeatureContainer::remove">
-<area shape="rect" id="node1" title="Removes a feature by tracklet id by using std::map::erase." alt="" coords="228,5,403,45"/>
-<area shape="rect" id="node2" href="$classdyno_1_1FeatureContainer.html#a4a7236c0a1b8c864962492839dcc743e" title="Removes all features with a particular object id." alt="" coords="5,5,180,45"/>
+<area shape="rect" id="node1" title="Removes a feature by tracklet id by using std::map::erase." alt="" coords="227,5,400,50"/>
+<area shape="rect" id="node2" href="$classdyno_1_1FeatureContainer.html#a4a7236c0a1b8c864962492839dcc743e" title="Removes all features with a particular object id." alt="" coords="5,5,179,50"/>
 </map>

@@ -1,7 +1,7 @@
 <map id="dyno::OpticalFlowAndPoseOptimizer::updateFrameOutliersWithResult" name="dyno::OpticalFlowAndPoseOptimizer::updateFrameOutliersWithResult">
-<area shape="rect" id="node1" title=" " alt="" coords="5,55,236,110"/>
-<area shape="rect" id="node2" href="$classdyno_1_1Feature.html#af7c177f4116b09ae5d88f61bf338bbd5" title=" " alt="" coords="297,5,477,45"/>
-<area shape="rect" id="node4" href="$structdyno_1_1functional__keypoint.html#a3896d96a6f95b5311ae768cdd0ad97e8" title=" " alt="" coords="284,70,491,95"/>
-<area shape="rect" id="node5" href="$structdyno_1_1functional__keypoint.html#a24933450cad8bc70b7b76b339756cd94" title=" " alt="" coords="284,119,491,145"/>
-<area shape="rect" id="node3" href="$classdyno_1_1Feature.html#ada9f9980d950874a7a157a82b9921f8a" title="Gets keypoint observation." alt="" coords="539,13,713,38"/>
+<area shape="rect" id="node1" title=" " alt="" coords="5,57,236,118"/>
+<area shape="rect" id="node2" href="$classdyno_1_1Feature.html#af7c177f4116b09ae5d88f61bf338bbd5" title=" " alt="" coords="297,5,476,50"/>
+<area shape="rect" id="node4" href="$structdyno_1_1functional__keypoint.html#a3896d96a6f95b5311ae768cdd0ad97e8" title=" " alt="" coords="284,74,489,102"/>
+<area shape="rect" id="node5" href="$structdyno_1_1functional__keypoint.html#a24933450cad8bc70b7b76b339756cd94" title=" " alt="" coords="284,126,489,154"/>
+<area shape="rect" id="node3" href="$classdyno_1_1Feature.html#ada9f9980d950874a7a157a82b9921f8a" title="Gets keypoint observation." alt="" coords="537,14,711,42"/>
 </map>

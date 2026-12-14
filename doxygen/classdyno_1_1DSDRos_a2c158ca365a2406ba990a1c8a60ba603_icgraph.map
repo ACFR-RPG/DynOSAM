@@ -1,6 +1,6 @@
 <map id="dyno::DSDRos::publishDynamicPointCloud" name="dyno::DSDRos::publishDynamicPointCloud">
-<area shape="rect" id="node1" title=" " alt="" coords="444,37,671,77"/>
-<area shape="rect" id="node2" href="$classdyno_1_1BackendDSDRos.html#a67d3309d1d64b1a812ee713147196361" title=" " alt="" coords="225,5,395,45"/>
-<area shape="rect" id="node3" href="$classdyno_1_1FrontendDSDRos.html#a0a5b8f8474218b6eda2ac797278f7ae4" title=" " alt="" coords="224,69,396,109"/>
-<area shape="rect" id="node4" href="$classdyno_1_1FrontendDSDRos.html#a9ea761222ea4517c1ee4e562f6bdde83" title=" " alt="" coords="5,69,176,109"/>
+<area shape="rect" id="node1" title=" " alt="" coords="443,40,669,85"/>
+<area shape="rect" id="node2" href="$classdyno_1_1BackendDSDRos.html#a67d3309d1d64b1a812ee713147196361" title=" " alt="" coords="225,5,394,50"/>
+<area shape="rect" id="node3" href="$classdyno_1_1FrontendDSDRos.html#a0a5b8f8474218b6eda2ac797278f7ae4" title=" " alt="" coords="224,75,395,119"/>
+<area shape="rect" id="node4" href="$classdyno_1_1FrontendDSDRos.html#a9ea761222ea4517c1ee4e562f6bdde83" title=" " alt="" coords="5,75,176,119"/>
 </map>

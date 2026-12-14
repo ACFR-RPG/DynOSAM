@@ -1,10 +1,10 @@
 <map id="dynosam_ros/include/dynosam_ros/displays/inbuilt_displays/InbuiltDisplayCommon.hpp" name="dynosam_ros/include/dynosam_ros/displays/inbuilt_displays/InbuiltDisplayCommon.hpp">
-<area shape="rect" id="node1" title=" " alt="" coords="359,5,581,75"/>
-<area shape="rect" id="node2" href="$BackendInbuiltDisplayRos_8hpp.html" title=" " alt="" coords="103,123,331,192"/>
-<area shape="rect" id="node6" href="$FrontendInbuiltDisplayRos_8hpp.html" title=" " alt="" coords="355,123,585,192"/>
-<area shape="rect" id="node8" href="$InbuiltDisplayCommon_8cc.html" title=" " alt="" coords="609,130,832,185"/>
-<area shape="rect" id="node3" href="$DisplaysImpl_8hpp.html" title=" " alt="" coords="258,240,429,295"/>
-<area shape="rect" id="node5" href="$BackendInbuiltDisplayRos_8cc.html" title=" " alt="" coords="5,240,233,295"/>
-<area shape="rect" id="node4" href="$PipelineRos_8cc.html" title=" " alt="" coords="249,343,437,383"/>
-<area shape="rect" id="node7" href="$FrontendInbuiltDisplayRos_8cc.html" title=" " alt="" coords="453,240,684,295"/>
+<area shape="rect" id="node1" title=" " alt="" coords="358,5,579,84"/>
+<area shape="rect" id="node2" href="$BackendInbuiltDisplayRos_8hpp.html" title=" " alt="" coords="103,132,330,211"/>
+<area shape="rect" id="node6" href="$FrontendInbuiltDisplayRos_8hpp.html" title=" " alt="" coords="354,132,583,211"/>
+<area shape="rect" id="node8" href="$InbuiltDisplayCommon_8cc.html" title=" " alt="" coords="607,140,828,202"/>
+<area shape="rect" id="node3" href="$DisplaysImpl_8hpp.html" title=" " alt="" coords="256,259,427,320"/>
+<area shape="rect" id="node5" href="$BackendInbuiltDisplayRos_8cc.html" title=" " alt="" coords="5,259,233,320"/>
+<area shape="rect" id="node4" href="$PipelineRos_8cc.html" title=" " alt="" coords="248,368,435,413"/>
+<area shape="rect" id="node7" href="$FrontendInbuiltDisplayRos_8cc.html" title=" " alt="" coords="451,259,680,320"/>
 </map>
