@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <limits>
 
 #include "dynosam2/frontend/Utils.hpp"
 #include "dynosam_common/utils/TimingStats.hpp"
@@ -154,43 +155,58 @@ size_t VioGraph::getMapPoints(MapPointVector& map_points) const {
 
 size_t VioGraph::getMapPoints(MapPoints& map_points) const { return 0; }
 
-bool VioGraph::pruneKeyframes(size_t num_keyframes, size_t num_motion_frames) {
-  // we do this until we fix speed with covisiblity and growing checks as we
-  // hae to remove observations to do that!
+bool VioGraph::pruneKeyframes(size_t num_keyframes, size_t num_candidates) {
   dyno::utils::ChronoTimingStats timer_t("vio_graph.prune_kf");
-  std::set<dyno::FrameId> keyframes;
-
-  // Try the most recent keyframes first.
-  size_t added_kfs = 0;
-  for (auto it = keyframes_.rbegin();
-       it != keyframes_.rend() && added_kfs < num_keyframes; ++it) {
-    // add_unique(*it);
-    keyframes.insert(*it);
-    ++added_kfs;
+  if (keyframes_.empty() || num_keyframes == 0) {
+    return false;
   }
 
-  // Obtain the keyframes that were pruned.
+  // 1. Local keyframes: the num_keyframes most recent. (Evicting by shared
+  // tracks with the current frame was tried: no better tracking, and an
+  // evicted keyframe newer than the window's anchor loses its observations
+  // from the BA, see addOutsideObservations.)
   std::vector<dyno::FrameId> pruned_keyframes;
-  pruned_keyframes.reserve(keyframes_.size() - keyframes.size());
-
-  std::set_difference(keyframes_.begin(), keyframes_.end(), keyframes.begin(),
-                      keyframes.end(), std::back_inserter(pruned_keyframes));
+  while (keyframes_.size() > num_keyframes) {
+    pruned_keyframes.push_back(*keyframes_.begin());
+    keyframes_.erase(keyframes_.begin());
+  }
 
   // IMU bias reference: the estimate of the newest keyframe leaving the
   // window (its bias was refined while it was in the window)
   if (usingImu() && !pruned_keyframes.empty()) {
-    const VioGraphState& leaving_state = state(pruned_keyframes.back());
+    const VioGraphState& leaving_state = state(
+        *std::max_element(pruned_keyframes.begin(), pruned_keyframes.end()));
     bias_reference_.bias = leaving_state.bias;
     bias_reference_.timestamp = leaving_state.timestamp;
   }
 
-  // release image memory. We only store images for keyframes
+  // release image memory (only local keyframes keep images). Map matching
+  // against an older keyframe uses its descriptors (computed when it was
+  // made, kept by releaseImages)
   for (dyno::FrameId pruned_frame : pruned_keyframes) {
     getFramePtr(pruned_frame)->releaseImages();
   }
 
-  // Update keyframes.
-  keyframes_ = std::move(keyframes);
+  // 2. Matching keyframes: the local keyframes plus the recent older ones
+  // with enough landmarks in view of the current frame
+  constexpr size_t kMinVisibleLandmarks = 10;
+  dyno::utils::ChronoTimingStats score_t("vio_graph.prune_kf.visibility");
+  matching_keyframes_ = keyframes_;
+  const gtsam::Pose3 X_C_W = getPose(currentFrameId()).inverse();
+  const size_t num_history = keyframe_history_.size();
+  const size_t first_candidate =
+      num_history > num_candidates ? num_history - num_candidates : 0;
+  for (size_t i = first_candidate; i < num_history; i++) {
+    const dyno::FrameId keyframe_id = keyframe_history_[i];
+    if (keyframes_.count(keyframe_id) == 0 &&
+        keyframeVisibility(keyframe_id, X_C_W) >= kMinVisibleLandmarks) {
+      matching_keyframes_.insert(keyframe_id);
+    }
+  }
+  score_t.stop();
+  VLOG(10) << "Keyframes at k=" << currentFrameId()
+           << ": local=" << dyno::container_to_string(keyframes_)
+           << " matching=" << dyno::container_to_string(matching_keyframes_);
   return true;
 
   // missing tracking...
@@ -247,9 +263,39 @@ bool VioGraph::pruneKeyframes(size_t num_keyframes, size_t num_motion_frames) {
   // return true;
 }
 
+size_t VioGraph::keyframeVisibility(dyno::FrameId keyframe_id,
+                                    const gtsam::Pose3& X_C_W) const {
+  constexpr double kMinDepth = 0.2;
+  const ViFrame::Ptr keyframe = getFramePtr(keyframe_id);
+  if (!keyframe) {
+    return 0;
+  }
+  const LandmarkMap& landmark_map = this->asLandmarkMap();
+  size_t visible = 0;
+  for (const dyno::TrackletId tracklet_id : keyframe->ids) {
+    dyno::Landmark m_W;
+    if (!landmark_map.getLandmark(tracklet_id, m_W)) {
+      continue;
+    }
+    const gtsam::Point3 m_C = X_C_W * m_W;
+    if (m_C.z() <= kMinDepth) {
+      continue;
+    }
+    dyno::Keypoint projected;
+    camera_->project(m_C, &projected);
+    if (camera_->isKeypointContained(projected)) {
+      visible++;
+    }
+  }
+  return visible;
+}
+
 bool VioGraph::setKeyframe(dyno::FrameId id, bool is_keyframe) {
   CHECK(is_keyframe);
   keyframes_.insert(id);
+  if (keyframe_history_.empty() || keyframe_history_.back() < id) {
+    keyframe_history_.push_back(id);
+  }
 
   // state should exist!
   states_.at(id).is_keyframe = true;

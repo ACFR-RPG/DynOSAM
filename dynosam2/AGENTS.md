@@ -126,7 +126,8 @@ Verified from `src/DynamicSlam.cc` and `src/frontend/Frontend.cc`.
 
 Angular velocity not propagated; intermediate (non-window) frames get
 finite-difference velocities; the window's velocity prior is hand-set; loop
-closure / map matching (`matchToVioMap`) disabled; object full-graph integration incomplete; `FlowRefinement` and
+closure missing; map matching (`matchToVioMap`, `--vio_map_matching`) is a
+prototype, off by default; object full-graph integration incomplete; `FlowRefinement` and
 keyframe heuristics have hard-coded thresholds; `StateEstimate` is an empty
 placeholder (outputs go through `PublicationData`).
 

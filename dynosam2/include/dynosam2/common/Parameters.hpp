@@ -19,6 +19,9 @@ struct DebugParams {
 struct EstimationParameters {
   //! Number of keyframes in the optimisation window
   int num_static_keyframes{5};
+  //! Number of most recent keyframes the window's keyframes are selected
+  //! from (by visibility from the current pose)
+  int num_keyframe_candidates{10};
   //! Number of previous dynamic keyframes to the BA window too
   int num_dynamic_keyframes{1};
   bool enforce_realtime{false};

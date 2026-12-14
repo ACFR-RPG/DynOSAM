@@ -383,7 +383,8 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
   VioGraphEstimator& estimator = estimator_.vioEstimator();
   vi_tracking_state.is_keyframe = estimator.isKeyframe(frame_id);
   // prune keyframes
-  estimator.pruneKeyframes(parameters_.estimator.num_static_keyframes, 3);
+  estimator.pruneKeyframes(parameters_.estimator.num_static_keyframes,
+                           parameters_.estimator.num_keyframe_candidates);
 
   if (vi_tracking_state.is_keyframe && parameters_.debug.use_fullgraph) {
     estimator_.addStaticMeasurements(vo_measurements_added);

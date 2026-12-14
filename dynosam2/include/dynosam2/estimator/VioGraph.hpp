@@ -118,7 +118,30 @@ class VioGraph : public BaGraphStates<VioGraphState> {
   // active keyframes
   const std::set<dyno::FrameId>& keyFrames() const;
 
-  bool pruneKeyframes(size_t num_keyframes, size_t num_motion_frames);
+  /**
+   * @brief Update the keyframe sets after the BA of the current frame k.
+   *
+   * Local keyframes (keyframes_: BA window, triangulation, keyframe
+   * decision): the num_keyframes most recent keyframes.
+   *
+   * Matching keyframes (matching_keyframes_: the reference keyframes of the
+   * map matching at the next keyframe): the local keyframes plus those of the
+   * num_candidates most recent keyframes that are not local but of whose
+   * landmarks at least kMinVisibleLandmarks project into frame k (pose after
+   * the BA). Older keyframes only contribute their landmarks (merged by id);
+   * their poses do not come back into the BA window.
+   */
+  bool pruneKeyframes(size_t num_keyframes, size_t num_candidates);
+
+  //! Reference keyframes for the map matching (see pruneKeyframes)
+  const std::set<dyno::FrameId>& matchingKeyframes() const {
+    return matching_keyframes_;
+  }
+
+  /// Number of the keyframe's landmarks that project into the camera with
+  /// pose X_C_W (in front of it, inside the image)
+  size_t keyframeVisibility(dyno::FrameId keyframe_id,
+                            const gtsam::Pose3& X_C_W) const;
 
  private:
   VioGraphState& initaliseStatesWithPose(ViFrame::Ptr frame,
@@ -140,6 +163,10 @@ class VioGraph : public BaGraphStates<VioGraphState> {
   BiasReference bias_reference_;
   //! Active keyframes used for selection and bundle adjustmement!
   std::set<dyno::FrameId> keyframes_;
+  //! Every keyframe ever made, newest last (candidates for keyframes_)
+  std::vector<dyno::FrameId> keyframe_history_;
+  //! Local keyframes plus visible recent ones (map matching references)
+  std::set<dyno::FrameId> matching_keyframes_;
   //! Mutex lock for the few functions that we expect to be accessed by thread
   //! This is mostly the get/set camera pose function which is needed by the
   //! DoGraph Otherwise we try and keep multi-thread access to a minimum for

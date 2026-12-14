@@ -40,6 +40,7 @@ void declare_config(EstimationParameters& config) {
   name("EstimationParameters");
 
   field(config.num_static_keyframes, "num_static_keyframes");
+  field(config.num_keyframe_candidates, "num_keyframe_candidates");
   field(config.num_dynamic_keyframes, "num_dynamic_keyframes");
   field(config.enforce_realtime, "enforce_realtime");
   field(config.realtime_static_min_iterations,

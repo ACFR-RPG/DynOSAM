@@ -132,6 +132,16 @@ class Frontend {
       ViFrame::Ptr frame, bool merge,
       std::unordered_map<dyno::TrackletId, dyno::TrackletId>& merged_lmks);
 
+  /// Map matching verification: the matches consistent with one camera pose,
+  /// by a P3P RANSAC over the matched landmarks (world) and keypoint
+  /// bearings. Returns the inlier matches, or none when there are too few
+  /// matches or too few inliers (the set is then not trusted).
+  std::vector<VioMapMatch> verifyMapMatches(
+      const VioGraphEstimator& estimator, const ViFrame& frame,
+      const std::vector<VioMapMatch>& matches,
+      const std::unordered_map<dyno::TrackletId, gtsam::Point3>& landmarks_W)
+      const;
+
   /// Rename the merged tracks (new track id -> landmark id) in the tracker
   /// state, the frame's geometry and the correspondences, and add the frame's
   /// observations of the landmarks to the BA
