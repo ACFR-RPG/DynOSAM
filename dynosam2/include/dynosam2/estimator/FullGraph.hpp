@@ -12,6 +12,7 @@
 
 #include "dynosam2/estimator/BaGraph.hpp"
 #include "dynosam2/estimator/DoGraph.hpp"
+#include "dynosam2/estimator/TrajectoryRecovery.hpp"
 #include "dynosam2/estimator/VioGraph.hpp"
 
 namespace dyno2 {
@@ -129,6 +130,9 @@ class FullGraph : public States<FullGraphState>, public LandmarkMap {
     TrackletIds lmks;
   };
   VioGraphStates vio_states_;
+  //! carries the VIO frames along with the full-graph keyframes at sync
+  //! (PGO, 5 iterations, as before TrajectoryRecovery)
+  TrajectoryRecovery::Ptr trajectory_recovery_;
 
   std::thread full_graph_opt_thread_;
 };

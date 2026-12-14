@@ -56,6 +56,12 @@ class VioGraph : public BaGraphStates<VioGraphState> {
   void initaliseStates(ViFrame::Ptr frame, const gtsam::Pose3& pose,
                        const Velocity3& velocity_W);
 
+  /// Frames first_frame..last_frame at their current poses (with relative
+  /// poses and the frame before the range) as a trajectory recovery problem;
+  /// the caller adds the corrections
+  TrajectoryRecovery::Input trajectoryRecoveryInput(dyno::FrameId first_frame,
+                                                    dyno::FrameId last_frame);
+
   inline ViFrame::Ptr getFramePtr(dyno::FrameId frame_id) const {
     return this->getFrameAs<ViFrame>(
         dyno::TemporalObjectId{frame_id, dyno::background_label});

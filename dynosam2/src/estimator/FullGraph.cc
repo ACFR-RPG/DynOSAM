@@ -20,6 +20,10 @@ FullGraph::FullGraph(dyno::Camera::Ptr camera)
       is_running_full_opt_(false),
       has_update_(false),
       needs_full_graph_opt_(false) {
+  PgoTrajectoryRecovery::PgoParams pgo_params;
+  pgo_params.max_iterations = 5;
+  trajectory_recovery_ = std::make_shared<PgoTrajectoryRecovery>(pgo_params);
+
   gtsam::ISAM2Params params;
   params.evaluateNonlinearError = true;
   params.relinearizeThreshold = 0.01;
@@ -124,82 +128,23 @@ bool FullGraph::synchronise(VioGraph* vio_graph, const DoGraphPtrMap& do_graphs,
 
   CHECK_LE(last_optimised_vio, vio_head);
 
-  // TODO: covariance from estimation!!!
-  gtsam::SharedNoiseModel relative_noise_model =
-      gtsam::noiseModel::Isotropic::Sigma(6u, 0.8);
-
-  gtsam::SharedNoiseModel prior_noise_model =
-      gtsam::noiseModel::Isotropic::Sigma(6u, 0.00001);
-
-  BaProblemInterface problem;
-
-  VioGraphState* vio_state;
-  // build problem upto last optimized vio
+  // Recover every VIO frame from the first to the head: the full-graph
+  // keyframes are corrected, the frames between them and after the newest
+  // one are carried along (PGO)
+  TrajectoryRecovery::Input input =
+      vio_graph->trajectoryRecoveryInput(first_optimied_vio, vio_head);
+  VioGraphState* vio_state{nullptr};
   for (dyno::FrameId k0 = first_optimied_vio; k0 <= last_optimised_vio; k0++) {
-    if (k0 > first_optimied_vio) {
-      const ViFrame::Ptr vi_frame_k0 = vio_graph->getFramePtr(k0);
-      // const Motion3ReferenceFrame& T_ij = vi_frame_k0->getRelativePose();
-      const RelativePoseError::Ptr rel_pose = vi_frame_k0->getRelativePose();
-      CHECK(rel_pose);
-
-      const dyno::FrameId frame_i = rel_pose->from();
-
-      // TODO: covariance from estimation!!
-      problem.addFactor(boost::make_shared<gtsam::BetweenFactor<gtsam::Pose3>>(
-          gtsam::Symbol('x', frame_i), gtsam::Symbol('x', k0),
-          rel_pose->deltaXij(), relative_noise_model));
-    }
-
-    const gtsam::Symbol sym('x', k0);
-    // eqialent to checking if keyframe and in problem
+    // a full-graph keyframe (the optimised ones)
     if (getVioState(k0, vio_state)) {
-      const gtsam::Pose3& X_W_k0_refined = vio_state->pose_W;
-      // problem.insert(sym, X_W_k0_refined);
-
-      problem.addPrior<gtsam::Pose3>(sym, X_W_k0_refined, prior_noise_model);
+      input.corrected_poses[k0] = vio_state->pose_W;
     }
-    const gtsam::Pose3& X_W_k0 = vio_graph->getPose(k0);
-    problem.insert(sym, X_W_k0);
   }
-
-  gtsam::Values optimised;
-  dyno::NonlinearOptimizerSummary summary = problem.optimize(optimised, 5);
-
-  VLOG(10) << "Camera PGO Initial error: " << summary.initial_error
-           << " final error " << summary.final_error << " time[s] "
-           << summary.cumulative_time_in_seconds
-           << " #iterations= " << summary.numIterations();
-
-  // recover all optimised poses
-  for (dyno::FrameId k0 = first_optimied_vio; k0 <= last_optimised_vio; k0++) {
-    gtsam::Pose3 X_W_k0 = optimised.at<gtsam::Pose3>(gtsam::Symbol('x', k0));
-    vio_graph->setPose(k0, X_W_k0);
-    // since we dont have IMU!
-    vio_graph->setVelocityFromPose(k0);
-    involved_states.vo.push_back(k0);
-  }
-
-  // for the unoptimised camera poses (ie. max optimised frame -> current frame)
-  // propogate from last optimised frame using visual odometry
-  for (dyno::FrameId k0 = last_optimised_vio + 1; k0 <= vio_head; k0++) {
-    const ViFrame::Ptr vi_frame_j = vio_graph->getFramePtr(k0);
-    // TODO: compute original relative poses (not the measured relative pose)
-    //  since this could be IMU
-    //  and propogate using this
-    //  MUST do this before we update the poses < last_optimised_vio as the
-    //  first relatiuve pose pair will then be incorrect const
-    //  Motion3ReferenceFrame& T_ij = vi_frame_j->getRelativePose();
-    const RelativePoseError::Ptr rel_pose = vi_frame_j->getRelativePose();
-    CHECK_NOTNULL(rel_pose);
-
-    dyno::FrameId frame_i = rel_pose->from();
-    const gtsam::Pose3& X_W_i = vio_graph->getPose(frame_i);
-
-    const gtsam::Pose3 X_W_k0 = X_W_i * rel_pose->deltaXij();
-    // update propogated pose
-    vio_graph->setPose(k0, X_W_k0);
-    // since we dont have IMU!
-    vio_graph->setVelocityFromPose(k0);
+  const TrajectoryRecovery::Result recovered =
+      trajectory_recovery_->recover(input);
+  for (const auto& [k0, pose_velocity] : recovered) {
+    vio_graph->setPose(k0, pose_velocity.pose);
+    vio_graph->setVelocity(k0, pose_velocity.velocity);
     involved_states.vo.push_back(k0);
   }
 

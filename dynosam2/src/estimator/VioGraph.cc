@@ -797,7 +797,8 @@ void VioGraphEstimator::optimize(dyno::FrameId frame_id,
                                   optimised_values, use_imu_factors));
   for (const auto& [k0, pose_velocity] : recovered) {
     setPose(k0, pose_velocity.pose);
-    state(k0).velocity_W = pose_velocity.velocity;
+    setVelocity(k0, pose_velocity.velocity);
+    // state(k0).velocity_W = pose_velocity.velocity;
     frames_affected.push_back(k0);
   }
 
@@ -808,20 +809,18 @@ void VioGraphEstimator::optimize(dyno::FrameId frame_id,
   }
 }
 
-TrajectoryRecovery::Input VioGraphEstimator::makeTrajectoryRecoveryInput(
-    dyno::FrameId anchor_frame, dyno::FrameId head_frame,
-    const std::vector<dyno::FrameId>& window_frames,
-    const gtsam::Values& optimised_values, bool use_imu_factors) {
+TrajectoryRecovery::Input VioGraph::trajectoryRecoveryInput(
+    dyno::FrameId first_frame, dyno::FrameId last_frame) {
   TrajectoryRecovery::Input input;
 
-  // every frame from the anchor to the head, at its current (pre-BA) pose
-  for (dyno::FrameId k0 = anchor_frame; k0 <= head_frame; k0++) {
+  // every frame in the range, at its current pose
+  for (dyno::FrameId k0 = first_frame; k0 <= last_frame; k0++) {
     const VioGraphState& vio_state = state(k0);
     TrajectoryRecovery::Frame frame;
     frame.X_W = getPose(k0);
     frame.v_W = vio_state.velocity_W;
     frame.timestamp = vio_state.timestamp;
-    if (k0 > anchor_frame) {
+    if (k0 > first_frame) {
       // frontend relative pose T_ij into k0, expressed in i
       const RelativePoseError::Ptr rel_pose =
           getFramePtr(k0)->getRelativePose();
@@ -831,6 +830,27 @@ TrajectoryRecovery::Input VioGraphEstimator::makeTrajectoryRecoveryInput(
     }
     input.frames[k0] = frame;
   }
+
+  // the frame before the range, for the first frame's finite-difference
+  // velocity
+  VioGraphState* previous_state{nullptr};
+  if (stateByAge(first_frame, 1, previous_state)) {
+    TrajectoryRecovery::Frame previous;
+    previous.X_W = previous_state->pose_W;
+    previous.v_W = previous_state->velocity_W;
+    previous.timestamp = previous_state->timestamp;
+    input.previous.emplace(previous_state->frame_id, previous);
+  }
+  return input;
+}
+
+TrajectoryRecovery::Input VioGraphEstimator::makeTrajectoryRecoveryInput(
+    dyno::FrameId anchor_frame, dyno::FrameId head_frame,
+    const std::vector<dyno::FrameId>& window_frames,
+    const gtsam::Values& optimised_values, bool use_imu_factors) {
+  // every frame from the anchor to the head, at its current (pre-BA) pose
+  TrajectoryRecovery::Input input =
+      trajectoryRecoveryInput(anchor_frame, head_frame);
 
   // the window frames' BA poses, and on the IMU path their BA velocities
   // (the angular part is not estimated: kept as it is)
@@ -843,16 +863,6 @@ TrajectoryRecovery::Input VioGraphEstimator::makeTrajectoryRecoveryInput(
       v_W.linear = optimised_values.at<gtsam::Vector3>(velocity_sym);
       input.corrected_velocities[k0] = v_W;
     }
-  }
-
-  // the frame before the anchor, for the anchor's finite-difference velocity
-  VioGraphState* previous_state{nullptr};
-  if (stateByAge(anchor_frame, 1, previous_state)) {
-    TrajectoryRecovery::Frame previous;
-    previous.X_W = previous_state->pose_W;
-    previous.v_W = previous_state->velocity_W;
-    previous.timestamp = previous_state->timestamp;
-    input.previous.emplace(previous_state->frame_id, previous);
   }
   return input;
 }
