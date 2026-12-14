@@ -142,7 +142,10 @@ bool VioGraph::getMapPoint(dyno::TrackletId id, MapPoint& map_point) const {
 size_t VioGraph::getMapPoints(MapPointVector& map_points) const {
   const LandmarkMap& landmark_map = this->asLandmarkMap();
   const size_t n = landmark_map.numLandmarks();
-  map_points = MapPointVector(n);
+  // Replace any existing contents; reserve (not resize) so that only real
+  // landmarks are added
+  map_points.clear();
+  map_points.reserve(n);
   for (const auto& [id, lmk] : landmark_map) {
     map_points.push_back(MapPoint{lmk, dyno::background_label, id});
   }
