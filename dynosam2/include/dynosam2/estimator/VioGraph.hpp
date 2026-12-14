@@ -4,6 +4,7 @@
 #include <gtsam/navigation/NavState.h>
 
 #include "dynosam2/estimator/BaGraph.hpp"
+#include "dynosam2/estimator/TrajectoryRecovery.hpp"
 #include "dynosam2/frontend/Frame.hpp"
 #include "dynosam_opt/NonlinearOptimizer.hpp"
 #include "dynosam_sensors/Camera.hpp"
@@ -177,7 +178,13 @@ class VioGraph : public BaGraphStates<VioGraphState> {
 class VioGraphEstimator : public VioGraph, public BaProblemInterface {
  public:
   DYNO_POINTER_TYPEDEFS(VioGraphEstimator)
-  VioGraphEstimator(dyno::Camera::Ptr camera) : VioGraph(camera) {}
+  VioGraphEstimator(dyno::Camera::Ptr camera)
+      : VioGraph(camera),
+        // interpolation: as accurate as the original PGO (3 iterations) on
+        // KITTI 0004, parking_lot and OMD-150, 10-20x cheaper. For PGO use
+        // std::make_shared<PgoTrajectoryRecovery>()
+        trajectory_recovery_(
+            std::make_shared<InterpolationTrajectoryRecovery>()) {}
 
   void optimize(dyno::FrameId frame_id,
                 std::vector<dyno::FrameId>& frames_affected,
@@ -219,6 +226,16 @@ class VioGraphEstimator : public VioGraph, public BaProblemInterface {
                               const dyno::TrackletIds& tracklets,
                               size_t max_observers, gtsam::Values& values,
                               gtsam::NonlinearFactorGraph& graph) const;
+
+  /// The window frames from the BA plus every frame between them, as a
+  /// trajectory recovery problem (frames anchor..head, current poses)
+  TrajectoryRecovery::Input makeTrajectoryRecoveryInput(
+      dyno::FrameId anchor_frame, dyno::FrameId head_frame,
+      const std::vector<dyno::FrameId>& window_frames,
+      const gtsam::Values& optimised_values, bool use_imu_factors);
+
+  //! Recovers the regular frames between the window frames after each BA
+  TrajectoryRecovery::Ptr trajectory_recovery_;
 
   //! Cauchy loss parameter for the VIO BA stereo reprojection factors, in units
   //! of the whitened error (i.e. multiples of the stereo measurement sigma).

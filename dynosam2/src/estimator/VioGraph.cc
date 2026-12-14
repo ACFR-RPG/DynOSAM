@@ -781,101 +781,80 @@ void VioGraphEstimator::optimize(dyno::FrameId frame_id,
   dyno::utils::ChronoTimingStats recover_t("vio_graph.opt.recover");
 
   frames_affected.reserve(poses_with_update.size());
-  // poses with update must be in order so the velocity update is correct
-  // for (dyno::FrameId k0 : poses_with_update) {
-  //   VLOG(15) << "Updating local VIO BA k=" << k0;
-  //   gtsam::Symbol pose_sym('x', k0);
-  //   gtsam::Pose3 T_W_k0_refined =
-  //   optimised_values.at<gtsam::Pose3>(pose_sym); CHECK(stateExists(k0));
-
-  //   LOG(INFO) << "k=" << k0 << " pose before " << getPose(k0) << " pose after
-  //   " << T_W_k0_refined;
-
-  //   setPose(k0, T_W_k0_refined);
-  //   // since we dont have IMU!
-  //   setVelocityFromPose(k0);
-
-  //   frames_affected.push_back(k0);
-
-  //   // if(k0 == anchor_frame) {
-  //   //   LOG(INFO) << "T anchor after: " << T_W_k0_refined;
-  //   // }
-  // }
-
-  // IMU path: velocity and bias of the window frames come from the BA
+  // IMU path: bias of the window frames comes from the BA (their velocity
+  // too: passed to the trajectory recovery as corrected velocities)
   if (use_imu_factors) {
     for (dyno::FrameId k0 : frames_to_use) {
-      VioGraphState& vio_state = state(k0);
-      vio_state.velocity_W.linear =
-          optimised_values.at<gtsam::Vector3>(gtsam::Symbol('v', k0));
-      vio_state.bias =
+      state(k0).bias =
           optimised_values.at<ImuError::Bias>(gtsam::Symbol('b', k0));
     }
   }
 
-  // TODO: covariance from estimation!!!
-  gtsam::SharedNoiseModel relative_noise_model =
-      gtsam::noiseModel::Isotropic::Sigma(6u, 0.8);
-
-  gtsam::SharedNoiseModel prior_noise_model =
-      gtsam::noiseModel::Isotropic::Sigma(6u, 0.00001);
-
-  // TODO: and now with IMU?
-  //  must update velocity and BIAS!
-  BaProblemInterface smooth_traj_problem;
-  for (dyno::FrameId k0 = anchor_frame; k0 <= head_frame; k0++) {
-    if (k0 > anchor_frame) {
-      const ViFrame::Ptr vi_frame_k0 = getFramePtr(k0);
-      // const Motion3ReferenceFrame& T_ij = vi_frame_k0->getRelativePose();
-      const RelativePoseError::Ptr rel_pose = vi_frame_k0->getRelativePose();
-      CHECK(rel_pose);
-
-      const dyno::FrameId frame_i = rel_pose->from();
-      // TODO: covariance from estimation!!
-      smooth_traj_problem.addFactor(
-          boost::make_shared<gtsam::BetweenFactor<gtsam::Pose3>>(
-              gtsam::Symbol('x', frame_i), gtsam::Symbol('x', k0),
-              rel_pose->deltaXij(), relative_noise_model));
-    }
-
-    const gtsam::Symbol sym('x', k0);
-    if (optimised_values.exists(sym)) {
-      const gtsam::Pose3& X_W_k0_refined =
-          optimised_values.at<gtsam::Pose3>(sym);
-      smooth_traj_problem.addPrior<gtsam::Pose3>(sym, X_W_k0_refined,
-                                                 prior_noise_model);
-    }
-
-    const gtsam::Pose3& X_W_k0 = getPose(k0);
-    smooth_traj_problem.insert(sym, X_W_k0);
-  }
-
-  gtsam::Values optimised_traj;
-  smooth_traj_problem.optimize(optimised_traj, 3);
-
-  for (dyno::FrameId k0 = anchor_frame; k0 <= head_frame; k0++) {
-    const gtsam::Pose3& X_W_k0_refined =
-        optimised_traj.at<gtsam::Pose3>(gtsam::Symbol('x', k0));
-    setPose(k0, X_W_k0_refined);
-    // Velocity: estimated by the BA on the IMU path, otherwise (and for the
-    // intermediate frames on the IMU path, for now) by finite difference
-    const bool velocity_from_ba =
-        use_imu_factors && optimised_values.exists(gtsam::Symbol('v', k0));
-    if (!velocity_from_ba) {
-      setVelocityFromPose(k0);
-    }
-
+  // Recover every frame from the anchor to the head: the window frames take
+  // their BA pose, the regular frames between them are carried along
+  const TrajectoryRecovery::Result recovered = trajectory_recovery_->recover(
+      makeTrajectoryRecoveryInput(anchor_frame, head_frame, frames_to_use,
+                                  optimised_values, use_imu_factors));
+  for (const auto& [k0, pose_velocity] : recovered) {
+    setPose(k0, pose_velocity.pose);
+    state(k0).velocity_W = pose_velocity.velocity;
     frames_affected.push_back(k0);
   }
-
-  // LOG(INFO) << "Frames affected in VIO refinement: "
-  //           << dyno::container_to_string(frames_affected);
 
   for (dyno::TrackletId id : tracklets_with_update) {
     gtsam::Symbol lmk_sym('l', id);
     gtsam::Point3 lmk_W = optimised_values.at<gtsam::Point3>(lmk_sym);
     setLandmark(id, lmk_W);
   }
+}
+
+TrajectoryRecovery::Input VioGraphEstimator::makeTrajectoryRecoveryInput(
+    dyno::FrameId anchor_frame, dyno::FrameId head_frame,
+    const std::vector<dyno::FrameId>& window_frames,
+    const gtsam::Values& optimised_values, bool use_imu_factors) {
+  TrajectoryRecovery::Input input;
+
+  // every frame from the anchor to the head, at its current (pre-BA) pose
+  for (dyno::FrameId k0 = anchor_frame; k0 <= head_frame; k0++) {
+    const VioGraphState& vio_state = state(k0);
+    TrajectoryRecovery::Frame frame;
+    frame.X_W = getPose(k0);
+    frame.v_W = vio_state.velocity_W;
+    frame.timestamp = vio_state.timestamp;
+    if (k0 > anchor_frame) {
+      // frontend relative pose T_ij into k0, expressed in i
+      const RelativePoseError::Ptr rel_pose =
+          getFramePtr(k0)->getRelativePose();
+      CHECK(rel_pose);
+      frame.relative.emplace(rel_pose->deltaXij(), dyno::ReferenceFrame::LOCAL,
+                             rel_pose->from(), k0);
+    }
+    input.frames[k0] = frame;
+  }
+
+  // the window frames' BA poses, and on the IMU path their BA velocities
+  // (the angular part is not estimated: kept as it is)
+  for (dyno::FrameId k0 : window_frames) {
+    input.corrected_poses[k0] =
+        optimised_values.at<gtsam::Pose3>(gtsam::Symbol('x', k0));
+    const gtsam::Symbol velocity_sym('v', k0);
+    if (use_imu_factors && optimised_values.exists(velocity_sym)) {
+      Velocity3 v_W = state(k0).velocity_W;
+      v_W.linear = optimised_values.at<gtsam::Vector3>(velocity_sym);
+      input.corrected_velocities[k0] = v_W;
+    }
+  }
+
+  // the frame before the anchor, for the anchor's finite-difference velocity
+  VioGraphState* previous_state{nullptr};
+  if (stateByAge(anchor_frame, 1, previous_state)) {
+    TrajectoryRecovery::Frame previous;
+    previous.X_W = previous_state->pose_W;
+    previous.v_W = previous_state->velocity_W;
+    previous.timestamp = previous_state->timestamp;
+    input.previous.emplace(previous_state->frame_id, previous);
+  }
+  return input;
 }
 
 }  // namespace dyno2
