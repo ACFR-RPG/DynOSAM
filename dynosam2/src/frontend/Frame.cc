@@ -87,8 +87,9 @@ bool ViFrame::describe(cv::Ptr<cv::Feature2D> describer) {
 }
 
 std::pair<bool, const uint8_t*> ViFrame::getDescriptorByIndex(Index idx) const {
-  const uint8_t* descriptor = descriptors_.ptr<uint8_t>(idx);
+  // check the index (throws std::out_of_range) before taking the row pointer
   const u_char valid = valid_descriptors_.at(idx);
+  const uint8_t* descriptor = descriptors_.ptr<uint8_t>(idx);
   return {static_cast<bool>(valid), descriptor};
 }
 

@@ -180,6 +180,7 @@ if(BUILD_TESTING)
     test/test_optical_flow_benchmark.cc
     test/test_concepts.cc
     test/test_types.cc
+    test/test_frame.cc
 )
 
   target_include_directories(${PROJECT_NAME}_test
