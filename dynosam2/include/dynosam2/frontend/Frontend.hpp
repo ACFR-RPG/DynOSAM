@@ -45,6 +45,13 @@ struct VioMotionPropagation {
 std::ostream& operator<<(std::ostream& os,
                          const VioMotionPropagation::Source& source);
 
+/// A match of a frame keypoint (by index) to a map landmark
+struct VioMapMatch {
+  Index keypoint_index;
+  dyno::TrackletId landmark_id;
+  int hamming_distance;
+};
+
 class Frontend {
  public:
   DYNO_POINTER_TYPEDEFS(Frontend)
@@ -102,12 +109,37 @@ class Frontend {
       const dyno::Timestamp constant_motion_max_dt = 2);
 
  private:
-  // frame should have descriptors but not yet be added to the Graph as a
-  // keyframe
+  /**
+   * @brief Re-associate new tracks of a new keyframe (not yet set as a
+   * keyframe, with descriptors) with landmarks of the previous keyframe that
+   * optical flow lost: project the landmarks with the frame's pose, compare
+   * descriptors with the untracked keypoints nearby (ratio test, one-to-one).
+   * Logs statistics per keyframe. With merge, a matched track takes the
+   * landmark's id in the frames of the next BA; merged_lmks maps the new
+   * track's id to the landmark's id (empty without merge).
+   */
   void matchToVioMap(
       VioGraphEstimator& estimator, const ImageContainer& container,
-      ViFrame::Ptr frame,
+      ViFrame::Ptr frame, bool merge,
       std::unordered_map<dyno::TrackletId, dyno::TrackletId>& merged_lmks);
+
+  /// Rename the merged tracks (new track id -> landmark id) in the tracker
+  /// state, the frame's geometry and the correspondences, and add the frame's
+  /// observations of the landmarks to the BA
+  void applyMapMatchMerges(
+      VioGraphEstimator& estimator, ViFrame::Ptr frame,
+      const std::unordered_map<dyno::TrackletId, dyno::TrackletId>& merged_lmks,
+      FeatureBlockContainer& features, FeatureBlockGeometry& geometry,
+      std::unordered_set<TrackletId>& correspondences,
+      std::unordered_set<KeypointIdentifier>& new_measurements) const;
+
+  /// Debug image of matchToVioMap, written to
+  /// <output_path>/vio_map_matching/<frame id>.png
+  void writeMapMatchingDebugImage(
+      const ImageContainer& container, dyno::FrameId reference_id,
+      const gtsam::Point2Vector& keypoints,
+      const std::unordered_map<dyno::TrackletId, Keypoint>& projected_landmarks,
+      const std::vector<VioMapMatch>& matches) const;
 
   /**
    * @brief Initalise new points in the estimator by triangulation

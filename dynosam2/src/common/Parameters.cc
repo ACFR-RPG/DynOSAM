@@ -9,6 +9,15 @@ DEFINE_bool(use_fullgraph, false, "If the full graph estimator should be used");
 DEFINE_bool(estimate_dynamic_objects, true,
             "If dynamic objects should be estimated for");
 DEFINE_bool(log_trajectories, false, "If trajectories should be logged.");
+DEFINE_int32(vio_map_matching, 0,
+             "Descriptor matching of new VIO keyframes against the previous "
+             "keyframe's landmarks: 0 off, 1 match and log only, 2 match and "
+             "merge the matched tracks into the landmarks");
+DEFINE_string(vio_map_matching_descriptor, "brisk",
+              "Descriptor for the VIO map matching: brisk or brief");
+DEFINE_bool(vio_map_matching_debug_images, false,
+            "Write a debug image per VIO keyframe of the map matching to "
+            "<output_path>/vio_map_matching");
 
 namespace dyno2 {
 
