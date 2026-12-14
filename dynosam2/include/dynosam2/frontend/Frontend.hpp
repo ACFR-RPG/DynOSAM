@@ -59,6 +59,15 @@ class Frontend {
   Frontend(const FrontendParameters& parameters, dyno::Camera::Ptr camera);
   ~Frontend() = default;
 
+  /// Test of the VIO map matching (--debug_drop_tracks_every): the background
+  /// tracks dropped at frame_id. The next frame is forced to be a keyframe
+  /// and its matching is checked against these ids.
+  void setDroppedTracksForTesting(dyno::FrameId frame_id,
+                                  std::unordered_set<TrackletId> ids) {
+    dropped_tracks_frame_ = frame_id;
+    dropped_tracks_ = std::move(ids);
+  }
+
   // prpogate IMU
 
   // TODO: eventually R_k_km1 should become a full prediction for all objects!
@@ -196,6 +205,17 @@ class Frontend {
  private:
   dyno::Camera::Ptr camera_;
   FeatureTracker feature_tracker_;
+  //! Map matching test (setDroppedTracksForTesting)
+  dyno::FrameId dropped_tracks_frame_{0};
+  std::unordered_set<TrackletId> dropped_tracks_;
+  bool isDropTestFrame(dyno::FrameId frame_id) const {
+    return !dropped_tracks_.empty() && frame_id == dropped_tracks_frame_ + 1;
+  }
+  //! the frame of the drop is not made a keyframe, so that the test frame is
+  //! matched against the keyframe from before the drop
+  bool isDropFrame(dyno::FrameId frame_id) const {
+    return !dropped_tracks_.empty() && frame_id == dropped_tracks_frame_;
+  }
   double vio_ransac_threshold_3d_2d_;
   //! looser threshold for the consistency check with a known (e.g. IMU)
   //! rotation, which allows for error in that rotation

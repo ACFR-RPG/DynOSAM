@@ -294,7 +294,11 @@ void Frontend::solveVisualOdometry(
   }
 
   vi_frame->setImages(image_container);
-  const bool should_be_keyframe = shouldBeViKeyFrame(estimator, vi_frame);
+  // (forced on the frame after a map matching test drop, and suppressed on
+  // the frame of the drop)
+  const bool should_be_keyframe =
+      (shouldBeViKeyFrame(estimator, vi_frame) && !isDropFrame(frame_id)) ||
+      isDropTestFrame(frame_id);
   if (should_be_keyframe) {
     // Descriptor matching against the previous keyframe's landmarks, to
     // re-associate tracks that optical flow lost (before triangulation, so
@@ -1017,6 +1021,43 @@ void Frontend::matchToVioMap(
             << " px med="
             << (pixel.empty() ? 0.0 : dyno::calculateMedian(pixel))
             << " bits=" << descriptor_size * 8 << " merge=" << merge;
+
+  // Map matching test (--debug_drop_tracks_every): which of the dropped
+  // tracks were landmarks of the reference keyframe, in view, and re-found.
+  // Matches to other landmarks are tracks optical flow lost by itself (not
+  // necessarily wrong).
+  if (isDropTestFrame(frame_id)) {
+    // re-detected: a keypoint that is not a landmark within the
+    // reprojection gate of the dropped landmark's projection (an upper bound
+    // on what the matching can re-find)
+    size_t dropped_in_reference = 0, dropped_in_view = 0, redetected = 0,
+           refound = 0;
+    for (const ReferenceLandmark& landmark : reference_landmarks) {
+      dropped_in_reference += dropped_tracks_.count(landmark.landmark_id);
+    }
+    for (const auto& [landmark_id, projected] : projected_landmarks) {
+      if (!dropped_tracks_.count(landmark_id)) {
+        continue;
+      }
+      dropped_in_view++;
+      for (const size_t keypoint_idx :
+           spatial_index.radiusSearch(projected, kMaxReprojectionError)) {
+        if (!estimator.landmarkExists(frame->ids[keypoint_idx])) {
+          redetected++;
+          break;
+        }
+      }
+    }
+    for (const VioMapMatch& match : matches) {
+      refound += dropped_tracks_.count(match.landmark_id);
+    }
+    LOG(INFO) << "Drop test k=" << frame_id
+              << ": dropped=" << dropped_tracks_.size()
+              << " landmarks of ref kf=" << dropped_in_reference
+              << " in view=" << dropped_in_view << " re-detected=" << redetected
+              << " re-found=" << refound
+              << " other matches=" << matches.size() - refound;
+  }
 
   if (FLAGS_vio_map_matching_debug_images) {
     writeMapMatchingDebugImage(container, reference_id, keypoint_locations,

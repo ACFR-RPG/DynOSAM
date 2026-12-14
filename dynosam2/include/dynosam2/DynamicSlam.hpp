@@ -29,6 +29,10 @@ class DynamicSlam : public DynamicSlamInterface {
   StateEstimate::Ptr spinOnce(dyno::VIFrontendInput::ConstPtr input) override;
 
  private:
+  /// Test of the VIO map matching (--debug_drop_tracks_every), see .cc
+  void dropTracksForTesting(dyno::FrameId frame_id,
+                            FeatureBlockContainer& features);
+
   /// @brief Initialise pose from IMU measurements (assuming non-accelerating).
   /// @param imu_measurements
   /// @param T_WC

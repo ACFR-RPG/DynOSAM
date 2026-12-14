@@ -13,6 +13,10 @@ DEFINE_int32(vio_map_matching, 0,
              "Descriptor matching of new VIO keyframes against the previous "
              "keyframe's landmarks: 0 off, 1 match and log only, 2 match and "
              "merge the matched tracks into the landmarks");
+DEFINE_int32(debug_drop_tracks_every, 0,
+             "Test of the VIO map matching: every N frames drop every other "
+             "established background track (re-detected under new ids), and "
+             "force the next frame to be a keyframe. 0 = off");
 DEFINE_string(vio_map_matching_descriptor, "brisk",
               "Descriptor for the VIO map matching: brisk or brief");
 DEFINE_bool(vio_map_matching_debug_images, false,
