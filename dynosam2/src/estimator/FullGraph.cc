@@ -168,7 +168,8 @@ bool FullGraph::synchronise(VioGraph* vio_graph, const DoGraphPtrMap&,
   const dyno::FrameId vio_head = vio_graph->currentFrameId();
   CHECK_LE(h, vio_head);
 
-  // 1. copy the recovered frames, keyframe biases and landmarks
+  // 1. copy the recovered frames, keyframe biases and landmarks (TODO: every
+  // frame and landmark: O(trajectory length), see the TODO in optimize)
   for (const auto& [k0, pose_velocity] : sync_result_.frames) {
     vio_graph->setPose(k0, pose_velocity.pose);
     vio_graph->setVelocity(k0, pose_velocity.velocity);
@@ -253,6 +254,12 @@ void FullGraph::optimize(VioGraph* vio_graph) {
   }
   queued_vio_updates_.clear();
 
+  // TODO: the snapshot (and the copy in synchronise) is O(trajectory length)
+  // on the frontend thread: about 1.3 us per frame on the desktop (0.7 ms at
+  // 1200 frames), small now but unbounded on long runs. Possible fix: the VIO
+  // graph marks frames written by anything but the sync, the full graph keeps
+  // its last snapshot and copies only those; the sync writes a fixed budget
+  // of recovered frames per frame, newest first.
   // snapshot of the VIO graph's trajectory now (its most recent estimate of
   // every frame: window BA and earlier syncs included), the input of the
   // recovery on the solve thread, which cannot read the VIO graph

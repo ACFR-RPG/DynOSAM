@@ -129,7 +129,11 @@ finite-difference velocities; the window's velocity prior is hand-set; loop
 closure missing; map matching (`matchToVioMap`, `--vio_map_matching`) is a
 prototype, off by default; object full-graph integration incomplete; `FlowRefinement` and
 keyframe heuristics have hard-coded thresholds; `StateEstimate` is an empty
-placeholder (outputs go through `PublicationData`).
+placeholder (outputs go through `PublicationData`). Full-graph sync cost on the
+frontend thread grows with trajectory length (the snapshot in
+`FullGraph::optimize` and the copy in `synchronise` touch every frame and
+landmark: ~1.3 us/frame on the desktop, negligible now, unbounded on long runs;
+TODO in `FullGraph.cc`).
 
 ## Tests
 
