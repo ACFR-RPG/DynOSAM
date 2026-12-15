@@ -303,6 +303,7 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
   std::vector<std::vector<TrackletId>> object_correspondences(num_objects);
 
   std::vector<TrackletId> vo_correspondences;
+  std::optional<VioMapMatchingResult> map_matching;
   dyno::utils::ChronoTimingStats solve_t("slam.solve");
   tbb::task_group group;
   if (run_vo) {
@@ -312,7 +313,7 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
       frontend_.solveVisualOdometry(
           vio_estimator, vio_stager, features, *vo_geometry, async_context,
           updated_vo_states, vo_correspondences, vo_success, *image_container,
-          vio_propagation);
+          vio_propagation, map_matching);
     });
   }
 
@@ -376,6 +377,9 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
   visualization_data->vi_tracks.correspondences = vo_correspondences;
   visualization_data->vi_tracks.measurements = vio_stager.measurements();
   visualization_data->vi_tracks.is_keyframe = vi_tracking_state.is_keyframe;
+  // (read after the solves finished)
+  visualization_data->vi_tracks.map_matching = map_matching;
+  publication_data->map_matching = map_matching;
 
   for (size_t i = 0; i < num_objects; i++) {
     const ObjectId object_id = object_ids[i];
@@ -414,6 +418,7 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
     LOG(INFO) << "Update availanble from full graph!";
     PublicationData::Ptr publication_data =
         std::make_shared<PublicationData>(frame_id, timestamp);
+    publication_data->full_graph_sync = true;
     estimator_.synchroniseRealtimeAndFullGraph(
         publication_data->updated_states);
     pushPublicationDataToQueue(publication_data);

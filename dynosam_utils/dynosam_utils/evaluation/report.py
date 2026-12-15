@@ -55,6 +55,13 @@ COLOUR_GT = "#8a8a8a"
 COLOUR_TEXT = "#191919"
 COLOUR_TEXT_2 = "#666666"
 COLOUR_GRID = "#e6e6e6"
+# Map matching: long-range re-finds take the next categorical slot (orange);
+# re-finds within the VIO window and the map stay neutral and recessive
+COLOUR_MATCH_OUTSIDE = "#f47230"
+COLOUR_MATCH_INSIDE = "#b0b0b0"
+COLOUR_MAP = "#c8c8c8"
+MAP_MATCHING_LOG = "dynosam2_map_matching_log.csv"
+MAX_MAP_POINTS_SHOWN = 20000
 
 
 # --------------------------------------------------------------------------
@@ -447,6 +454,129 @@ def prefix_section(page: Page, evaluation: PrefixEvaluation):
     page.section(prefix, prefix, "".join(body))
 
 
+# --------------------------------------------------------------------------
+# VIO map matching (dynosam2_map_matching_log.csv)
+# --------------------------------------------------------------------------
+
+def _robot_convention_points(points_cv: np.ndarray) -> np.ndarray:
+    """Points (N x 3) from the estimation frame (OpenCV convention) to the
+    robotic convention the trajectories are shown in."""
+    from dynosam_utils.evaluation.tools import camera_coordinate_to_world
+    transform = camera_coordinate_to_world()
+    return points_cv @ transform[:3, :3].T + transform[:3, 3]
+
+
+def _link_segments(links: pd.DataFrame, position_of: Dict[int, np.ndarray]):
+    """x, y, z lists of line segments (None-separated) from each matching
+    keyframe to each keyframe it links to."""
+    xs, ys, zs = [], [], []
+    for row in links.itertuples():
+        a, b = position_of.get(int(row.frame_id)), position_of.get(int(row.linked_keyframe))
+        if a is None or b is None:
+            continue
+        xs += [a[0], b[0], None]
+        ys += [a[1], b[1], None]
+        zs += [a[2], b[2], None]
+    return xs, ys, zs
+
+
+def map_matching_section(page: Page, results_folder: str,
+                         evaluations: List[PrefixEvaluation]):
+    matching_csv = os.path.join(results_folder, MAP_MATCHING_LOG)
+    if not os.path.isfile(matching_csv):
+        return
+    body = []
+    try:
+        matching = pd.read_csv(matching_csv)
+        refound = matching[matching.tracklet_id >= 0]
+        per_keyframe = matching.groupby("frame_id")
+        # links: one per (keyframe, linked keyframe), with how many landmarks
+        links = (refound.groupby(["frame_id", "linked_keyframe"])
+                 .agg(num_landmarks=("tracklet_id", "size"),
+                      outside_window=("outside_window", "max")).reset_index())
+
+        # summary
+        num_keyframes = per_keyframe.ngroups
+        num_empty = int((per_keyframe.tracklet_id.max() < 0).sum())
+        num_outside = int(refound.outside_window.sum())
+        body.append("<p class='note'>From " + MAP_MATCHING_LOG + ": every keyframe where "
+                    "matching ran. A re-found landmark links its keyframe to the oldest "
+                    "matching keyframe that observed it; <b>outside window</b> = that keyframe "
+                    "had left the VIO window (a long-range re-find).</p>")
+        body.append(html_table(
+            ["keyframes matched", "found nothing", "landmarks re-found",
+             "of which outside window", "links"],
+            [[num_keyframes, num_empty, len(refound), num_outside, len(links)]]))
+
+        # re-found landmarks per keyframe, by inside / outside the window
+        counts = (refound.groupby(["frame_id", "outside_window"]).size()
+                  .unstack(fill_value=0).reindex(sorted(per_keyframe.groups), fill_value=0))
+        bar = go.Figure()
+        for outside, name, colour in [(0, "within window", COLOUR_MATCH_INSIDE),
+                                      (1, "outside window", COLOUR_MATCH_OUTSIDE)]:
+            values = counts[outside] if outside in counts else np.zeros(len(counts))
+            bar.add_bar(x=counts.index, y=values, name=name, marker_color=colour,
+                        hovertemplate="k=%{x:.0f}<br>%{y} re-found<extra>" + name + "</extra>")
+        bar = _style(bar, "Landmarks re-found per keyframe", height=320)
+        bar.update_layout(barmode="stack", bargap=0.1)
+        bar.update_xaxes(title="frame k")
+        bar.update_yaxes(title="landmarks", rangemode="tozero")
+
+        # 3D: the final camera trajectory with the links; map hidden until
+        # its legend entry is clicked
+        camera = next((e.camera_eval.camera_pose_traj for e in evaluations
+                       if e.prefix.endswith("_full") and e.camera_eval is not None), None)
+        if camera is None:
+            camera = next((e.camera_eval.camera_pose_traj for e in evaluations
+                           if e.camera_eval is not None), None)
+        traces = []
+        if camera is not None:
+            xyz = camera.positions_xyz
+            frames = np.asarray(camera.timestamps).astype(int)
+            position_of = {int(k): xyz[i] for i, k in enumerate(frames)}
+            traces.append(go.Scatter3d(
+                x=xyz[:, 0], y=xyz[:, 1], z=xyz[:, 2], mode="lines", name="Camera",
+                line=dict(color=COLOUR_EST, width=3), customdata=frames,
+                hovertemplate="k=%{customdata}<extra>Camera</extra>"))
+            for outside, name, colour, width in [(0, "links within window", COLOUR_MATCH_INSIDE, 2),
+                                                 (1, "links outside window", COLOUR_MATCH_OUTSIDE, 3)]:
+                x, y, z = _link_segments(links[links.outside_window == outside], position_of)
+                if x:
+                    traces.append(go.Scatter3d(x=x, y=y, z=z, mode="lines", name=name,
+                                               line=dict(color=colour, width=width),
+                                               hoverinfo="skip"))
+        map_csv = next((os.path.join(results_folder, f"{e.prefix}_map_points_log.csv")
+                        for e in evaluations if e.prefix.endswith("_full")), None)
+        if map_csv and os.path.isfile(map_csv):
+            map_points = pd.read_csv(map_csv)
+            map_points = map_points[map_points.object_id == 0].drop_duplicates("tracklet_id")
+            xyz_map = _robot_convention_points(
+                map_points[["x_world", "y_world", "z_world"]].to_numpy())
+            is_refound = map_points.tracklet_id.isin(refound.tracklet_id).to_numpy()
+            shown = np.flatnonzero(~is_refound)
+            if len(shown) > MAX_MAP_POINTS_SHOWN:
+                shown = np.random.default_rng(0).choice(shown, MAX_MAP_POINTS_SHOWN, replace=False)
+            traces.append(go.Scatter3d(
+                x=xyz_map[shown, 0], y=xyz_map[shown, 1], z=xyz_map[shown, 2],
+                mode="markers", name=f"map ({len(map_points)} landmarks)",
+                marker=dict(size=1.5, color=COLOUR_MAP), hoverinfo="skip",
+                visible="legendonly"))
+            traces.append(go.Scatter3d(
+                x=xyz_map[is_refound, 0], y=xyz_map[is_refound, 1], z=xyz_map[is_refound, 2],
+                mode="markers", name=f"re-found landmarks ({int(is_refound.sum())})",
+                marker=dict(size=2.5, color=COLOUR_MATCH_OUTSIDE), hoverinfo="skip",
+                visible="legendonly"))
+        if traces:
+            body.append(page.figure(_style_3d(
+                go.Figure(traces),
+                "Map matching links on the final camera trajectory "
+                "(click the map entries to show it)")))
+        body.append(page.figure(bar))
+    except Exception as e:
+        body.append(f"<p class='error'>Map matching plots failed: {html.escape(str(e))}</p>")
+    page.section("map_matching", "Map matching", "".join(body))
+
+
 def summary_section(page: Page, evaluations: List[PrefixEvaluation]):
     """One row per log prefix: the headline numbers, to compare at a glance."""
     rows = []
@@ -497,6 +627,7 @@ def make_report(results_folder: str) -> str:
     summary_section(page, evaluations)
     for evaluation in evaluations:
         prefix_section(page, evaluation)
+    map_matching_section(page, results_folder, evaluations)
 
     # Timing
     samples_csv = os.path.join(results_folder, "statistics_samples.csv")

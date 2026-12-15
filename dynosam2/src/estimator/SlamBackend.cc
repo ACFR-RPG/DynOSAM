@@ -78,6 +78,10 @@ size_t SlamBackend::getMapPoints(MapPointVector& map_points) const {
   return map_points.size();
 }
 
+size_t SlamBackend::getStaticMapPoints(MapPointVector& map_points) const {
+  return getMapPoints(map_points, dyno::ObjectIds{});
+}
+
 size_t SlamBackend::getMapPoints(MapPointVector& map_points,
                                  const dyno::ObjectIds& objects) const {
   vio_estimator_.getMapPoints(map_points);

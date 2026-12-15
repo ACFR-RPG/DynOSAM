@@ -70,6 +70,12 @@ cv::Mat FrontendViz::draw(FrontendViz::Data::Ptr data) {
     }
   }
 
+  if (vi_frame_tracks.map_matching) {
+    frame_info_ss << " "
+                  << drawMapMatches(img_rgb, *vi_frame,
+                                    *vi_frame_tracks.map_matching);
+  }
+
   const dyno::ObjectDetectionResult& object_detection = data->object_detection;
   const std::unordered_map<dyno::ObjectId, DoFrameTracks>& do_tracks =
       data->do_tracks;
@@ -131,6 +137,36 @@ cv::Mat FrontendViz::draw(FrontendViz::Data::Ptr data) {
 
   writeFrameInfo(img_rgb, frame_info_ss.str());
   return img_rgb;
+}
+
+std::string FrontendViz::drawMapMatches(
+    cv::Mat& img_rgb, const ViFrame& frame,
+    const VioMapMatchingResult& map_matching) const {
+  // number of re-found landmarks linked to a keyframe outside the window
+  size_t num_outside_window = 0;
+  for (const auto& [keyframe_id, link] : map_matching.keyframe_links) {
+    if (link.outside_window) {
+      num_outside_window += link.num_landmarks;
+    }
+  }
+  // Rings on the re-found landmarks: disabled for now (owner: not helpful in
+  // the image); only the text below is shown
+  (void)img_rgb;
+  (void)frame;
+  // for (const auto& [landmark_id, keyframe_id] : map_matching.merged) {
+  //   if (!frame.observedLandmark(landmark_id)) {
+  //     continue;
+  //   }
+  //   const cv::Point2f pt_cv =
+  //       dyno::utils::gtsamPointToCv(frame.keypointById(landmark_id));
+  //   const int thickness =
+  //       map_matching.keyframe_links.at(keyframe_id).outside_window ? 2 : 1;
+  //   cv::circle(img_rgb, pt_cv, 5, yellow, thickness, cv::LINE_AA);
+  // }
+  std::stringstream ss;
+  ss << "[map matches: " << map_matching.merged.size()
+     << " (older KFs: " << num_outside_window << ")]";
+  return ss.str();
 }
 
 void FrontendViz::updateKeyframeCount(ObjectId oid, bool is_keyframe) {

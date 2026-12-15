@@ -76,7 +76,8 @@ class Frontend {
                            std::vector<FrameId>& frames_updated,
                            std::vector<TrackletId>& correspondences,
                            bool& success, const ImageContainer& image_container,
-                           const VioMotionPropagation& T_k_km1_propagated);
+                           const VioMotionPropagation& T_k_km1_propagated,
+                           std::optional<VioMapMatchingResult>& map_matching);
 
   void solveObjectOdometry(
       ObjectId object_id, const VioGraphEstimator& vo_estimator,
@@ -117,12 +118,14 @@ class Frontend {
    * descriptors with the untracked keypoints nearby (ratio test, one-to-one).
    * Logs statistics per keyframe. A matched track takes the landmark's id in
    * the frames of the next BA; merged_lmks maps the new track's id to the
-   * landmark's id.
+   * landmark's id. map_matching records what was re-found (for
+   * visualisation): always filled, empty when nothing was re-found.
    */
   void matchToVioMap(
       VioGraphEstimator& estimator, VioStager& stager,
       const ImageContainer& container, ViFrame::Ptr frame,
-      std::unordered_map<dyno::TrackletId, dyno::TrackletId>& merged_lmks);
+      std::unordered_map<dyno::TrackletId, dyno::TrackletId>& merged_lmks,
+      VioMapMatchingResult& map_matching);
 
   /// Map matching verification: the matches consistent with one camera pose,
   /// by a P3P RANSAC over the matched landmarks (world) and keypoint

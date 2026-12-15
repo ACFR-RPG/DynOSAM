@@ -70,8 +70,10 @@ void Frontend::solveVisualOdometry(
     AyncVO& async_context, std::vector<FrameId>& frames_updated,
     std::vector<TrackletId>& correspondences, bool& success,
     const ImageContainer& image_container,
-    const VioMotionPropagation& T_k_km1_propagated) {
+    const VioMotionPropagation& T_k_km1_propagated,
+    std::optional<VioMapMatchingResult>& map_matching) {
   dyno::utils::ChronoTimingStats vo_t("frontend.vo");
+  map_matching.reset();
 
   CHECK(T_k_km1_propagated.success);
 
@@ -290,7 +292,11 @@ void Frontend::solveVisualOdometry(
     if (debug_params_.enable_vio_matching) {
       vi_frame->describe(describer_);
       std::unordered_map<dyno::TrackletId, dyno::TrackletId> merged_lmks;
-      matchToVioMap(estimator, stager, image_container, vi_frame, merged_lmks);
+      // (map_matching is set whenever matching ran, also when it re-found
+      // nothing)
+      VioMapMatchingResult& result = map_matching.emplace();
+      matchToVioMap(estimator, stager, image_container, vi_frame, merged_lmks,
+                    result);
       applyMapMatchMerges(estimator, stager, vi_frame, merged_lmks, features,
                           geometry, correspondences_set);
     }
@@ -779,6 +785,8 @@ struct ReferenceLandmark {
   std::vector<const uint8_t*> descriptors;
   //! seen in a local keyframe (not only in older ones)
   bool in_local_keyframe{false};
+  //! the oldest matching keyframe that observed it (visualisation)
+  dyno::FrameId oldest_keyframe{0};
 };
 
 /// Best and second best (distinct) landmark for one keypoint of the frame
@@ -803,9 +811,11 @@ struct BestTwoMatches {
 void Frontend::matchToVioMap(
     VioGraphEstimator& estimator, VioStager& stager,
     const ImageContainer& container, ViFrame::Ptr frame,
-    std::unordered_map<dyno::TrackletId, dyno::TrackletId>& merged_lmks) {
+    std::unordered_map<dyno::TrackletId, dyno::TrackletId>& merged_lmks,
+    VioMapMatchingResult& map_matching) {
   utils::ChronoTimingStats timer_t("frontend.vo.match_to_map");
   merged_lmks.clear();
+  map_matching = VioMapMatchingResult();
 
   // Search radius around the projected landmark (px), Lowe ratio, maximum
   // descriptor distance (fraction of the bits) and minimum depth (m)
@@ -864,7 +874,9 @@ void Frontend::matchToVioMap(
       auto [it, inserted] =
           reference_index.emplace(landmark_id, reference_landmarks.size());
       if (inserted) {
-        reference_landmarks.push_back({landmark_id, map_point.p_W, {}});
+        // (keyframes are visited oldest first: this is its oldest)
+        reference_landmarks.push_back(
+            {landmark_id, map_point.p_W, {}, false, keyframe_id});
       }
       reference_landmarks[it->second].descriptors.push_back(descriptor);
       reference_landmarks[it->second].in_local_keyframe |=
@@ -1064,6 +1076,19 @@ void Frontend::matchToVioMap(
     }
     stager.mergeLandmark(from_id, to_id);
     merged_lmks.emplace(from_id, to_id);
+  }
+
+  // 9. What was re-found, for visualisation: each landmark links the frame
+  // to the oldest matching keyframe that observed it
+  for (const VioMapMatch& match : matches) {
+    const ReferenceLandmark& landmark =
+        reference_landmarks[reference_index.at(match.landmark_id)];
+    map_matching.merged.emplace(match.landmark_id, landmark.oldest_keyframe);
+    VioMapMatchingResult::KeyframeLink& link =
+        map_matching.keyframe_links[landmark.oldest_keyframe];
+    link.num_landmarks++;
+    link.outside_window =
+        estimator.keyFrames().count(landmark.oldest_keyframe) == 0;
   }
 }
 

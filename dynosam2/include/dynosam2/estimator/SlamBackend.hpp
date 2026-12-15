@@ -75,6 +75,8 @@ class SlamBackend {
   size_t getMapPoints(MapPointVector& map_points,
                       const dyno::ObjectIds& objects) const;
 
+  size_t getStaticMapPoints(MapPointVector& map_points) const;
+
   // all VoStates should have a timestamp?
 
   //! full graph, for the stagers' commit (single-threaded only)

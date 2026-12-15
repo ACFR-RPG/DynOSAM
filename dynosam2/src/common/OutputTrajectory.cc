@@ -46,9 +46,35 @@ size_t logObjectEntriesSafely(
 
 }  // namespace
 
+void EstimationLogger::logMapPoints(dyno::FrameId frame_id,
+                                    const MapPointVector& map_points) {
+  for (const MapPoint& map_point : map_points) {
+    map_points_csv_ << frame_id << map_point.object_id << map_point.id
+                    << map_point.p_W(0) << map_point.p_W(1) << map_point.p_W(2);
+  }
+}
+
 OutputTrajectory::OutputTrajectory(const SlamBackend* estimator)
     : estimator_(CHECK_NOTNULL(estimator)),
-      odometry_logger_("dynosam2_tracking") {}
+      odometry_logger_("dynosam2_tracking"),
+      map_matching_csv_("dynosam2_map_matching_log.csv",
+                        dyno::CsvHeader(std::vector<std::string>{
+                            "frame_id", "tracklet_id", "linked_keyframe",
+                            "outside_window"})) {}
+
+void OutputTrajectory::logMapMatching(
+    dyno::FrameId frame_id, const VioMapMatchingResult& map_matching) {
+  if (map_matching.merged.empty()) {
+    map_matching_csv_ << frame_id << -1 << -1 << 0;
+    return;
+  }
+  for (const auto& [tracklet_id, keyframe_id] : map_matching.merged) {
+    const bool outside_window =
+        map_matching.keyframe_links.at(keyframe_id).outside_window;
+    map_matching_csv_ << frame_id << tracklet_id << keyframe_id
+                      << (outside_window ? 1 : 0);
+  }
+}
 
 void OutputTrajectory::setGroundTruth(
     const dyno::SharedGroundTruth& ground_truth) {
@@ -58,6 +84,11 @@ bool OutputTrajectory::logOdometries(const PublicationData::ConstPtr& input) {
   const dyno::FrameId frame_id = input->frame_id;
   const dyno::Timestamp timestamp = input->timestamp;
   VLOG(20) << "In OutputTrajectory::logOdometries k=" << frame_id;
+
+  // (needs no ground truth)
+  if (input->map_matching) {
+    logMapMatching(frame_id, *input->map_matching);
+  }
 
   if (!ground_truth_.valid()) {
     return false;
@@ -107,7 +138,7 @@ bool OutputTrajectory::logFullTrajectory() {
 
   // Files are written when the logger is destroyed (end of this scope), so
   // every failure below is caught: whatever was logged is still written
-  EstimationModuleLogger logger{"dynosam2_full"};
+  EstimationLogger logger{"dynosam2_full"};
 
   // camera trajectory
   try {
@@ -120,6 +151,16 @@ bool OutputTrajectory::logFullTrajectory() {
     logger.logCameraPose(camera_trajectory, gt_packets);
   } catch (const std::exception& e) {
     LOG(ERROR) << "Failed to log full camera trajectory: " << e.what();
+  }
+
+  // static map: the VIO graph's landmarks at the end of the run
+  try {
+    MapPointVector map_points;
+    estimator_->getStaticMapPoints(map_points);
+    logger.logMapPoints(estimator_->vioEstimator().currentFrameId(),
+                        map_points);
+  } catch (const std::exception& e) {
+    LOG(ERROR) << "Failed to log the static map: " << e.what();
   }
 
   // object trajectories

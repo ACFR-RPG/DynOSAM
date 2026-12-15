@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include "dynosam2/common/StateEstimate.hpp"
 #include "dynosam2/common/Types.hpp"
 #include "dynosam_common/ModuleBase.hpp"
@@ -36,6 +38,14 @@ struct PublicationData {
 
   // TODO: draw links between affected objects: covisible!
   UpdatedStates updated_states;
+
+  //! what the VIO map matching re-found at this frame; unset when matching
+  //! did not run (not a keyframe, or disabled), empty when it found nothing
+  std::optional<VioMapMatchingResult> map_matching;
+
+  //! this publication carries a full-graph sync (its updated states are the
+  //! frames the sync corrected), not a regular frame
+  bool full_graph_sync{false};
 };
 
 /// @brief Fans each PublicationData out to every registered consumer queue

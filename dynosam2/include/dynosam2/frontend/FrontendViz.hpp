@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include "dynosam2/estimator/SlamBackend.hpp"
 #include "dynosam2/frontend/Frame.hpp"
 #include "dynosam_common/Types.hpp"
@@ -24,6 +26,9 @@ class FrontendViz {
       std::vector<KeypointIdentifier> measurements;
       bool is_keyframe = false;
       TrackingQuality tracking_quality = TrackingQuality::Good;
+      //! VIO map matching at this frame (background only); unset when it
+      //! did not run
+      std::optional<VioMapMatchingResult> map_matching;
     };
     typedef FrameTracks<ViFrame> ViFrameTracks;
     typedef FrameTracks<DoFrame> DoFrameTracks;
@@ -79,6 +84,13 @@ class FrontendViz {
   inline static const cv::Scalar red{Color::red().bgra()};
   inline static const cv::Scalar green{Color::green().bgra()};
   inline static const cv::Scalar blue{Color::blue().bgra()};
+  inline static const cv::Scalar yellow{Color::yellow().bgra()};
+
+  /// Rings around the landmarks re-found by VIO map matching (thicker when
+  /// the link is to a keyframe outside the VIO window); returns the info
+  /// text
+  std::string drawMapMatches(cv::Mat& img_rgb, const ViFrame& frame,
+                             const VioMapMatchingResult& map_matching) const;
 };
 
 }  // namespace dyno2
