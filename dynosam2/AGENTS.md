@@ -122,12 +122,23 @@ Verified from `src/DynamicSlam.cc` and `src/frontend/Frontend.cc`.
 - Multithreading: VO and object solves run concurrently; only the VIO pose
   getters/setters are mutex-protected. Do not add cross-thread writes casually.
 
+## Code guidelines (owner-stated)
+
+- **GFlags for finalised parameters go through `DebugParams`**
+  (`common/Parameters.hpp`): the `DEFINE_*` lives in `Parameters.cc`, the
+  `DebugParams` constructor copies it into a field, and the rest of the
+  program reads the parameter struct, never `FLAGS_*`. During development a
+  `FLAGS_*` may be used directly anywhere, for fast prototyping and testing;
+  move it into `DebugParams` once the parameter is kept. For Tier 1 code the
+  owner says when a parameter is kept: do not finalise one on your own.
+
 ## Known gaps (from TODOs in code)
 
 Angular velocity not propagated; intermediate (non-window) frames get
 finite-difference velocities; the window's velocity prior is hand-set; loop
-closure missing; map matching (`matchToVioMap`, `--vio_map_matching`) is a
-prototype, off by default; object full-graph integration incomplete; `FlowRefinement` and
+closure missing; map matching (`matchToVioMap`, `--enable_vio_matching`) is
+off by default and only searches recent keyframes (with the full graph it
+reduced parking_lot APE by ~44%); object full-graph integration incomplete; `FlowRefinement` and
 keyframe heuristics have hard-coded thresholds; `StateEstimate` is an empty
 placeholder (outputs go through `PublicationData`). Full-graph sync cost on the
 frontend thread grows with trajectory length (the snapshot in

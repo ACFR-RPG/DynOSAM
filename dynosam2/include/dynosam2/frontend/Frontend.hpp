@@ -57,17 +57,9 @@ class Frontend {
  public:
   DYNO_POINTER_TYPEDEFS(Frontend)
 
-  Frontend(const FrontendParameters& parameters, dyno::Camera::Ptr camera);
+  Frontend(const FrontendParameters& parameters,
+           const DebugParams& debug_params, dyno::Camera::Ptr camera);
   ~Frontend() = default;
-
-  /// Test of the VIO map matching (--debug_drop_tracks_every): the background
-  /// tracks dropped at frame_id. The next frame is forced to be a keyframe
-  /// and its matching is checked against these ids.
-  void setDroppedTracksForTesting(dyno::FrameId frame_id,
-                                  std::unordered_set<TrackletId> ids) {
-    dropped_tracks_frame_ = frame_id;
-    dropped_tracks_ = std::move(ids);
-  }
 
   // prpogate IMU
 
@@ -123,13 +115,13 @@ class Frontend {
    * keyframe, with descriptors) with landmarks of the previous keyframe that
    * optical flow lost: project the landmarks with the frame's pose, compare
    * descriptors with the untracked keypoints nearby (ratio test, one-to-one).
-   * Logs statistics per keyframe. With merge, a matched track takes the
-   * landmark's id in the frames of the next BA; merged_lmks maps the new
-   * track's id to the landmark's id (empty without merge).
+   * Logs statistics per keyframe. A matched track takes the landmark's id in
+   * the frames of the next BA; merged_lmks maps the new track's id to the
+   * landmark's id.
    */
   void matchToVioMap(
       VioGraphEstimator& estimator, VioStager& stager,
-      const ImageContainer& container, ViFrame::Ptr frame, bool merge,
+      const ImageContainer& container, ViFrame::Ptr frame,
       std::unordered_map<dyno::TrackletId, dyno::TrackletId>& merged_lmks);
 
   /// Map matching verification: the matches consistent with one camera pose,
@@ -150,14 +142,6 @@ class Frontend {
       const std::unordered_map<dyno::TrackletId, dyno::TrackletId>& merged_lmks,
       FeatureBlockContainer& features, FeatureBlockGeometry& geometry,
       std::unordered_set<TrackletId>& correspondences) const;
-
-  /// Debug image of matchToVioMap, written to
-  /// <output_path>/vio_map_matching/<frame id>.png
-  void writeMapMatchingDebugImage(
-      const ImageContainer& container, dyno::FrameId reference_id,
-      const gtsam::Point2Vector& keypoints,
-      const std::unordered_map<dyno::TrackletId, Keypoint>& projected_landmarks,
-      const std::vector<VioMapMatch>& matches) const;
 
   /**
    * @brief Initalise new points in the estimator by triangulation
@@ -210,19 +194,9 @@ class Frontend {
                           DoFrame::Ptr frame) const;
 
  private:
+  const DebugParams debug_params_;
   dyno::Camera::Ptr camera_;
   FeatureTracker feature_tracker_;
-  //! Map matching test (setDroppedTracksForTesting)
-  dyno::FrameId dropped_tracks_frame_{0};
-  std::unordered_set<TrackletId> dropped_tracks_;
-  bool isDropTestFrame(dyno::FrameId frame_id) const {
-    return !dropped_tracks_.empty() && frame_id == dropped_tracks_frame_ + 1;
-  }
-  //! the frame of the drop is not made a keyframe, so that the test frame is
-  //! matched against the keyframe from before the drop
-  bool isDropFrame(dyno::FrameId frame_id) const {
-    return !dropped_tracks_.empty() && frame_id == dropped_tracks_frame_;
-  }
   double vio_ransac_threshold_3d_2d_;
   //! looser threshold for the consistency check with a known (e.g. IMU)
   //! rotation, which allows for error in that rotation

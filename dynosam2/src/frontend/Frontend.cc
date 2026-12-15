@@ -5,12 +5,9 @@
 #include <tbb/blocked_range.h>
 #include <tbb/parallel_for.h>
 
-#include <filesystem>
 #include <numeric>
 #include <opencv2/features2d.hpp>
-#include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
-#include <opencv2/xfeatures2d.hpp>
 #include <opengv/absolute_pose/CentralAbsoluteAdapter.hpp>
 #include <opengv/absolute_pose/methods.hpp>
 #include <opengv/sac/Ransac.hpp>
@@ -28,11 +25,6 @@
 #include "dynosam_core/PointCloudProcess.hpp"
 #include "dynosam_cv/CvUtils.hpp"
 
-DECLARE_int32(vio_map_matching);
-DECLARE_bool(vio_map_matching_debug_images);
-DECLARE_string(vio_map_matching_descriptor);
-DECLARE_string(output_path);
-
 namespace dyno2 {
 
 static double computeOpenGvRansacThreshold(const double repr_error,
@@ -48,20 +40,17 @@ static double computeOpenGvRansacThreshold(const double repr_error,
 }
 
 Frontend::Frontend(const FrontendParameters& parameters,
-                   dyno::Camera::Ptr camera)
-    : camera_(camera),
+                   const DebugParams& debug_params, dyno::Camera::Ptr camera)
+    : debug_params_(debug_params),
+      camera_(camera),
       feature_tracker_(parameters, camera),
       vio_ransac_threshold_3d_2d_(computeOpenGvRansacThreshold(2.0, camera)),
       // arbitrary (2.5x the P3P threshold)
       known_rotation_threshold_3d_2d_(
           computeOpenGvRansacThreshold(5.0, camera)),
       do_ransac_threshold_3d_2d_(computeOpenGvRansacThreshold(2.0, camera)) {
-  if (FLAGS_vio_map_matching_descriptor == "brief") {
-    describer_ = cv::xfeatures2d::BriefDescriptorExtractor::create();
-  } else {
-    CHECK_EQ(FLAGS_vio_map_matching_descriptor, "brisk");
-    describer_ = cv::BRISK::create();
-  }
+  // descriptor of the VIO map matching (BRIEF was tried once and dropped)
+  describer_ = cv::BRISK::create();
 }
 
 void Frontend::detectAndTrack(FeatureBlockContainer*& features_out,
@@ -293,20 +282,15 @@ void Frontend::solveVisualOdometry(
   }
 
   vi_frame->setImages(image_container);
-  // (forced on the frame after a map matching test drop, and suppressed on
-  // the frame of the drop)
-  const bool should_be_keyframe =
-      (shouldBeViKeyFrame(estimator, vi_frame) && !isDropFrame(frame_id)) ||
-      isDropTestFrame(frame_id);
+  const bool should_be_keyframe = shouldBeViKeyFrame(estimator, vi_frame);
   if (should_be_keyframe) {
     // Descriptor matching against the previous keyframe's landmarks, to
     // re-associate tracks that optical flow lost (before triangulation, so
     // a merged track is not triangulated as a new landmark)
-    if (FLAGS_vio_map_matching > 0) {
+    if (debug_params_.enable_vio_matching) {
       vi_frame->describe(describer_);
       std::unordered_map<dyno::TrackletId, dyno::TrackletId> merged_lmks;
-      matchToVioMap(estimator, stager, image_container, vi_frame,
-                    FLAGS_vio_map_matching > 1, merged_lmks);
+      matchToVioMap(estimator, stager, image_container, vi_frame, merged_lmks);
       applyMapMatchMerges(estimator, stager, vi_frame, merged_lmks, features,
                           geometry, correspondences_set);
     }
@@ -818,7 +802,7 @@ struct BestTwoMatches {
 
 void Frontend::matchToVioMap(
     VioGraphEstimator& estimator, VioStager& stager,
-    const ImageContainer& container, ViFrame::Ptr frame, bool merge,
+    const ImageContainer& container, ViFrame::Ptr frame,
     std::unordered_map<dyno::TrackletId, dyno::TrackletId>& merged_lmks) {
   utils::ChronoTimingStats timer_t("frontend.vo.match_to_map");
   merged_lmks.clear();
@@ -854,7 +838,6 @@ void Frontend::matchToVioMap(
     return;
   }
   CHECK(keyframes.find(frame_id) == keyframes.end());
-  const dyno::FrameId reference_id = *keyframes.rbegin();  // newest (logs)
 
   // 1. Landmarks of the reference keyframes that the frame does not already
   // track (optical flow kept those, nothing to re-associate), with one
@@ -1053,53 +1036,7 @@ void Frontend::matchToVioMap(
                     : *std::max_element(hamming.begin(), hamming.end()))
             << " px med="
             << (pixel.empty() ? 0.0 : dyno::calculateMedian(pixel))
-            << " bits=" << descriptor_size * 8 << " merge=" << merge;
-
-  // Map matching test (--debug_drop_tracks_every): which of the dropped
-  // tracks were landmarks of the reference keyframe, in view, and re-found.
-  // Matches to other landmarks are tracks optical flow lost by itself (not
-  // necessarily wrong).
-  if (isDropTestFrame(frame_id)) {
-    // re-detected: a keypoint that is not a landmark within the
-    // reprojection gate of the dropped landmark's projection (an upper bound
-    // on what the matching can re-find)
-    size_t dropped_in_reference = 0, dropped_in_view = 0, redetected = 0,
-           refound = 0;
-    for (const ReferenceLandmark& landmark : reference_landmarks) {
-      dropped_in_reference += dropped_tracks_.count(landmark.landmark_id);
-    }
-    for (const auto& [landmark_id, projected] : projected_landmarks) {
-      if (!dropped_tracks_.count(landmark_id)) {
-        continue;
-      }
-      dropped_in_view++;
-      for (const size_t keypoint_idx :
-           spatial_index.radiusSearch(projected, kMaxReprojectionError)) {
-        if (!estimator.landmarkExists(frame->ids[keypoint_idx])) {
-          redetected++;
-          break;
-        }
-      }
-    }
-    for (const VioMapMatch& match : matches) {
-      refound += dropped_tracks_.count(match.landmark_id);
-    }
-    LOG(INFO) << "Drop test k=" << frame_id
-              << ": dropped=" << dropped_tracks_.size()
-              << " landmarks of ref kf=" << dropped_in_reference
-              << " in view=" << dropped_in_view << " re-detected=" << redetected
-              << " re-found=" << refound
-              << " other matches=" << matches.size() - refound;
-  }
-
-  if (FLAGS_vio_map_matching_debug_images) {
-    writeMapMatchingDebugImage(container, reference_id, keypoint_locations,
-                               projected_landmarks, matches);
-  }
-
-  if (!merge) {
-    return;
-  }
+            << " bits=" << descriptor_size * 8;
 
   // 8. Merge: the keypoint's new track takes the landmark's id in every frame
   // of the next BA (older frames keep the old id). The new track has no BA
@@ -1233,44 +1170,6 @@ void Frontend::applyMapMatchMerges(
   stager.addMeasurements(frame, observed_landmarks);
   VLOG(10) << "Merged " << merged_lmks.size()
            << " tracks into landmarks at k=" << frame_id;
-}
-
-void Frontend::writeMapMatchingDebugImage(
-    const ImageContainer& container, dyno::FrameId reference_id,
-    const gtsam::Point2Vector& keypoints,
-    const std::unordered_map<dyno::TrackletId, Keypoint>& projected_landmarks,
-    const std::vector<VioMapMatch>& matches) const {
-  cv::Mat image = container.rgb().clone();
-  if (image.channels() == 1) {
-    cv::cvtColor(image, image, cv::COLOR_GRAY2BGR);
-  }
-  // grey: landmarks of the reference keyframe projected into the frame
-  for (const auto& [landmark_id, projected] : projected_landmarks) {
-    cv::circle(image, utils::gtsamPointToCv<float>(projected), 3,
-               cv::Scalar(150, 150, 150), 1, cv::LINE_AA);
-  }
-  // green: matches, line from the projected landmark to the keypoint
-  for (const VioMapMatch& match : matches) {
-    const cv::Point2f projected =
-        utils::gtsamPointToCv<float>(projected_landmarks.at(match.landmark_id));
-    const cv::Point2f observed =
-        utils::gtsamPointToCv<float>(keypoints[match.keypoint_index]);
-    cv::line(image, projected, observed, cv::Scalar(0, 255, 0), 1, cv::LINE_AA);
-    cv::circle(image, observed, 4, cv::Scalar(0, 255, 0), -1, cv::LINE_AA);
-  }
-  cv::putText(image,
-              "k=" + std::to_string(container.frameId()) +
-                  " ref=" + std::to_string(reference_id) +
-                  " matches=" + std::to_string(matches.size()),
-              cv::Point(10, 25), cv::FONT_HERSHEY_SIMPLEX, 0.7,
-              cv::Scalar(0, 0, 255), 2);
-
-  const std::filesystem::path folder =
-      std::filesystem::path(FLAGS_output_path) / "vio_map_matching";
-  std::filesystem::create_directories(folder);
-  cv::imwrite(
-      (folder / (std::to_string(container.frameId()) + ".png")).string(),
-      image);
 }
 
 struct StereoMeasurementFiller {

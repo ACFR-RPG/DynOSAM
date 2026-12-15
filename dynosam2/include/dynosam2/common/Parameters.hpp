@@ -12,6 +12,8 @@ struct DebugParams {
   bool use_fullgraph;
   bool estimate_dynamic_objects;
   bool log_trajectories;
+  //! VIO map matching of new keyframes (Frontend::matchToVioMap)
+  bool enable_vio_matching;
 
   DebugParams();
 };

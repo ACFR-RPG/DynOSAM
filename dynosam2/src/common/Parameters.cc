@@ -9,26 +9,18 @@ DEFINE_bool(use_fullgraph, false, "If the full graph estimator should be used");
 DEFINE_bool(estimate_dynamic_objects, true,
             "If dynamic objects should be estimated for");
 DEFINE_bool(log_trajectories, false, "If trajectories should be logged.");
-DEFINE_int32(vio_map_matching, 0,
-             "Descriptor matching of new VIO keyframes against the previous "
-             "keyframe's landmarks: 0 off, 1 match and log only, 2 match and "
-             "merge the matched tracks into the landmarks");
-DEFINE_int32(debug_drop_tracks_every, 0,
-             "Test of the VIO map matching: every N frames drop every other "
-             "established background track (re-detected under new ids), and "
-             "force the next frame to be a keyframe. 0 = off");
-DEFINE_string(vio_map_matching_descriptor, "brisk",
-              "Descriptor for the VIO map matching: brisk or brief");
-DEFINE_bool(vio_map_matching_debug_images, false,
-            "Write a debug image per VIO keyframe of the map matching to "
-            "<output_path>/vio_map_matching");
+DEFINE_bool(enable_vio_matching, false,
+            "VIO map matching: descriptor matching of each new VIO keyframe "
+            "against landmarks of recent keyframes that optical flow lost; "
+            "verified matches are merged into the landmarks");
 
 namespace dyno2 {
 
 DebugParams::DebugParams()
     : use_fullgraph(FLAGS_use_fullgraph),
       estimate_dynamic_objects(FLAGS_estimate_dynamic_objects),
-      log_trajectories(FLAGS_log_trajectories) {}
+      log_trajectories(FLAGS_log_trajectories),
+      enable_vio_matching(FLAGS_enable_vio_matching) {}
 
 void PipelineParameters::loadFromYaml(const std::string& file_path) {
   *this = config::fromYamlFile<PipelineParameters>(file_path);

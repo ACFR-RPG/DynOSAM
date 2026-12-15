@@ -11,46 +11,11 @@
 #include "dynosam_common/Transforms.hpp"
 #include "dynosam_common/utils/TimingStats.hpp"
 
-DECLARE_int32(debug_drop_tracks_every);
-
 namespace dyno2 {
 
 /// @brief Only retirn the last two messages in the queue to publish the latest
 /// data
 static constexpr int kVizMaxQueueSize{2};
-
-/// Test of the VIO map matching (--debug_drop_tracks_every): mark every other
-/// established background track as an outlier, as if optical flow had lost
-/// it. It is removed from VO, the frame and (at the end of spinOnce) the
-/// tracker, so the point is re-detected under a new id at the next frame,
-/// which the frontend forces to be a keyframe and checks against the dropped
-/// ids.
-void DynamicSlam::dropTracksForTesting(dyno::FrameId frame_id,
-                                       FeatureBlockContainer& features) {
-  std::unordered_set<dyno::TrackletId> dropped;
-  for (auto& view : features.objectViews()) {
-    if (view.objectId() != dyno::background_label) {
-      continue;
-    }
-    uchar* inlier = view.inlier();
-    const dyno::TrackletId* ids = view.ids();
-    const size_t* age = view.age();
-    bool drop = false;
-    for (size_t i = 0; i < view.size(); i++) {
-      if (!inlier[i] || age[i] < 2) {
-        continue;
-      }
-      if (drop) {
-        inlier[i] = 0;
-        dropped.insert(ids[i]);
-      }
-      drop = !drop;
-    }
-  }
-  LOG(INFO) << "Drop test: dropped " << dropped.size()
-            << " background tracks at k=" << frame_id;
-  frontend_.setDroppedTracksForTesting(frame_id, std::move(dropped));
-}
 
 DynamicSlam::DynamicSlam(const PipelineParameters& parameters,
                          CanonicalSensorRig::Ptr sensor_rig)
@@ -59,7 +24,7 @@ DynamicSlam::DynamicSlam(const PipelineParameters& parameters,
       camera_(sensor_rig->cannonicalCamera()),
       imu_params_(
           dyno::ImuFrontend::makeCombinedParams(sensor_rig->getImuParams())),
-      frontend_(parameters.frontend, camera_),
+      frontend_(parameters.frontend, parameters.debug, camera_),
       estimator_(camera_),
       frontend_viz_(estimator_),
       frontend_viz_data_queue_(kVizMaxQueueSize)
@@ -228,10 +193,6 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
                          detect_and_tracking_time_ms / 1000.0);
 
   FeatureBlockContainer& features = *features_ptr;
-  if (FLAGS_debug_drop_tracks_every > 0 && frame_id > 0 &&
-      frame_id % FLAGS_debug_drop_tracks_every == 0) {
-    dropTracksForTesting(frame_id, features);
-  }
   FeatureBlockGeometryMap geometries;
   GeometryUpdater(camera_, *image_container, features).calcPoints(geometries);
 
