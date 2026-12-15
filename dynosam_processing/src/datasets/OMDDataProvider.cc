@@ -32,6 +32,7 @@
 
 #include <glog/logging.h>
 
+#include <algorithm>
 #include <filesystem>
 
 #include "dynosam_common/Algorithms.hpp"
@@ -969,7 +970,12 @@ class OMDOldAllLoader {
     setCameraParams(file_path);
   }
 
-  size_t size() const { return rgb_file_names_.size(); }
+  // frames that can be served: ground truth is built for all images but the
+  // last (loadAll), so the image count would read past ground_truths_ on the
+  // final frame
+  size_t size() const {
+    return std::min(rgb_file_names_.size(), ground_truths_.size());
+  }
 
   double getTimestamp(size_t idx) {
     return static_cast<double>(timestamps_.at(idx));

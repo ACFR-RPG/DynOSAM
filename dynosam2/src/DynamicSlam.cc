@@ -413,7 +413,9 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
   // full graph: never wait on its solve. First take a finished solve's
   // result, then start the next solve only if none is running (keyframes
   // committed meanwhile accumulate and go into that next solve). Syncing
-  // first ensures every result is used before the next solve starts
+  // first ensures every result is used before the next solve starts. A
+  // failed solve throws here and stops the pipeline (gracefully)
+  estimator_.rethrowFullGraphFailure();
   if (estimator_.updateAvaialbleFromFullGraph()) {
     LOG(INFO) << "Update availanble from full graph!";
     PublicationData::Ptr publication_data =

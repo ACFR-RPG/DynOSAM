@@ -90,6 +90,11 @@ class SlamBackend {
     return full_estimator_.isRunningFullGraphOptimisation();
   }
 
+  /// See FullGraph::rethrowSolveFailure
+  inline void rethrowFullGraphFailure() const {
+    full_estimator_.rethrowSolveFailure();
+  }
+
   inline bool updateAvaialbleFromFullGraph() const {
     return full_estimator_.isUpdateAvailable();
   }

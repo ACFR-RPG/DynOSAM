@@ -5,6 +5,7 @@
 #include <gtsam/nonlinear/NonlinearFactorGraph.h>
 #include <gtsam/nonlinear/Values.h>
 
+#include <exception>
 #include <optional>
 #include <thread>
 #include <unordered_map>
@@ -92,6 +93,11 @@ class FullGraph : public States<FullGraphState>, public LandmarkMap {
     return needs_full_graph_opt_;
   }
 
+  /// Rethrows, on the calling (frontend) thread, the exception of a failed
+  /// solve (iSAM2 update failed after the weak-prior retry), so the pipeline
+  /// shuts down gracefully. Does nothing otherwise
+  void rethrowSolveFailure() const;
+
   inline bool isRunningFullGraphOptimisation() const {
     return is_running_full_opt_;
   }
@@ -174,6 +180,9 @@ class FullGraph : public States<FullGraphState>, public LandmarkMap {
   std::atomic_bool is_running_full_opt_;
   std::atomic_bool has_update_;
   std::atomic_bool needs_full_graph_opt_;
+  //! a failed solve's exception, set by the solve thread before it clears
+  //! is_running_full_opt_ (see rethrowSolveFailure)
+  std::exception_ptr solve_failure_;
   //! indeterminant systems handled with a weak prior (solve thread only)
   size_t num_indeterminant_systems_{0};
   std::unique_ptr<gtsam::ISAM2> isam_;

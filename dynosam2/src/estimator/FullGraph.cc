@@ -6,6 +6,8 @@
 #include <gtsam/slam/BetweenFactor.h>
 #include <gtsam/slam/StereoFactor.h>
 
+#include <stdexcept>
+
 #include "dynosam_common/Exceptions.hpp"
 #include "dynosam_common/utils/TimingStats.hpp"
 #include "dynosam_opt/FactorGraphTools.hpp"
@@ -239,6 +241,13 @@ void FullGraph::recoverTrajectory(
   sync_result_.snapshot_head = snapshot.maxFrame();
 }
 
+void FullGraph::rethrowSolveFailure() const {
+  // set by the solve thread before it clears is_running_full_opt_
+  if (!is_running_full_opt_ && solve_failure_) {
+    std::rethrow_exception(solve_failure_);
+  }
+}
+
 void FullGraph::optimize(VioGraph* vio_graph) {
   // only called once the previous solve has finished: this join does not wait
   CHECK(!is_running_full_opt_) << "Full graph solve started while one runs";
@@ -278,8 +287,21 @@ void FullGraph::optimize(VioGraph* vio_graph) {
   // the solve asks for the next one
   needs_full_graph_opt_ = false;
   // launch thread
-  full_graph_opt_thread_ = std::thread(&FullGraph::optimizeImpl, this,
-                                       std::move(update), std::move(snapshot));
+  // (an exception escaping a std::thread terminates the process: a failed
+  // solve's exception is kept and rethrown on the frontend thread, see
+  // rethrowSolveFailure, so the pipeline shuts down and writes its outputs)
+  full_graph_opt_thread_ = std::thread(
+      [this](IncrementalUpdate update,
+             TrajectoryRecovery::AbsRelPoseTrajectory snapshot) {
+        try {
+          optimizeImpl(std::move(update), std::move(snapshot));
+        } catch (const std::exception& e) {
+          LOG(ERROR) << e.what();
+          solve_failure_ = std::current_exception();
+          is_running_full_opt_ = false;
+        }
+      },
+      std::move(update), std::move(snapshot));
 }
 
 dyno::ErrorHandlingHooks FullGraph::indeterminantSystemHooks(
@@ -365,8 +387,14 @@ void FullGraph::optimizeImpl(
       },
       indeterminantSystemHooks(update));
 
+  // the weak-prior retry also failed: thrown (not fatal) so the pipeline
+  // shuts down gracefully and its outputs are still written (caught where the
+  // solve thread starts, in optimize)
   if (!is_smoother_ok) {
-    LOG(FATAL) << "Failed...";
+    throw std::runtime_error(
+        "Full graph: iSAM2 update failed after the weak-prior retry (" +
+        std::to_string(num_indeterminant_systems_) +
+        " indeterminant systems so far)");
   }
 
   LOG(INFO) << "ISAM2 result. Error before " << result.getErrorBefore()

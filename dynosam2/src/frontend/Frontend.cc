@@ -290,15 +290,23 @@ void Frontend::solveVisualOdometry(
     // re-associate tracks that optical flow lost (before triangulation, so
     // a merged track is not triangulated as a new landmark)
     if (debug_params_.enable_vio_matching) {
-      vi_frame->describe(describer_);
+      // descriptors for this keyframe's tracked keypoints (timed separately:
+      // it is outside frontend.vo.match_to_map)
+      {
+        utils::ChronoTimingStats describe_t("frontend.vo.describe");
+        vi_frame->describe(describer_);
+      }
       std::unordered_map<dyno::TrackletId, dyno::TrackletId> merged_lmks;
       // (map_matching is set whenever matching ran, also when it re-found
       // nothing)
       VioMapMatchingResult& result = map_matching.emplace();
       matchToVioMap(estimator, stager, image_container, vi_frame, merged_lmks,
                     result);
-      applyMapMatchMerges(estimator, stager, vi_frame, merged_lmks, features,
-                          geometry, correspondences_set);
+      {
+        utils::ChronoTimingStats merge_t("frontend.vo.apply_merges");
+        applyMapMatchMerges(estimator, stager, vi_frame, merged_lmks, features,
+                            geometry, correspondences_set);
+      }
     }
 
     // initlaise new points in the map by attempting to triangulate points
