@@ -1,3 +1,4 @@
---use_fullgraph=false
+--use_fullgraph=true
 --estimate_dynamic_objects=true
 --log_trajectories=false
+--enable_vio_matching=true

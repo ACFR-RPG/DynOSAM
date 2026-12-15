@@ -27,7 +27,8 @@ def run_sequnce(path, name, data_loader_num, *args, **kwargs):
 
     additional_args = [
         "--data_provider_type={}".format(data_loader_num),
-        "--v=30"
+        "--v=30",
+        "--log_trajectories=true"
     ]
 
 
