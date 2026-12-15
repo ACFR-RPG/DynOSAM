@@ -133,7 +133,7 @@ class FullGraph : public States<FullGraphState>, public LandmarkMap {
  private:
   /// The solve (own thread): iSAM2 update, write-back, recovery
   void optimizeImpl(IncrementalUpdate update,
-                    TrajectoryRecovery::Input trajectory);
+                    TrajectoryRecovery::AbsRelPoseTrajectory snapshot);
 
   /// Handles iSAM2's indeterminant-system exception in a solve of update: a
   /// weak prior on the variable it names, counted (see the .cc for why)
@@ -143,7 +143,8 @@ class FullGraph : public States<FullGraphState>, public LandmarkMap {
   /// On the solve thread, after the iSAM2 update: recovers every frame of the
   /// snapshot (the VIO trajectory when the solve started) with the
   /// full-graph keyframes as the corrections, into sync_result_
-  void recoverTrajectory(TrajectoryRecovery::Input snapshot);
+  void recoverTrajectory(
+      const TrajectoryRecovery::AbsRelPoseTrajectory& snapshot);
 
   /// Bringing a solve's result into the VIO graph takes two steps:
   ///  - recovery (solve thread, recoverTrajectory): every frame of the

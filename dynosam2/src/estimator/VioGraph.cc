@@ -796,14 +796,14 @@ void VioGraphEstimator::optimize(dyno::FrameId frame_id,
 
   // Recover every frame from the anchor to the head: the window frames take
   // their BA pose, the regular frames between them are carried along
+  // (current, pre-BA, estimates as the trajectory)
   const TrajectoryRecovery::Result recovered = trajectory_recovery_->recover(
-      makeTrajectoryRecoveryInput(anchor_frame, head_frame, frames_to_use,
-                                  optimised_values, use_imu_factors));
-  for (const auto& [k0, pose_velocity] : recovered) {
-    setPose(k0, pose_velocity.pose);
-    setVelocity(k0, pose_velocity.velocity);
-    // state(k0).velocity_W = pose_velocity.velocity;
-    frames_affected.push_back(k0);
+      trajectory(anchor_frame, head_frame),
+      windowCorrections(frames_to_use, optimised_values, use_imu_factors));
+  for (const auto& entry : recovered) {
+    setPose(entry.frame_id, entry.data.pose);
+    setVelocity(entry.frame_id, entry.data.velocity);
+    frames_affected.push_back(entry.frame_id);
   }
 
   for (dyno::TrackletId id : tracklets_with_update) {
@@ -813,62 +813,44 @@ void VioGraphEstimator::optimize(dyno::FrameId frame_id,
   }
 }
 
-TrajectoryRecovery::Input VioGraph::trajectoryRecoveryInput(
+TrajectoryRecovery::AbsRelPoseTrajectory VioGraph::trajectory(
     dyno::FrameId first_frame, dyno::FrameId last_frame) {
-  TrajectoryRecovery::Input input;
-
-  // every frame in the range, at its current pose
+  TrajectoryRecovery::AbsRelPoseTrajectory trajectory;
   for (dyno::FrameId k0 = first_frame; k0 <= last_frame; k0++) {
     const VioGraphState& vio_state = state(k0);
-    TrajectoryRecovery::Frame frame;
-    frame.X_W = getPose(k0);
-    frame.v_W = vio_state.velocity_W;
-    frame.timestamp = vio_state.timestamp;
-    if (k0 > first_frame) {
-      // frontend relative pose T_ij into k0, expressed in i
-      const RelativePoseError::Ptr rel_pose =
-          getFramePtr(k0)->getRelativePose();
-      CHECK(rel_pose);
-      frame.relative.emplace(rel_pose->deltaXij(), dyno::ReferenceFrame::LOCAL,
-                             rel_pose->from(), k0);
+    TrajectoryRecovery::AbsRelPose abs_rel_pose;
+    abs_rel_pose.X_W = getPose(k0);
+    abs_rel_pose.v_W = vio_state.velocity_W;
+    // frontend relative pose T_ij into k0, expressed in i (none for the
+    // system's first frame; unused for the range's first frame)
+    if (const RelativePoseError::Ptr rel_pose =
+            getFramePtr(k0)->getRelativePose()) {
+      abs_rel_pose.relative.emplace(rel_pose->deltaXij(),
+                                    dyno::ReferenceFrame::LOCAL,
+                                    rel_pose->from(), k0);
     }
-    input.frames[k0] = frame;
+    trajectory.insert(k0, vio_state.timestamp, abs_rel_pose);
   }
-
-  // the frame before the range, for the first frame's finite-difference
-  // velocity
-  VioGraphState* previous_state{nullptr};
-  if (stateByAge(first_frame, 1, previous_state)) {
-    TrajectoryRecovery::Frame previous;
-    previous.X_W = previous_state->pose_W;
-    previous.v_W = previous_state->velocity_W;
-    previous.timestamp = previous_state->timestamp;
-    input.previous.emplace(previous_state->frame_id, previous);
-  }
-  return input;
+  return trajectory;
 }
 
-TrajectoryRecovery::Input VioGraphEstimator::makeTrajectoryRecoveryInput(
-    dyno::FrameId anchor_frame, dyno::FrameId head_frame,
+TrajectoryRecovery::Corrections VioGraphEstimator::windowCorrections(
     const std::vector<dyno::FrameId>& window_frames,
     const gtsam::Values& optimised_values, bool use_imu_factors) {
-  // every frame from the anchor to the head, at its current (pre-BA) pose
-  TrajectoryRecovery::Input input =
-      trajectoryRecoveryInput(anchor_frame, head_frame);
-
   // the window frames' BA poses, and on the IMU path their BA velocities
   // (the angular part is not estimated: kept as it is)
+  TrajectoryRecovery::Corrections corrections;
   for (dyno::FrameId k0 : window_frames) {
-    input.corrected_poses[k0] =
+    corrections.poses[k0] =
         optimised_values.at<gtsam::Pose3>(gtsam::Symbol('x', k0));
     const gtsam::Symbol velocity_sym('v', k0);
     if (use_imu_factors && optimised_values.exists(velocity_sym)) {
       Velocity3 v_W = state(k0).velocity_W;
       v_W.linear = optimised_values.at<gtsam::Vector3>(velocity_sym);
-      input.corrected_velocities[k0] = v_W;
+      corrections.velocities[k0] = v_W;
     }
   }
-  return input;
+  return corrections;
 }
 
 }  // namespace dyno2

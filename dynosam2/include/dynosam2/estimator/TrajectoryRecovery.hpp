@@ -5,9 +5,9 @@
 #include <map>
 #include <memory>
 #include <optional>
-#include <utility>
 
 #include "dynosam2/common/Types.hpp"
+#include "dynosam_common/Trajectories.hpp"
 #include "dynosam_common/Types.hpp"
 
 namespace dyno2 {
@@ -39,9 +39,11 @@ using RelativePose3 = dyno::HeavyReferenceFrameValue<gtsam::Pose3>;
  * With the poses fixed the velocity problem is also linear (one small sparse
  * solve, no iterations).
  *
- * Frames are given in order (FrameId and timestamp strictly increasing). The
- * first frame must be corrected: neither caller recovers frames before the
- * oldest corrected one.
+ * Inputs: the trajectory to recover (AbsRelPoseTrajectory: each frame's
+ * current estimate and its frontend relative pose, in order, timestamps
+ * strictly increasing) and the corrections (Corrections: corrected poses and
+ * optionally velocities for some of its frames). The first frame must be
+ * corrected: no caller recovers frames before the oldest corrected one.
  */
 class TrajectoryRecovery {
  public:
@@ -59,12 +61,14 @@ class TrajectoryRecovery {
     VelocityMethod velocity_method = VelocityMethod::kFiniteDifference;
   };
 
-  struct Frame {
-    //! current (uncorrected) pose
+  //! A frame's absolute pose (its current estimate, before the corrections)
+  //! and its relative pose (how the frontend measured it from an earlier
+  //! frame)
+  struct AbsRelPose {
+    //! current pose
     gtsam::Pose3 X_W;
     //! current velocity (world frame)
     Velocity3 v_W;
-    dyno::Timestamp timestamp{0};
     //! frontend relative pose into this frame j: T_ij = X_W_i^-1 * X_W_j,
     //! the pose of j expressed in i (RelativePoseError::deltaXij), with
     //! from() = i, to() = j and reference frame LOCAL. i is usually j - 1.
@@ -73,49 +77,52 @@ class TrajectoryRecovery {
     std::optional<RelativePose3> relative;
   };
 
-  struct Input {
-    //! every frame to recover, by FrameId (so in order)
-    std::map<dyno::FrameId, Frame> frames;
-    //! corrected poses, for some of those frames (at least the first)
-    std::map<dyno::FrameId, gtsam::Pose3> corrected_poses;
-    //! optional corrected velocities (e.g. the BA's on the IMU path); kept
-    //! as given
-    std::map<dyno::FrameId, Velocity3> corrected_velocities;
-    //! the frame just before the range (not recovered): lets the first frame
-    //! get a finite-difference velocity. Without it, the first frame keeps
-    //! its current velocity unless a corrected one is given
-    std::optional<std::pair<dyno::FrameId, Frame>> previous;
+  //! Every frame to recover, in order (with its timestamp)
+  using AbsRelPoseTrajectory = dyno::Trajectory<AbsRelPose>;
+
+  //! Corrected states for some frames of the trajectory (at least the first)
+  struct Corrections {
+    std::map<dyno::FrameId, gtsam::Pose3> poses;
+    //! optional (e.g. the BA's on the IMU path); kept as given
+    std::map<dyno::FrameId, Velocity3> velocities;
   };
 
-  using Result = std::map<dyno::FrameId, PoseVelocity3>;
+  //! Recovered pose and velocity of every frame of the trajectory
+  using Result = dyno::Trajectory<PoseVelocity3>;
 
   TrajectoryRecovery() = default;
   explicit TrajectoryRecovery(const Params& params) : params_(params) {}
   virtual ~TrajectoryRecovery() = default;
 
-  /// Recovered pose and velocity for every frame in input.frames
-  Result recover(const Input& input) const;
+  /// Recovered pose and velocity for every frame of trajectory. A frame
+  /// without a corrected velocity gets the finite difference from the frame
+  /// before it; the first frame (nothing before it) keeps its own
+  Result recover(const AbsRelPoseTrajectory& trajectory,
+                 const Corrections& corrections) const;
 
   const Params& params() const { return params_; }
 
  protected:
-  /// Stage 1: recovered pose for every frame in input.frames. Corrected
+  /// Stage 1: recovered pose for every frame of trajectory. Corrected
   /// frames must come out at their corrected pose (PGO: to within its prior)
   virtual std::map<dyno::FrameId, gtsam::Pose3> recoverPoses(
-      const Input& input) const = 0;
+      const AbsRelPoseTrajectory& trajectory,
+      const Corrections& corrections) const = 0;
 
  private:
   /// Checks the assumptions listed in the class comment
-  static void checkInput(const Input& input);
+  static void checkInput(const AbsRelPoseTrajectory& trajectory,
+                         const Corrections& corrections);
 
   /// Stage 2, finite difference (angular velocity in both methods)
   Result finiteDifferenceVelocities(
-      const Input& input,
+      const AbsRelPoseTrajectory& trajectory, const Corrections& corrections,
       const std::map<dyno::FrameId, gtsam::Pose3>& poses) const;
 
   /// Stage 2, WNOA: replaces the linear velocity of every frame without a
   /// corrected velocity
-  void smoothLinearVelocities(const Input& input, Result& result) const;
+  void smoothLinearVelocities(const Corrections& corrections,
+                              Result& result) const;
 
   Params params_;
 };
@@ -144,7 +151,8 @@ class PgoTrajectoryRecovery : public TrajectoryRecovery {
 
  protected:
   std::map<dyno::FrameId, gtsam::Pose3> recoverPoses(
-      const Input& input) const override;
+      const AbsRelPoseTrajectory& trajectory,
+      const Corrections& corrections) const override;
 
  private:
   PgoParams pgo_params_;
@@ -173,7 +181,8 @@ class InterpolationTrajectoryRecovery : public TrajectoryRecovery {
 
  protected:
   std::map<dyno::FrameId, gtsam::Pose3> recoverPoses(
-      const Input& input) const override;
+      const AbsRelPoseTrajectory& trajectory,
+      const Corrections& corrections) const override;
 };
 
 }  // namespace dyno2

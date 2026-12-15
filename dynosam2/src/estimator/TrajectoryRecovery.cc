@@ -18,107 +18,104 @@ namespace dyno2 {
 // --- TrajectoryRecovery ------------------------------------------------------
 
 TrajectoryRecovery::Result TrajectoryRecovery::recover(
-    const Input& input) const {
-  checkInput(input);
+    const AbsRelPoseTrajectory& trajectory,
+    const Corrections& corrections) const {
+  checkInput(trajectory, corrections);
 
   // stage 1: poses (the method's own)
-  const std::map<dyno::FrameId, gtsam::Pose3> poses = recoverPoses(input);
-  CHECK_EQ(poses.size(), input.frames.size());
+  const std::map<dyno::FrameId, gtsam::Pose3> poses =
+      recoverPoses(trajectory, corrections);
+  CHECK_EQ(poses.size(), trajectory.size());
   // (to within the PGO's tight prior)
-  for (const auto& [frame_id, X_W_corrected] : input.corrected_poses) {
+  for (const auto& [frame_id, X_W_corrected] : corrections.poses) {
     CHECK(poses.at(frame_id).equals(X_W_corrected, 1e-4))
         << "Corrected frame " << frame_id << " did not keep its pose";
   }
 
   // stage 2: velocities, poses fixed
-  Result result = finiteDifferenceVelocities(input, poses);
+  Result result = finiteDifferenceVelocities(trajectory, corrections, poses);
   if (params_.velocity_method == VelocityMethod::kWnoa) {
-    smoothLinearVelocities(input, result);
+    smoothLinearVelocities(corrections, result);
   }
   return result;
 }
 
-void TrajectoryRecovery::checkInput(const Input& input) {
-  CHECK(!input.frames.empty());
+void TrajectoryRecovery::checkInput(const AbsRelPoseTrajectory& trajectory,
+                                    const Corrections& corrections) {
+  CHECK(!trajectory.empty());
 
   // relative poses are T_ij into their own frame j, expressed in i
-  for (const auto& [frame_id, frame] : input.frames) {
-    if (frame.relative) {
-      CHECK_EQ(frame.relative->to(), frame_id)
+  for (const auto& entry : trajectory) {
+    const dyno::FrameId frame_id = entry.frame_id;
+    const std::optional<RelativePose3>& relative = entry.data.relative;
+    if (relative) {
+      CHECK_EQ(relative->to(), frame_id)
           << "Relative pose stored at frame " << frame_id << " is into frame "
-          << frame.relative->to();
-      CHECK_LT(frame.relative->from(), frame_id);
-      CHECK(frame.relative->origin() == dyno::ReferenceFrame::LOCAL)
+          << relative->to();
+      CHECK_LT(relative->from(), frame_id);
+      CHECK(relative->origin() == dyno::ReferenceFrame::LOCAL)
           << "Relative pose into frame " << frame_id
           << " must be expressed in its from() frame (LOCAL)";
     }
   }
 
   // the range starts at a corrected frame
-  const dyno::FrameId first_frame = input.frames.begin()->first;
-  CHECK(input.corrected_poses.count(first_frame))
+  const dyno::FrameId first_frame = trajectory.minFrame();
+  CHECK(corrections.poses.count(first_frame))
       << "First frame " << first_frame << " to recover is not corrected";
 
   // corrections only for frames in the range
-  for (const auto& [frame_id, X_W] : input.corrected_poses) {
-    CHECK(input.frames.count(frame_id))
+  for (const auto& [frame_id, X_W] : corrections.poses) {
+    CHECK(trajectory.exists(frame_id))
         << "Corrected pose for frame " << frame_id << " outside the range";
   }
-  for (const auto& [frame_id, v_W] : input.corrected_velocities) {
-    CHECK(input.frames.count(frame_id))
+  for (const auto& [frame_id, v_W] : corrections.velocities) {
+    CHECK(trajectory.exists(frame_id))
         << "Corrected velocity for frame " << frame_id << " outside the range";
   }
 
-  // timestamps strictly increase, including from the previous frame
+  // timestamps strictly increase
   std::optional<dyno::Timestamp> last_timestamp;
-  if (input.previous) {
-    CHECK_LT(input.previous->first, first_frame);
-    last_timestamp = input.previous->second.timestamp;
-  }
-  for (const auto& [frame_id, frame] : input.frames) {
+  for (const auto& entry : trajectory) {
     if (last_timestamp) {
-      CHECK_GT(frame.timestamp, *last_timestamp)
-          << "Timestamps must increase (frame " << frame_id << ")";
+      CHECK_GT(entry.timestamp, *last_timestamp)
+          << "Timestamps must increase (frame " << entry.frame_id << ")";
     }
-    last_timestamp = frame.timestamp;
+    last_timestamp = entry.timestamp;
   }
 }
 
 TrajectoryRecovery::Result TrajectoryRecovery::finiteDifferenceVelocities(
-    const Input& input,
+    const AbsRelPoseTrajectory& trajectory, const Corrections& corrections,
     const std::map<dyno::FrameId, gtsam::Pose3>& poses) const {
   Result result;
 
-  // the pose before the current frame: the previous frame (not recovered)
-  // for the first frame, then the recovered pose of the frame before
+  // the recovered pose (and timestamp) of the frame before the current one
   std::optional<std::pair<gtsam::Pose3, dyno::Timestamp>> before;
-  if (input.previous) {
-    before.emplace(input.previous->second.X_W,
-                   input.previous->second.timestamp);
-  }
 
-  for (const auto& [frame_id, frame] : input.frames) {
-    PoseVelocity3& state = result[frame_id];
-    state.pose = poses.at(frame_id);
+  for (const auto& entry : trajectory) {
+    PoseVelocity3 state;
+    state.pose = poses.at(entry.frame_id);
 
     // corrected velocity if given, else constant velocity from k-1 to k,
     // else (first frame, nothing before it) the current velocity
-    auto corrected_it = input.corrected_velocities.find(frame_id);
-    if (corrected_it != input.corrected_velocities.end()) {
+    auto corrected_it = corrections.velocities.find(entry.frame_id);
+    if (corrected_it != corrections.velocities.end()) {
       state.velocity = corrected_it->second;
     } else if (before) {
       state.velocity = computeWorldVelocity(before->first, state.pose,
-                                            frame.timestamp - before->second);
+                                            entry.timestamp - before->second);
     } else {
-      state.velocity = frame.v_W;
+      state.velocity = entry.data.v_W;
     }
 
-    before.emplace(state.pose, frame.timestamp);
+    result.insert(entry.frame_id, entry.timestamp, state);
+    before.emplace(state.pose, entry.timestamp);
   }
   return result;
 }
 
-void TrajectoryRecovery::smoothLinearVelocities(const Input& input,
+void TrajectoryRecovery::smoothLinearVelocities(const Corrections& corrections,
                                                 Result& result) const {
   // WNOA (constant-velocity) prior between consecutive frames i -> j,
   // dt = t_j - t_i, on each axis of the world-frame position p and linear
@@ -152,11 +149,11 @@ void TrajectoryRecovery::smoothLinearVelocities(const Input& input,
   // free velocities: every frame without a corrected velocity
   std::vector<dyno::FrameId> frame_ids;
   std::map<dyno::FrameId, int> free_index;
-  for (const auto& [frame_id, frame] : input.frames) {
-    frame_ids.push_back(frame_id);
-    if (!input.corrected_velocities.count(frame_id)) {
+  for (const auto& entry : result) {
+    frame_ids.push_back(entry.frame_id);
+    if (!corrections.velocities.count(entry.frame_id)) {
       const int index = static_cast<int>(free_index.size());
-      free_index[frame_id] = index;
+      free_index[entry.frame_id] = index;
     }
   }
   // nothing to solve, or a single frame (no constraint): keep stage 2's
@@ -173,8 +170,7 @@ void TrajectoryRecovery::smoothLinearVelocities(const Input& input,
   for (size_t n = 1; n < frame_ids.size(); n++) {
     const dyno::FrameId frame_i = frame_ids[n - 1];
     const dyno::FrameId frame_j = frame_ids[n];
-    const double dt =
-        input.frames.at(frame_j).timestamp - input.frames.at(frame_i).timestamp;
+    const double dt = result.timeAt(frame_j) - result.timeAt(frame_i);
 
     // information of one axis (Q^-1)
     Eigen::Matrix2d Q;
@@ -206,7 +202,7 @@ void TrajectoryRecovery::smoothLinearVelocities(const Input& input,
           triplets.emplace_back(row, col_it->second, H(p, q));
         } else {
           const Eigen::Vector3d& v_known =
-              input.corrected_velocities.at(pair[q]).linear;
+              corrections.velocities.at(pair[q]).linear;
           b.row(row) -= H(p, q) * v_known.transpose();
         }
       }
@@ -228,9 +224,10 @@ void TrajectoryRecovery::smoothLinearVelocities(const Input& input,
 // --- PgoTrajectoryRecovery ---------------------------------------------------
 
 std::map<dyno::FrameId, gtsam::Pose3> PgoTrajectoryRecovery::recoverPoses(
-    const Input& input) const {
-  const dyno::FrameId first_frame = input.frames.begin()->first;
-  const dyno::FrameId last_corrected = input.corrected_poses.rbegin()->first;
+    const AbsRelPoseTrajectory& trajectory,
+    const Corrections& corrections) const {
+  const dyno::FrameId first_frame = trajectory.minFrame();
+  const dyno::FrameId last_corrected = corrections.poses.rbegin()->first;
 
   // TODO: covariances from estimation
   const gtsam::SharedNoiseModel relative_noise_model =
@@ -241,7 +238,9 @@ std::map<dyno::FrameId, gtsam::Pose3> PgoTrajectoryRecovery::recoverPoses(
   // the PGO up to the last corrected frame: between factors on the relative
   // poses, priors on the corrected poses, current poses as initial values
   BaProblemInterface problem;
-  for (const auto& [frame_id, frame] : input.frames) {
+  for (const auto& entry : trajectory) {
+    const dyno::FrameId frame_id = entry.frame_id;
+    const AbsRelPose& frame = entry.data;
     if (frame_id > last_corrected) {
       break;
     }
@@ -258,8 +257,8 @@ std::map<dyno::FrameId, gtsam::Pose3> PgoTrajectoryRecovery::recoverPoses(
           gtsam::Symbol('x', frame_i), sym, T_ij, relative_noise_model));
     }
 
-    auto corrected_it = input.corrected_poses.find(frame_id);
-    if (corrected_it != input.corrected_poses.end()) {
+    auto corrected_it = corrections.poses.find(frame_id);
+    if (corrected_it != corrections.poses.end()) {
       problem.addPrior<gtsam::Pose3>(sym, corrected_it->second,
                                      prior_noise_model);
     }
@@ -276,7 +275,9 @@ std::map<dyno::FrameId, gtsam::Pose3> PgoTrajectoryRecovery::recoverPoses(
   // read back; the frames after the last corrected one are chained forward
   // with the relative poses
   std::map<dyno::FrameId, gtsam::Pose3> poses;
-  for (const auto& [frame_id, frame] : input.frames) {
+  for (const auto& entry : trajectory) {
+    const dyno::FrameId frame_id = entry.frame_id;
+    const AbsRelPose& frame = entry.data;
     if (frame_id <= last_corrected) {
       poses[frame_id] =
           optimised.at<gtsam::Pose3>(gtsam::Symbol('x', frame_id));
@@ -297,30 +298,34 @@ std::map<dyno::FrameId, gtsam::Pose3> PgoTrajectoryRecovery::recoverPoses(
 // --- InterpolationTrajectoryRecovery -----------------------------------------
 
 std::map<dyno::FrameId, gtsam::Pose3>
-InterpolationTrajectoryRecovery::recoverPoses(const Input& input) const {
+InterpolationTrajectoryRecovery::recoverPoses(
+    const AbsRelPoseTrajectory& trajectory,
+    const Corrections& corrections) const {
   std::map<dyno::FrameId, gtsam::Pose3> poses;
 
   // rigid candidate: frame k carried along with corrected frame a
-  auto candidate = [&input](dyno::FrameId frame_a, const gtsam::Pose3& X_W_k) {
-    const gtsam::Pose3& X_W_a = input.frames.at(frame_a).X_W;
-    const gtsam::Pose3& X_W_a_corrected = input.corrected_poses.at(frame_a);
+  auto candidate = [&](dyno::FrameId frame_a, const gtsam::Pose3& X_W_k) {
+    const gtsam::Pose3& X_W_a = trajectory.at(frame_a).X_W;
+    const gtsam::Pose3& X_W_a_corrected = corrections.poses.at(frame_a);
     return X_W_a_corrected * (X_W_a.inverse() * X_W_k);
   };
 
   // one pass in frame order, tracking the corrected frames on either side
-  auto next_corrected = input.corrected_poses.begin();
+  auto next_corrected = corrections.poses.begin();
   std::optional<dyno::FrameId> prev_corrected;
 
-  for (const auto& [frame_id, frame] : input.frames) {
+  for (const auto& entry : trajectory) {
+    const dyno::FrameId frame_id = entry.frame_id;
+    const AbsRelPose& frame = entry.data;
     // move the corrected neighbours along
-    while (next_corrected != input.corrected_poses.end() &&
+    while (next_corrected != corrections.poses.end() &&
            next_corrected->first < frame_id) {
       prev_corrected = next_corrected->first;
       ++next_corrected;
     }
 
     // corrected frame: its corrected pose
-    if (next_corrected != input.corrected_poses.end() &&
+    if (next_corrected != corrections.poses.end() &&
         next_corrected->first == frame_id) {
       poses[frame_id] = next_corrected->second;
       continue;
@@ -332,7 +337,7 @@ InterpolationTrajectoryRecovery::recoverPoses(const Input& input) const {
     const gtsam::Pose3 A = candidate(frame_a, frame.X_W);
 
     // after the last corrected frame: rigid with it
-    if (next_corrected == input.corrected_poses.end()) {
+    if (next_corrected == corrections.poses.end()) {
       poses[frame_id] = A;
       continue;
     }
@@ -340,9 +345,9 @@ InterpolationTrajectoryRecovery::recoverPoses(const Input& input) const {
     // between a and b: blend the two candidates by time
     const dyno::FrameId frame_b = next_corrected->first;
     const gtsam::Pose3 B = candidate(frame_b, frame.X_W);
-    const double t_a = input.frames.at(frame_a).timestamp;
-    const double t_b = input.frames.at(frame_b).timestamp;
-    const double s = (frame.timestamp - t_a) / (t_b - t_a);
+    const double t_a = trajectory.timeAt(frame_a);
+    const double t_b = trajectory.timeAt(frame_b);
+    const double s = (entry.timestamp - t_a) / (t_b - t_a);
 
     // rotation and translation separately (SLERP, lerp): not Pose3's own
     // interpolation, which follows the SE(3) geodesic and couples the two

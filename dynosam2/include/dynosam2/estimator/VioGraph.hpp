@@ -56,11 +56,10 @@ class VioGraph : public BaGraphStates<VioGraphState> {
   void initaliseStates(ViFrame::Ptr frame, const gtsam::Pose3& pose,
                        const Velocity3& velocity_W);
 
-  /// Frames first_frame..last_frame at their current poses (with relative
-  /// poses and the frame before the range) as a trajectory recovery problem;
-  /// the caller adds the corrections
-  TrajectoryRecovery::Input trajectoryRecoveryInput(dyno::FrameId first_frame,
-                                                    dyno::FrameId last_frame);
+  /// Frames first_frame..last_frame as a trajectory to recover: their
+  /// current pose, velocity and timestamp, and their frontend relative pose
+  TrajectoryRecovery::AbsRelPoseTrajectory trajectory(dyno::FrameId first_frame,
+                                                      dyno::FrameId last_frame);
 
   inline ViFrame::Ptr getFramePtr(dyno::FrameId frame_id) const {
     return this->getFrameAs<ViFrame>(
@@ -235,10 +234,9 @@ class VioGraphEstimator : public VioGraph, public BaProblemInterface {
                               size_t max_observers, gtsam::Values& values,
                               gtsam::NonlinearFactorGraph& graph) const;
 
-  /// The window frames from the BA plus every frame between them, as a
-  /// trajectory recovery problem (frames anchor..head, current poses)
-  TrajectoryRecovery::Input makeTrajectoryRecoveryInput(
-      dyno::FrameId anchor_frame, dyno::FrameId head_frame,
+  /// The window frames' BA poses (and, on the IMU path, BA linear
+  /// velocities) as corrections for the trajectory recovery
+  TrajectoryRecovery::Corrections windowCorrections(
       const std::vector<dyno::FrameId>& window_frames,
       const gtsam::Values& optimised_values, bool use_imu_factors);
 
