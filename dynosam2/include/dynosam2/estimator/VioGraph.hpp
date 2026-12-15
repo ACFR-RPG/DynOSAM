@@ -72,6 +72,16 @@ class VioGraph : public BaGraphStates<VioGraphState> {
   /// @param pose
   void setPose(dyno::FrameId frame_id, const gtsam::Pose3& pose);
   void setVelocity(dyno::FrameId frame_id, const Velocity3& velocity_W);
+  void setBias(dyno::FrameId frame_id, const ImuError::Bias& bias);
+
+  /**
+   * @brief The frames' IMU preintegrations merged over frame_a -> frame_b
+   * (frames frame_a+1 .. frame_b each hold their own k-1 -> k interval), or
+   * nullptr if any frame in between has none.
+   */
+  ImuError::Ptr mergedImuError(dyno::FrameId frame_a,
+                               dyno::FrameId frame_b) const;
+
   void setVelocityFromPose(dyno::FrameId frame_id);
 
   const VioGraphState& getVioState(dyno::FrameId frame_id) const;
@@ -206,14 +216,6 @@ class VioGraphEstimator : public VioGraph, public BaProblemInterface {
   void addImuFactors(const std::vector<dyno::FrameId>& frames,
                      gtsam::Values& values,
                      gtsam::NonlinearFactorGraph& graph) const;
-
-  /**
-   * @brief The frames' IMU preintegrations merged over frame_a -> frame_b
-   * (frames frame_a+1 .. frame_b each hold their own k-1 -> k interval), or
-   * nullptr if any frame in between has none.
-   */
-  ImuError::Ptr mergedImuError(dyno::FrameId frame_a,
-                               dyno::FrameId frame_b) const;
 
   /**
    * @brief Noise of the prior that holds the oldest window frame's pose fixed.

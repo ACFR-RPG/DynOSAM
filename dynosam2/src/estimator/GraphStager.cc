@@ -167,6 +167,18 @@ void VioStager::commit(FullGraph& full_graph) const {
       update.landmarks.emplace(tid, graph_.getLandmark(tid));
     }
   }
+  // the keyframe itself, observed or not (on the IMU path it always enters
+  // the full graph, linked to the previous full-graph keyframe)
+  update.keyframe = frame_id_;
+  update.keyframe_states.emplace(frame_id_, graph_.getVioState(frame_id_));
+  if (graph_.usingImu()) {
+    update.with_imu = true;
+    const std::optional<dyno::FrameId> previous = full_graph.lastKeyframe();
+    if (previous && *previous < frame_id_) {
+      update.imu_from = *previous;
+      update.imu = graph_.mergedImuError(*previous, frame_id_);
+    }
+  }
   full_graph.addVioUpdate(update);
 }
 

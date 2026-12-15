@@ -85,6 +85,10 @@ void VioGraph::setVelocity(dyno::FrameId frame_id,
   this->state(frame_id).velocity_W = velocity_W;
 }
 
+void VioGraph::setBias(dyno::FrameId frame_id, const ImuError::Bias& bias) {
+  this->state(frame_id).bias = bias;
+}
+
 void VioGraph::setVelocityFromPose(dyno::FrameId frame_id) {
   VioGraphState& current_state = this->state(frame_id);
   setStateVelocityFromPose(current_state);
@@ -441,8 +445,8 @@ gtsam::SharedNoiseModel VioGraphEstimator::fixedPoseNoise(
   return gtsam::noiseModel::Gaussian::Covariance(cov);
 }
 
-ImuError::Ptr VioGraphEstimator::mergedImuError(dyno::FrameId frame_a,
-                                                dyno::FrameId frame_b) const {
+ImuError::Ptr VioGraph::mergedImuError(dyno::FrameId frame_a,
+                                       dyno::FrameId frame_b) const {
   CHECK_LT(frame_a, frame_b);
   ImuError::Ptr merged;
   for (dyno::FrameId k = frame_a + 1; k <= frame_b; k++) {

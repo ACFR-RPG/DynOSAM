@@ -1,10 +1,12 @@
 #include "dynosam2/estimator/FullGraph.hpp"
 
 #include <gtsam/inference/Symbol.h>
+#include <gtsam/navigation/CombinedImuFactor.h>
 #include <gtsam/nonlinear/ISAM2Result.h>
 #include <gtsam/slam/BetweenFactor.h>
 #include <gtsam/slam/StereoFactor.h>
 
+#include "dynosam_common/Exceptions.hpp"
 #include "dynosam_common/utils/TimingStats.hpp"
 #include "dynosam_opt/FactorGraphTools.hpp"
 #include "dynosam_opt/IncrementalOptimization.hpp"
@@ -38,72 +40,117 @@ FullGraph::~FullGraph() {
 }
 
 void FullGraph::addVioUpdate(const VioFullGraphUpdate& vio_update) {
-  const bool is_initalised = !states_.empty();
+  // Queue only. Commits happen every frame, also while a solve runs, and the
+  // solve thread uses the states, landmark map and iSAM2: changing those here
+  // was a data race (e.g. inserting into the landmark flat map can move every
+  // element while the solve thread writes optimised values into it)
+  if (last_keyframe_) {
+    CHECK_GT(vio_update.keyframe, *last_keyframe_);
+  }
+  queued_vio_updates_.push_back(vio_update);
+  last_keyframe_ = vio_update.keyframe;
+  num_keyframes_committed_++;
 
-  std::unordered_set<dyno::FrameId> involved_frames;
+  // ask for a solve once there are a few keyframes
+  if (num_keyframes_committed_ > 3) {
+    needs_full_graph_opt_ = true;
+  }
+}
+
+void FullGraph::applyVioUpdate(const VioFullGraphUpdate& vio_update,
+                               IncrementalUpdate& update) {
+  // 1. A new keyframe: VIO keyframe ids increase monotonically
+  const dyno::FrameId keyframe = vio_update.keyframe;
+  const bool is_first_keyframe = states_.empty();
+  if (!is_first_keyframe) {
+    CHECK_GT(keyframe, currentFrameId());
+  }
+  with_imu_ = vio_update.with_imu;
+  const VioGraphState& keyframe_state = vio_update.keyframe_states.at(keyframe);
+  const gtsam::Symbol x_sym('x', keyframe), v_sym('v', keyframe),
+      b_sym('b', keyframe);
+
+  // 2. Its state, from the VIO estimate: pose, and with IMU velocity and bias
+  states_[keyframe].vio_state.emplace(keyframe_state);
+  update.new_states.vo.push_back(keyframe);
+  update.new_values.insert(x_sym, keyframe_state.pose_W);
+  if (with_imu_) {
+    update.new_values.insert(v_sym, keyframe_state.velocity_W.linear);
+    update.new_values.insert(b_sym, keyframe_state.bias);
+  }
+
+  if (is_first_keyframe) {
+    // 3. First keyframe: priors fixing the gauge (pose tight; with IMU,
+    // velocity and bias weak)
+    update.new_factors.addPrior<gtsam::Pose3>(
+        x_sym, keyframe_state.pose_W,
+        gtsam::noiseModel::Isotropic::Sigma(6u, 0.00001));
+    if (with_imu_) {
+      // weak, at the VIO estimate (hand-set sigmas: velocity as the window's
+      // prior, bias loose)
+      update.new_factors.addPrior<gtsam::Vector3>(
+          v_sym, keyframe_state.velocity_W.linear,
+          gtsam::noiseModel::Isotropic::Sigma(3u, 0.3));
+      update.new_factors.addPrior<ImuError::Bias>(
+          b_sym, keyframe_state.bias,
+          gtsam::noiseModel::Diagonal::Sigmas(
+              (gtsam::Vector6() << gtsam::Vector3::Constant(0.1),
+               gtsam::Vector3::Constant(0.01))
+                  .finished()));
+    }
+  } else if (with_imu_) {
+    // 4. With IMU: the IMU factor from the previous keyframe. Every frame
+    // carries its IMU measurements in VIO mode, so a missing link is a
+    // frontend failure
+    // (thrown, not CHECKed: the pipeline catches it and the node shuts down
+    // cleanly)
+    if (!vio_update.imu) {
+      DYNO_THROW_MSG(dyno::DynosamException)
+          << "No IMU link into full-graph keyframe " << keyframe
+          << " in VIO mode (frontend failure)";
+    }
+    const dyno::FrameId from = vio_update.imu->from();
+    CHECK(vio_update.imu_from && *vio_update.imu_from == from);
+    CHECK_EQ(vio_update.imu->to(), keyframe);
+    CHECK(stateExists(from));
+    update.new_factors.emplace_shared<gtsam::CombinedImuFactor>(
+        gtsam::Symbol('x', from), gtsam::Symbol('v', from), x_sym, v_sym,
+        gtsam::Symbol('b', from), b_sym, vio_update.imu->getPim());
+  }
+
+  // 5. Measurement factors: only at keyframes in the full graph (this one or
+  // earlier ones); any other measurement is dropped
+  size_t num_dropped = 0;
   for (const VioFullGraphUpdate::Observation& observation :
        vio_update.observations) {
     const dyno::KeypointIdentifier& kpi = observation.kpi;
     const dyno::FrameId fid = kpi.frameId();
-    const auto state_it = vio_update.keyframe_states.find(fid);
-    CHECK(state_it != vio_update.keyframe_states.end())
-        << "No state for keyframe " << fid;
-    const VioGraphState& vio_state = state_it->second;
-
-    involved_frames.insert(fid);
-
-    auto [measurement, model] = observation.measurement;
-    model = dyno::factor_graph_tools::robustifyHuber(0.01, model);
-
-    const dyno::TrackletId& tid = kpi.trackletId();
-    const gtsam::Symbol pose_sym('x', fid);
-    const gtsam::Symbol lmk_sym('l', tid);
-
     if (!stateExists(fid)) {
-      FullGraphState full_state;
-      full_state.vio_state.emplace(vio_state);
-      states_[fid] = full_state;
-      update_.new_states.vo.push_back(fid);
+      num_dropped++;
+      continue;
     }
 
-    update_.new_factors.emplace_shared<GenericStereoFactor>(
-        measurement, model, pose_sym, lmk_sym, K_stereo_);
+    auto [measurement, model] = observation.measurement;
+    model = dyno::factor_graph_tools::robustifyCauchy(cauchy_k_, model);
+    const dyno::TrackletId tid = kpi.trackletId();
+    const gtsam::Symbol lmk_sym('l', tid);
+    update.new_factors.emplace_shared<GenericStereoFactor>(
+        measurement, model, gtsam::Symbol('x', fid), lmk_sym, K_stereo_);
 
+    // a landmark new to the full graph, with its initial value
     if (!this->landmarkExists(tid)) {
-      CHECK(!isam_->valueExists(lmk_sym) &&
-            !update_.new_values.exists(lmk_sym));
+      CHECK(!isam_->valueExists(lmk_sym) && !update.new_values.exists(lmk_sym));
       const auto lmk_it = vio_update.landmarks.find(tid);
       CHECK(lmk_it != vio_update.landmarks.end())
           << "No initial value for landmark " << tid;
-      const dyno::Landmark& m_W = lmk_it->second;
-      update_.new_values.insert(lmk_sym, m_W);
-      update_.new_lmks.push_back(kpi);
-      this->setLandmark(tid, m_W);
-    }
-
-    if (!isam_->valueExists(pose_sym) && !update_.new_values.exists(pose_sym)) {
-      update_.new_values.insert(pose_sym, vio_state.pose_W);
+      update.new_values.insert(lmk_sym, lmk_it->second);
+      update.new_lmks.push_back(kpi);
+      this->setLandmark(tid, lmk_it->second);
     }
   }
-
-  LOG(INFO) << "New states add full graph: "
-            << dyno::container_to_string(update_.new_states.vo);
-  LOG(INFO) << "Affected sates full graph: "
-            << dyno::container_to_string(involved_frames);
-
-  if (involved_frames.size() > 0) {
-    if (states_.size() > 3) {
-      needs_full_graph_opt_ = true;
-    }
-
-    if (!is_initalised) {
-      const dyno::FrameId frame_id = firstFrameId();
-      update_.new_factors.addPrior<gtsam::Pose3>(
-          gtsam::Symbol('x', frame_id),
-          vio_update.keyframe_states.at(frame_id).pose_W,
-          gtsam::noiseModel::Isotropic::Sigma(6u, 0.00001));
-    }
-  }
+  LOG(INFO) << "Full graph: new keyframe " << keyframe << " with "
+            << vio_update.observations.size() - num_dropped << " measurements ("
+            << num_dropped << " dropped)";
 }
 
 bool FullGraph::synchronise(VioGraph* vio_graph, const DoGraphPtrMap& do_graphs,
@@ -136,8 +183,17 @@ bool FullGraph::synchronise(VioGraph* vio_graph, const DoGraphPtrMap& do_graphs,
   VioGraphState* vio_state{nullptr};
   for (dyno::FrameId k0 = first_optimied_vio; k0 <= last_optimised_vio; k0++) {
     // a full-graph keyframe (the optimised ones)
-    if (getVioState(k0, vio_state)) {
-      input.corrected_poses[k0] = vio_state->pose_W;
+    if (!getVioState(k0, vio_state)) {
+      continue;
+    }
+    input.corrected_poses[k0] = vio_state->pose_W;
+    // IMU path: its linear velocity too (angular is not estimated: the VIO
+    // one is kept), and its bias goes straight to the VIO keyframe state
+    if (with_imu_) {
+      Velocity3 v_W = input.frames.at(k0).v_W;
+      v_W.linear = vio_state->velocity_W.linear;
+      input.corrected_velocities[k0] = v_W;
+      vio_graph->setBias(k0, vio_state->bias);
     }
   }
   const TrajectoryRecovery::Result recovered =
@@ -160,19 +216,26 @@ bool FullGraph::synchronise(VioGraph* vio_graph, const DoGraphPtrMap& do_graphs,
 }
 
 void FullGraph::optimize() {
+  // only called once the previous solve has finished: this join does not wait
+  CHECK(!is_running_full_opt_) << "Full graph solve started while one runs";
   if (full_graph_opt_thread_.joinable()) {
     full_graph_opt_thread_.join();
   }
+  // no solve runs: build this solve's update from the VIO updates committed
+  // since the last one
+  IncrementalUpdate update;
+  for (const VioFullGraphUpdate& vio_update : queued_vio_updates_) {
+    applyVioUpdate(vio_update, update);
+  }
+  queued_vio_updates_.clear();
   LOG(INFO) << "Starting Full Graph opt!";
-  // first make copy of update so other threads can freely add to the new one
-  IncrementalUpdate update = update_;
-  // mark which states are involved with the update
-  // involved_states_.push_back(update.involved_states);
-  // clear old update
-  update_ = IncrementalUpdate();
   is_running_full_opt_ = true;
+  // cleared here, not when the solve finishes: a keyframe committed during
+  // the solve asks for the next one
+  needs_full_graph_opt_ = false;
   // launch thread
-  full_graph_opt_thread_ = std::thread(&FullGraph::optimizeImpl, this, update);
+  full_graph_opt_thread_ =
+      std::thread(&FullGraph::optimizeImpl, this, std::move(update));
 }
 
 bool FullGraph::getVioState(const dyno::FrameId fid, VioGraphState*& state) {
@@ -184,6 +247,65 @@ bool FullGraph::getVioState(const dyno::FrameId fid, VioGraphState*& state) {
   return true;
 }
 
+dyno::ErrorHandlingHooks FullGraph::indeterminantSystemHooks(
+    const IncrementalUpdate& update) {
+  // iSAM2 can be brittle: a variable that is only weakly constrained (e.g. a
+  // landmark whose observations the robust loss almost ignores) makes the
+  // linear system indeterminant. iSAM2 has already added the update's factors
+  // and values when it throws, so the update cannot simply be skipped:
+  // instead a weak prior on that variable, at its current value, and the
+  // update is retried from the smoother's backup (IncrementalInterface).
+  // Counted and logged rather than ignored: frequent occurrences (e.g. from
+  // bad or too few map matches) indicate an unstable problem
+  dyno::ErrorHandlingHooks hooks("FullGraph");
+  hooks.handle_ils_exception = [this, &update](const gtsam::Values& values,
+                                               gtsam::Key key) {
+    num_indeterminant_systems_++;
+    const gtsam::Symbol symbol(key);
+    LOG(WARNING) << "Full graph: indeterminant system near "
+                 << dyno::DynosamKeyFormatter(key) << ", weak prior added ("
+                 << num_indeterminant_systems_ << " so far)";
+
+    // current value: from this update if the variable is new
+    const gtsam::Values& source =
+        update.new_values.exists(key) ? update.new_values : values;
+    dyno::ErrorHandlingHooks::HandleILSResult handled;
+    gtsam::NonlinearFactorGraph& priors = handled.pior_factors;
+    switch (symbol.chr()) {
+      case 'l':  // landmark (m)
+        priors.addPrior<gtsam::Point3>(
+            key, source.at<gtsam::Point3>(key),
+            gtsam::noiseModel::Isotropic::Sigma(3u, 1.0));
+        break;
+      case 'x':  // keyframe pose (rad, m)
+        priors.addPrior<gtsam::Pose3>(
+            key, source.at<gtsam::Pose3>(key),
+            gtsam::noiseModel::Diagonal::Sigmas(
+                (gtsam::Vector6() << gtsam::Vector3::Constant(0.1),
+                 gtsam::Vector3::Constant(1.0))
+                    .finished()));
+        break;
+      case 'v':  // keyframe linear velocity (m/s)
+        priors.addPrior<gtsam::Vector3>(
+            key, source.at<gtsam::Vector3>(key),
+            gtsam::noiseModel::Isotropic::Sigma(3u, 1.0));
+        break;
+      case 'b':  // keyframe bias, as the first keyframe's prior
+        priors.addPrior<ImuError::Bias>(
+            key, source.at<ImuError::Bias>(key),
+            gtsam::noiseModel::Diagonal::Sigmas(
+                (gtsam::Vector6() << gtsam::Vector3::Constant(0.1),
+                 gtsam::Vector3::Constant(0.01))
+                    .finished()));
+        break;
+      default:  // no prior: the update fails
+        break;
+    }
+    return handled;
+  };
+  return hooks;
+}
+
 void FullGraph::optimizeImpl(IncrementalUpdate update) {
   dyno::utils::ChronoTimingStats opt_t("full_graph.opt");
   is_running_full_opt_ = true;
@@ -191,15 +313,20 @@ void FullGraph::optimizeImpl(IncrementalUpdate update) {
   // do the work
   using SmootherInterface = dyno::IncrementalInterface<gtsam::ISAM2>;
   SmootherInterface smoother_interface(isam_.get());
-  smoother_interface.setMaxExtraIterations(5);
+  // no extra relinearisation iterations: they hit an indeterminant system on
+  // parking_lot (IMU sequence, full graph without IMU factors); one iSAM2
+  // update per optimisation, as plain iSAM2 does
+  smoother_interface.setMaxExtraIterations(0);
 
   gtsam::ISAM2Result result;
   bool is_smoother_ok = smoother_interface.optimize(
-      &result, [&](const gtsam::ISAM2&,
-                   SmootherInterface::UpdateArguments& update_arguments) {
+      &result,
+      [&](const gtsam::ISAM2&,
+          SmootherInterface::UpdateArguments& update_arguments) {
         update_arguments.new_values = update.new_values;
         update_arguments.new_factors = update.new_factors;
-      });
+      },
+      indeterminantSystemHooks(update));
 
   if (!is_smoother_ok) {
     LOG(FATAL) << "Failed...";
@@ -232,10 +359,13 @@ void FullGraph::optimizeImpl(IncrementalUpdate update) {
   // update all states
   const gtsam::Values values = isam_->calculateBestEstimate();
   for (auto [k0, vio_state] : vio_states_) {
-    gtsam::Pose3 X_W_k0_refined =
-        values.at<gtsam::Pose3>(gtsam::Symbol('x', k0));
-    // cannot upate velocity unless with IMU?
-    vio_state->pose_W = X_W_k0_refined;
+    vio_state->pose_W = values.at<gtsam::Pose3>(gtsam::Symbol('x', k0));
+    // IMU path: velocity (linear) and bias are estimated too
+    const gtsam::Symbol v_sym('v', k0), b_sym('b', k0);
+    if (values.exists(v_sym)) {
+      vio_state->velocity_W.linear = values.at<gtsam::Vector3>(v_sym);
+      vio_state->bias = values.at<ImuError::Bias>(b_sym);
+    }
   }
 
   // update all static lmks that are in the graph
@@ -247,9 +377,8 @@ void FullGraph::optimizeImpl(IncrementalUpdate update) {
     CHECK(!this->setLandmark(tid, m_W_refined));
   }
 
-  is_running_full_opt_ = false;
-  needs_full_graph_opt_ = false;
   has_update_ = true;
+  is_running_full_opt_ = false;
 }
 
 }  // namespace dyno2

@@ -178,6 +178,11 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
         // measurements SHOULD get added in the solveVisualOdometry step
         // after outlier rejection
         vio_stager.setKeyframe();
+        // the first keyframe enters the full graph like any other (its
+        // measurements are added at the next frame)
+        if (parameters_.debug.use_fullgraph) {
+          vio_stager.commit(estimator_.fullGraph());
+        }
       }
     }
 
@@ -440,11 +445,10 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
         isDoKeyframe(do_tracking_states.back().keyframe_type);
   }
 
-  if (estimator_.needsFullGraphOptimisation()) {
-    LOG(INFO) << "Starting full graph optimisation";
-    estimator_.startFullGraphOptimisation();
-  }
-
+  // full graph: never wait on its solve. First take a finished solve's
+  // result, then start the next solve only if none is running (keyframes
+  // committed meanwhile accumulate and go into that next solve). Syncing
+  // first ensures every result is used before the next solve starts
   if (estimator_.updateAvaialbleFromFullGraph()) {
     LOG(INFO) << "Update availanble from full graph!";
     PublicationData::Ptr publication_data =
@@ -452,6 +456,12 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
     estimator_.synchroniseRealtimeAndFullGraph(
         publication_data->updated_states);
     pushPublicationDataToQueue(publication_data);
+  }
+
+  if (estimator_.needsFullGraphOptimisation() &&
+      !estimator_.isRunningFullGraphOptimisation()) {
+    LOG(INFO) << "Starting full graph optimisation";
+    estimator_.startFullGraphOptimisation();
   }
 
   const auto t2 = dyno::utils::Timer::tic();
