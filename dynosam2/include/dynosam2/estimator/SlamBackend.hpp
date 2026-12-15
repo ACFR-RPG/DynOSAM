@@ -92,7 +92,9 @@ class SlamBackend {
     return full_estimator_.isUpdateAvailable();
   }
 
-  void startFullGraphOptimisation() { full_estimator_.optimize(); }
+  void startFullGraphOptimisation() {
+    full_estimator_.optimize(&vio_estimator_);
+  }
 
   bool synchroniseRealtimeAndFullGraph(UpdatedStates& involved_states);
 

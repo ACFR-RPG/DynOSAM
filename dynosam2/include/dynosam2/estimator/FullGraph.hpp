@@ -8,7 +8,6 @@
 #include <optional>
 #include <thread>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 #include "dynosam2/estimator/BaGraph.hpp"
@@ -34,7 +33,7 @@ typedef std::unordered_map<dyno::ObjectId, DoGraph*> DoGraphPtrMap;
  * one per variable, for every keyframe and landmark they observe. The stager
  * does not know what the full graph already has, so it sends a value for
  * each; the full graph uses it only for a variable that is new to it.
- * Plain data: the full graph does not read the VIO graph.
+ * Plain data: committed while a solve may run, applied when none does.
  */
 struct VioFullGraphUpdate {
   struct Observation {
@@ -108,8 +107,10 @@ class FullGraph : public States<FullGraphState>, public LandmarkMap {
   bool synchronise(VioGraph* vio_graph, const DoGraphPtrMap& do_graphs,
                    UpdatedStates& involved_states);
 
-  // optimizes in own thread
-  void optimize();
+  /// Starts a solve in its own thread (only when none runs, after the last
+  /// sync): applies the queued updates and takes a snapshot of vio_graph's
+  /// trajectory for the solve's trajectory recovery
+  void optimize(VioGraph* vio_graph);
 
  private:
   /// @brief Incremental bundle to be added to the smoother as part of a single
@@ -122,25 +123,46 @@ class FullGraph : public States<FullGraphState>, public LandmarkMap {
     gtsam::Values new_values;
   };
 
-  bool getVioState(const dyno::FrameId fid, VioGraphState*& state);
-
   /// Adds a queued VIO update to update (the keyframe's state, priors if it
   /// is the first, the IMU factor from the previous keyframe with IMU, and the
   /// measurement factors at keyframes). Only from optimize(): it writes the
   /// states and landmark map the solve thread uses
   void applyVioUpdate(const VioFullGraphUpdate& vio_update,
                       IncrementalUpdate& update);
-  // bool getDoState(const dyno::TemporalObjectId& tid, DOGraphState*& state);
 
  private:
-  // NOTE: we take the update by COPY so we can continue modify the (next)
-  // latest update asynchronously!
-  void optimizeImpl(IncrementalUpdate update);
+  /// The solve (own thread): iSAM2 update, write-back, recovery
+  void optimizeImpl(IncrementalUpdate update,
+                    TrajectoryRecovery::Input trajectory);
 
   /// Handles iSAM2's indeterminant-system exception in a solve of update: a
   /// weak prior on the variable it names, counted (see the .cc for why)
   dyno::ErrorHandlingHooks indeterminantSystemHooks(
       const IncrementalUpdate& update);
+
+  /// On the solve thread, after the iSAM2 update: recovers every frame of the
+  /// snapshot (the VIO trajectory when the solve started) with the
+  /// full-graph keyframes as the corrections, into sync_result_
+  void recoverTrajectory(TrajectoryRecovery::Input snapshot);
+
+  /// Bringing a solve's result into the VIO graph takes two steps:
+  ///  - recovery (solve thread, recoverTrajectory): every frame of the
+  ///    snapshot taken when the solve started is recovered from the
+  ///    corrected keyframes, and stored here;
+  ///  - catch-up (frontend thread, synchronise): the stored frames are
+  ///    copied in, and the frames that arrived during the solve (newer than
+  ///    the snapshot, usually one or two) are recovered from the snapshot's
+  ///    newest frame.
+  /// Most of the work is in the recovery, so the sync is (almost) only copying
+  struct SyncResult {
+    //! newest frame of the snapshot (the VIO head when the solve started):
+    //! frames after it are the ones the catch-up moves
+    std::optional<dyno::FrameId> snapshot_head;
+    //! the recovery: every frame from the first to snapshot_head
+    TrajectoryRecovery::Result frames;
+    //! IMU path: every keyframe's bias
+    std::map<dyno::FrameId, ImuError::Bias> biases;
+  };
 
   dyno::StereoCalibPtr K_stereo_;
   //! Cauchy loss parameter of the stereo factors, in whitened units: the same
@@ -165,6 +187,9 @@ class FullGraph : public States<FullGraphState>, public LandmarkMap {
   std::optional<dyno::FrameId> last_keyframe_;
   size_t num_keyframes_committed_{0};
 
+  //! written by the solve thread before has_update_, read by synchronise
+  SyncResult sync_result_;
+
   //! Quick look up for Vio states (ie keyframes) that have been optimised
   //! Pointer to valid VioGraphState held in FullGraphState of the same frame
   //! and includes vector of static landmarks that have been optimised
@@ -176,8 +201,8 @@ class FullGraph : public States<FullGraphState>, public LandmarkMap {
   //! through its own commit, see VioStager::commit), synchronised with its
   //! pose
   bool with_imu_{false};
-  //! carries the VIO frames along with the full-graph keyframes at sync
-  //! (PGO, 5 iterations, as before TrajectoryRecovery)
+  //! the recovery's method: carries the frames along with the full-graph
+  //! keyframes (PGO, 5 iterations, as before TrajectoryRecovery)
   TrajectoryRecovery::Ptr trajectory_recovery_;
 
   std::thread full_graph_opt_thread_;

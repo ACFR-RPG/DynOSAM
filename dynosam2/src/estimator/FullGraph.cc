@@ -153,71 +153,95 @@ void FullGraph::applyVioUpdate(const VioFullGraphUpdate& vio_update,
             << num_dropped << " dropped)";
 }
 
-bool FullGraph::synchronise(VioGraph* vio_graph, const DoGraphPtrMap& do_graphs,
+bool FullGraph::synchronise(VioGraph* vio_graph, const DoGraphPtrMap&,
                             UpdatedStates& involved_states) {
-  // first get the involved frames
+  // The catch-up step (see SyncResult): the solve thread has recovered the
+  // snapshot's frames (recoverTrajectory) and refined the landmark map; this
+  // copies them in and moves the frames that arrived during the solve
   dyno::utils::ChronoTimingStats opt_t("full_graph.sync");
-
-  if (vio_states_.numStates() == 0) {
+  if (!sync_result_.snapshot_head) {
     LOG(WARNING) << "No states to sync!";
     has_update_ = false;
     return false;
   }
-
+  const dyno::FrameId h = *sync_result_.snapshot_head;
   const dyno::FrameId vio_head = vio_graph->currentFrameId();
-  const dyno::FrameId last_optimised_vio = vio_states_.currentFrameId();
-  const dyno::FrameId first_optimied_vio = vio_states_.firstFrameId();
-  // check this matches with the first frame in the graph
-  CHECK_EQ(first_optimied_vio, vio_graph->firstFrameId());
+  CHECK_LE(h, vio_head);
 
-  LOG(INFO) << "Building Camera PGO from k=" << first_optimied_vio << " -> "
-            << last_optimised_vio << " with head=" << vio_head;
-
-  CHECK_LE(last_optimised_vio, vio_head);
-
-  // Recover every VIO frame from the first to the head: the full-graph
-  // keyframes are corrected, the frames between them and after the newest
-  // one are carried along (PGO)
-  TrajectoryRecovery::Input input =
-      vio_graph->trajectoryRecoveryInput(first_optimied_vio, vio_head);
-  VioGraphState* vio_state{nullptr};
-  for (dyno::FrameId k0 = first_optimied_vio; k0 <= last_optimised_vio; k0++) {
-    // a full-graph keyframe (the optimised ones)
-    if (!getVioState(k0, vio_state)) {
-      continue;
-    }
-    input.corrected_poses[k0] = vio_state->pose_W;
-    // IMU path: its linear velocity too (angular is not estimated: the VIO
-    // one is kept), and its bias goes straight to the VIO keyframe state
-    if (with_imu_) {
-      Velocity3 v_W = input.frames.at(k0).v_W;
-      v_W.linear = vio_state->velocity_W.linear;
-      input.corrected_velocities[k0] = v_W;
-      vio_graph->setBias(k0, vio_state->bias);
-    }
-  }
-  const TrajectoryRecovery::Result recovered =
-      trajectory_recovery_->recover(input);
-  for (const auto& [k0, pose_velocity] : recovered) {
+  // 1. copy the recovered frames, keyframe biases and landmarks
+  for (const auto& [k0, pose_velocity] : sync_result_.frames) {
     vio_graph->setPose(k0, pose_velocity.pose);
     vio_graph->setVelocity(k0, pose_velocity.velocity);
     involved_states.vo.push_back(k0);
   }
-
-  // update landmarks
-  const LandmarkMap& landmark_map = static_cast<const LandmarkMap&>(*this);
-  for (const auto& [tid, lmk_W] : landmark_map) {
-    vio_graph->setLandmark(tid, lmk_W);
+  for (const auto& [k0, bias] : sync_result_.biases) {
+    vio_graph->setBias(k0, bias);
+  }
+  // (no solve runs, so the full graph's landmark map can be read)
+  for (const auto& [tid, m_W] : static_cast<const LandmarkMap&>(*this)) {
+    vio_graph->setLandmark(tid, m_W);
   }
 
-  has_update_ = false;
+  // 2. the frames that arrived during the solve (after h, usually one or two)
+  // are recovered the same way, anchored at the recovered h: chained on with
+  // their relative poses, velocities from the recovered poses. (Moving them
+  // rigidly with h's correction and rotating their VIO velocities instead
+  // made the IMU path diverge on parking_lot: VO lost after ~230 frames)
+  if (vio_head > h) {
+    TrajectoryRecovery::Input catch_up =
+        vio_graph->trajectoryRecoveryInput(h, vio_head);
+    catch_up.corrected_poses[h] = sync_result_.frames.at(h).pose;
+    catch_up.corrected_velocities[h] = sync_result_.frames.at(h).velocity;
+    for (const auto& [k0, pose_velocity] :
+         trajectory_recovery_->recover(catch_up)) {
+      if (k0 == h) {
+        continue;  // already copied
+      }
+      vio_graph->setPose(k0, pose_velocity.pose);
+      vio_graph->setVelocity(k0, pose_velocity.velocity);
+      involved_states.vo.push_back(k0);
+    }
+  }
+  VLOG(10) << "Full graph sync: " << sync_result_.frames.size()
+           << " recovered frames, " << vio_head - h
+           << " caught up after k=" << h << ", " << numLandmarks()
+           << " landmarks";
 
+  sync_result_ = SyncResult();
+  has_update_ = false;
   return true;
 }
 
-void FullGraph::optimize() {
+void FullGraph::recoverTrajectory(TrajectoryRecovery::Input input) {
+  // The recovery step (see SyncResult), on the solve thread: every frame of
+  // the snapshot taken when the solve started (optimize), from the first
+  // frame to the head then, recovered with the full-graph keyframes as the
+  // corrections (frames after the newest keyframe are chained on)
+  dyno::utils::ChronoTimingStats recover_t("full_graph.recover");
+  CHECK_EQ(input.frames.begin()->first, vio_states_.firstFrameId());
+
+  for (auto [k0, vio_state] : vio_states_) {
+    input.corrected_poses[k0] = vio_state->pose_W;
+    // IMU path: linear velocity from the full graph (angular is not
+    // estimated: the VIO graph's is kept), and the bias goes to the sync
+    if (with_imu_) {
+      Velocity3 v_W = input.frames.at(k0).v_W;
+      v_W.linear = vio_state->velocity_W.linear;
+      input.corrected_velocities[k0] = v_W;
+      sync_result_.biases[k0] = vio_state->bias;
+    }
+  }
+
+  sync_result_.frames = trajectory_recovery_->recover(input);
+  sync_result_.snapshot_head = input.frames.rbegin()->first;
+}
+
+void FullGraph::optimize(VioGraph* vio_graph) {
   // only called once the previous solve has finished: this join does not wait
   CHECK(!is_running_full_opt_) << "Full graph solve started while one runs";
+  // the previous solve's result must have been synchronised (its sync result
+  // is overwritten by this solve)
+  CHECK(!has_update_) << "Full graph solve started before the last sync";
   if (full_graph_opt_thread_.joinable()) {
     full_graph_opt_thread_.join();
   }
@@ -228,23 +252,25 @@ void FullGraph::optimize() {
     applyVioUpdate(vio_update, update);
   }
   queued_vio_updates_.clear();
+
+  // snapshot of the VIO graph's trajectory now (its most recent estimate of
+  // every frame: window BA and earlier syncs included), the input of the
+  // recovery on the solve thread, which cannot read the VIO graph
+  TrajectoryRecovery::Input trajectory;
+  {
+    dyno::utils::ChronoTimingStats snapshot_t("full_graph.snapshot");
+    trajectory = vio_graph->trajectoryRecoveryInput(
+        vio_graph->firstFrameId(), vio_graph->currentFrameId());
+  }
+
   LOG(INFO) << "Starting Full Graph opt!";
   is_running_full_opt_ = true;
   // cleared here, not when the solve finishes: a keyframe committed during
   // the solve asks for the next one
   needs_full_graph_opt_ = false;
   // launch thread
-  full_graph_opt_thread_ =
-      std::thread(&FullGraph::optimizeImpl, this, std::move(update));
-}
-
-bool FullGraph::getVioState(const dyno::FrameId fid, VioGraphState*& state) {
-  // do quick look up in vio states
-  if (!vio_states_.stateExists(fid)) {
-    return false;
-  }
-  state = vio_states_.state(fid);
-  return true;
+  full_graph_opt_thread_ = std::thread(
+      &FullGraph::optimizeImpl, this, std::move(update), std::move(trajectory));
 }
 
 dyno::ErrorHandlingHooks FullGraph::indeterminantSystemHooks(
@@ -306,7 +332,8 @@ dyno::ErrorHandlingHooks FullGraph::indeterminantSystemHooks(
   return hooks;
 }
 
-void FullGraph::optimizeImpl(IncrementalUpdate update) {
+void FullGraph::optimizeImpl(IncrementalUpdate update,
+                             TrajectoryRecovery::Input trajectory) {
   dyno::utils::ChronoTimingStats opt_t("full_graph.opt");
   is_running_full_opt_ = true;
 
@@ -368,7 +395,8 @@ void FullGraph::optimizeImpl(IncrementalUpdate update) {
     }
   }
 
-  // update all static lmks that are in the graph
+  // update all static lmks that are in the graph (the sync copies them)
+  sync_result_ = SyncResult();
   for (const dyno::TrackletId tid : vio_states_.lmks) {
     gtsam::Point3 m_W_refined =
         values.at<gtsam::Point3>(gtsam::Symbol('l', tid));
@@ -376,6 +404,9 @@ void FullGraph::optimizeImpl(IncrementalUpdate update) {
     // is, we 'assigned' not 'inserted
     CHECK(!this->setLandmark(tid, m_W_refined));
   }
+
+  // recover the snapshot's frames for the sync (see SyncResult)
+  recoverTrajectory(std::move(trajectory));
 
   has_update_ = true;
   is_running_full_opt_ = false;

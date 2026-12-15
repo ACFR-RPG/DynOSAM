@@ -20,7 +20,7 @@ using RelativePose3 = dyno::HeavyReferenceFrameValue<gtsam::Pose3>;
  * @brief Recovers the poses and velocities of a run of frames once some of
  * them have been corrected: by the VIO window BA (VioGraph::optimize, which
  * corrects the window frames and must carry the regular frames in between
- * along) or by the full graph (FullGraph::synchronise, which corrects
+ * along) or by the full graph (FullGraph::recoverTrajectory, which corrects
  * keyframes and must carry every other frame along).
  *
  * Two stages:
