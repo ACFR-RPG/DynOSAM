@@ -28,7 +28,7 @@
  *   SOFTWARE.
  */
 
-#include "dynosam_nn/trackers/ObjectTracker.hpp"
+#include "dynosam_nn/trackers/ByteObjectTracker.hpp"
 
 namespace dyno {
 

@@ -17,6 +17,7 @@
 #include "dynosam_nn/PyObjectDetector.hpp"
 #include "dynosam_nn/TrtUtilities.hpp"
 #include "dynosam_nn/YoloV8ObjectDetector.hpp"
+#include "dynosam_nn/trackers/ByteObjectTracker.hpp"
 #include "image_transport/image_transport.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "sensor_msgs/image_encodings.hpp"
@@ -35,8 +36,9 @@ class ImageSegmenterNode : public rclcpp::Node {
 
     RCLCPP_INFO_STREAM(this->get_logger(), "Using model: " << model_name_);
     model_config.model_file = model_name_;
-    engine_ =
-        std::make_unique<dyno::YoloV8ObjectDetector>(model_config, yolo_config);
+    engine_ = std::make_unique<dyno::ObjectDetectionTracker>(
+        std::make_shared<dyno::YoloV8ObjectDetector>(model_config, yolo_config),
+        std::make_shared<dyno::ByteObjectTracker>());
 
     subscription_ = this->create_subscription<sensor_msgs::msg::Image>(
         topic_, 100,
@@ -101,7 +103,7 @@ class ImageSegmenterNode : public rclcpp::Node {
   }
 
   rclcpp::Subscription<sensor_msgs::msg::Image>::SharedPtr subscription_;
-  dyno::ObjectDetectionEngine::UniquePtr engine_;
+  dyno::ObjectDetectionTrackerBase::UniquePtr engine_;
 
   std::string topic_;
   std::string model_name_;

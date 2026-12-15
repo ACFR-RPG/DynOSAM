@@ -2,10 +2,23 @@
 
 Implements TensorRT accelerated instance detection and tracking using YOLOv8.
 
-`YoloV8ObjectDetector` is the main class but there are some others implemented, mostly in python.
+## Structure
 
-Runs inference on an input image and returns a `ObjectDetectionResult` which contains _tracked_ instances of each object and the labelled object mask.
-All this information is directly comptabale with the frontend.
+The frontends use an `ObjectDetectionTrackerBase`: it takes an RGB image and returns an `ObjectDetectionResult`, which contains the _tracked_ instances of each object and the labelled object mask.
+All this information is directly compatible with the frontend. There are two kinds of implementation:
+
+- `ObjectDetectionTracker`: detection and tracking as two separate stages.
+  - an `ObjectDetectionEngine` produces the untracked detections of each image (`detect(rgb) -> std::vector<ObjectDetection>`), e.g. `YoloV8ObjectDetector` (TensorRT);
+  - an `ObjectTracker` associates them over time and assigns object ids (`track(detections) -> std::vector<TrackedObjectDetection>`), e.g. `ByteObjectTracker`. The tracker is called on every image, including images with no detections;
+  - the labelled mask is built from the well-tracked detections.
+- Classes that detect and track together, e.g. the Python ultralytics engines (`dynosam_nn_py`, using `model.track()`), wrapped in C++ by `PyObjectDetectorWrapper`.
+
+```cpp
+auto detector_tracker = std::make_shared<dyno::ObjectDetectionTracker>(
+    std::make_shared<dyno::YoloV8ObjectDetector>(model_config, yolo_config),
+    std::make_shared<dyno::ByteObjectTracker>());
+dyno::ObjectDetectionResult result = detector_tracker->process(rgb);
+```
 
 To use instead of the pre-computed object masks, set the dynosam params set `prefer_provided_object_detection=false`.
 

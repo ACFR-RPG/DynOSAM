@@ -10,7 +10,7 @@
 #include "dynosam2/frontend/Utils.hpp"
 #include "dynosam_common/Types.hpp"
 #include "dynosam_core/DynamicObjects.hpp"
-#include "dynosam_nn/ObjectDetector.hpp"
+#include "dynosam_nn/ObjectDetectionTracker.hpp"
 #include "dynosam_sensors/Camera.hpp"
 #include "dynosam_sensors/ImageContainer.hpp"
 
@@ -169,7 +169,7 @@ class FeatureTracker {
 
   dyno::ImageContainer::Ptr previous_container_;
 
-  ObjectDetectionEngine::Ptr object_detection_engine_;
+  ObjectDetectionTrackerBase::Ptr object_detection_engine_;
   gtsam::FastMap<ObjectId, cv::Mat> previous_object_detection_masks_;
   //! Object mask for the previous frame
   cv::Mat prev_object_mask_;

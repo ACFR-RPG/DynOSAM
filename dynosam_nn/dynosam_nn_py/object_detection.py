@@ -1,6 +1,6 @@
 import numpy as np
 from dynosam_nn_py._core import (
-    ObjectDetectionEngine,
+    ObjectDetectionTrackerBase,
     ObjectDetectionResult,
     TrackedObjectDetection,
     get_nn_weights_path,
@@ -12,7 +12,7 @@ import torch
 from ultralytics.engine.model import Model as UltralyticsModel
 
 
-class UltralyticsDetectionEngine(ObjectDetectionEngine):
+class UltralyticsDetectionEngine(ObjectDetectionTrackerBase):
 
     out_mask_dype = np.int32
 

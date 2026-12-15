@@ -6,6 +6,7 @@
 #include "dynosam_common/utils/Timing.hpp"
 #include "dynosam_cv/CvUtils.hpp"
 #include "dynosam_nn/YoloV8ObjectDetector.hpp"
+#include "dynosam_nn/trackers/ByteObjectTracker.hpp"
 
 namespace dyno2 {
 
@@ -28,15 +29,17 @@ FeatureTracker::FeatureTracker(const FrontendParameters& parameters,
       optical_flow_impl_(kOpticalFlowIterations),
       K_cv_(GetCvKMatrix(camera)),
       K_inv_cv_(GetCvKInvMatrix(camera)),
-      object_detection_engine_([this]() {
+      object_detection_engine_([this]() -> ObjectDetectionTrackerBase::Ptr {
         if (!parameters_.prefer_provided_object_detection) {
           LOG(INFO) << "Creating object detection engine";
           dyno::ModelConfig model_config;
           model_config.model_file = parameters_.detection_model;
-          return std::make_shared<dyno::YoloV8ObjectDetector>(
-              model_config, dyno::YoloConfig{});
+          return std::make_shared<dyno::ObjectDetectionTracker>(
+              std::make_shared<dyno::YoloV8ObjectDetector>(model_config,
+                                                           dyno::YoloConfig{}),
+              std::make_shared<dyno::ByteObjectTracker>());
         } else {
-          return std::shared_ptr<dyno::YoloV8ObjectDetector>{};
+          return nullptr;
         }
       }()) {
   setDilationKernel(camera->getParams().imageSize());

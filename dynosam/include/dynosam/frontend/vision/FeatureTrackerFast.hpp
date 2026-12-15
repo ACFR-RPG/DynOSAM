@@ -16,7 +16,7 @@
 #include "dynosam/frontend/FrontendParams.hpp"
 #include "dynosam/frontend/vision/Feature.hpp"
 #include "dynosam/frontend/vision/FeatureTrackerBase.hpp"
-#include "dynosam_nn/ObjectDetector.hpp"
+#include "dynosam_nn/ObjectDetectionTracker.hpp"
 #include "dynosam_sensors/Camera.hpp"
 
 namespace dyno {
@@ -1325,7 +1325,7 @@ class FeatureTrackerFast : public FeatureTrackerBase {
   };
 
   ObjectDetectionImpl object_detection_impl_;
-  ObjectDetectionEngine::Ptr object_detection_engine_;
+  ObjectDetectionTrackerBase::Ptr object_detection_engine_;
 
   // using DetailedCornerTracksPerObject = gtsam::FastMap<ObjectId,
   // DetailedCornerTracks>; DetailedCornerTracksPerObject calcKLTBatch(

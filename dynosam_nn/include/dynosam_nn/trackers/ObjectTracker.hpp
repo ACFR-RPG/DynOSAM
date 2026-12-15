@@ -30,12 +30,21 @@
 
 #pragma once
 
+#include <vector>
+
 #include "dynosam_common/Types.hpp"
 #include "dynosam_core/DynamicObjects.hpp"
-#include "dynosam_nn/trackers/byte_tracker/ByteTracker.hpp"
 
 namespace dyno {
 
+/**
+ * @brief Base class for a multi-object tracker.
+ *
+ * Associates the untracked detections of each new image with existing tracks
+ * and assigns temporally consistent object ids. Must be called once per image,
+ * in temporal order, including images with no detections.
+ *
+ */
 class ObjectTracker {
  public:
   DYNO_POINTER_TYPEDEFS(ObjectTracker)
@@ -43,15 +52,6 @@ class ObjectTracker {
   virtual ~ObjectTracker() = default;
   virtual std::vector<TrackedObjectDetection> track(
       const std::vector<ObjectDetection>& detections) = 0;
-};
-
-class ByteObjectTracker : public ObjectTracker {
- public:
-  std::vector<TrackedObjectDetection> track(
-      const std::vector<ObjectDetection>& detections) override;
-
- private:
-  ::byte_track::ByteTracker impl_tracker_;
 };
 
 }  // namespace dyno

@@ -47,7 +47,7 @@ include(CheckLanguage)
 
 # This was added when testing on ORIN under jp7. For some reason we end up with cuda versions
 # 12 (under usr/cuda) and 13 (under usr/local/cuda). We want to compile with 13 (at least on jp7)
-# so it matches with the cuda compataible with the actual hardware and below is the temporary solution 
+# so it matches with the cuda compataible with the actual hardware and below is the temporary solution
 # i.e explicitly point it to the user installed cuda. This seems like a pretty silly way to do it.
 # but also maybe its better to always use the user installed version?
 # Prefer the CUDA toolkit installed under /usr/local/cuda.
@@ -139,7 +139,7 @@ include_directories(
 
 add_library(${PROJECT_NAME} SHARED
   src/PyObjectDetector.cc
-  src/ObjectDetector.cc
+  src/ObjectDetectionTracker.cc
   src/TrtUtilities.cc
   src/ModelConfig.cc
   src/YoloV8ObjectDetector.cc
@@ -153,7 +153,7 @@ add_library(${PROJECT_NAME} SHARED
   src/trackers/byte_tracker/lapjv.cc
   src/trackers/byte_tracker/Rect.cc
   src/trackers/byte_tracker/STrack.cc
-  src/trackers/ObjectTracker.cc
+  src/trackers/ByteObjectTracker.cc
 
   src/bindings/PyBoostWrapper.cc
 )

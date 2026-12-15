@@ -13,7 +13,6 @@
 #include "dynosam_cv/CvUtils.hpp"
 #include "dynosam_nn/CudaUtils.hpp"
 #include "dynosam_nn/YoloV8CudaUtils.hpp"
-#include "dynosam_nn/trackers/ObjectTracker.hpp"
 
 namespace dyno {
 
@@ -102,7 +101,6 @@ struct YoloV8ObjectDetector::Impl {
   const ImageTensorInfo input_info_;
 
   bool is_first{true};
-  ObjectTracker::UniquePtr tracker_;
   // // Device (GPU) detection buffer
   // YoloDetection* d_buffer_;
   // // Host (CPU) detection buffer
@@ -141,10 +139,7 @@ struct YoloV8ObjectDetector::Impl {
   static constexpr char kUnknownClassLabel[] = "unknown";
 
   Impl(const YoloConfig& yolo_config, const ImageTensorInfo& input_info)
-      : yolo_config_(yolo_config),
-        input_info_(input_info),
-        is_first{true},
-        tracker_(std::make_unique<ByteObjectTracker>()) {
+      : yolo_config_(yolo_config), input_info_(input_info), is_first{true} {
     // load
     const std::filesystem::path file_names_resouce =
         ModelConfig::getResouce("coco.names");
@@ -245,7 +240,7 @@ struct YoloV8ObjectDetector::Impl {
   bool postprocess(const cv::Mat& rgb, const float* d_output0,
                    const float* d_output1, const nvinfer1::Dims& output0_dims,
                    const nvinfer1::Dims& output1_dims,
-                   ObjectDetectionResult& result) {
+                   std::vector<ObjectDetection>& detections) {
     utils::ChronoTimingStats timing_all("yolov8_detection.post_process.run", 5);
 
     if (output1_dims.nbDims != 4 || output1_dims.d[0] != 1 ||
@@ -258,10 +253,7 @@ struct YoloV8ObjectDetector::Impl {
     utils::ChronoTimingStats timing_setup("yolov8_detection.post_process.setup",
                                           5);
 
-    // result result regardless
-    result.labelled_mask =
-        cv::Mat::zeros(original_size, ObjectDetectionEngine::MaskDType);
-    result.input_image = rgb;
+    detections.clear();
 
     // in our expected YOLO model export the number of dimensions should be
     // fixed
@@ -393,7 +385,6 @@ struct YoloV8ObjectDetector::Impl {
     const float maskScaleY =
         static_cast<float>(kMaskHeight) / letter_box_size_.height;
 
-    std::vector<ObjectDetection> detections;
     detections.reserve(indices.size());
     for (int idx : indices) {
       // NOW descale box coordinates from letterbox to original
@@ -485,27 +476,6 @@ struct YoloV8ObjectDetector::Impl {
 
       detections.push_back(detection);
     }
-
-    std::vector<TrackedObjectDetection> tracking_result =
-        tracker_->track(detections);
-
-    for (const TrackedObjectDetection& single_result : tracking_result) {
-      // this may happen if the object was not well tracked
-      if (!single_result.isValid()) {
-        continue;
-      }
-
-      cv::Mat single_label_mask =
-          cv::Mat::zeros(original_size, ObjectDetectionEngine::MaskDType);
-      single_label_mask.setTo(static_cast<int>(single_result.object_id),
-                              single_result.mask);
-      // set pixel values to object label and update full labelled mask
-      // cv::Mat binary_mask = single_result.mask * single_result.object_id;
-      result.labelled_mask += single_label_mask;
-    }
-    // timing_finalise.stop();
-
-    result.detections = tracking_result;
 
     return true;
   }
@@ -675,7 +645,8 @@ YoloV8ObjectDetector::YoloV8ObjectDetector(const ModelConfig& config,
 
 YoloV8ObjectDetector::~YoloV8ObjectDetector() = default;
 
-ObjectDetectionResult YoloV8ObjectDetector::process(const cv::Mat& image) {
+std::vector<ObjectDetection> YoloV8ObjectDetector::detect(
+    const cv::Mat& image) {
   utils::ChronoTimingStats timing("yolov8_detection.process");
   static constexpr int kTimingVerbosityLevel = 5;
 
@@ -737,7 +708,7 @@ ObjectDetectionResult YoloV8ObjectDetector::process(const cv::Mat& image) {
     bool status = context_->enqueueV3(stream_);
     if (!status) {
       LOG(ERROR) << "initializing inference failed!";
-      return ObjectDetectionResult{};
+      return {};
     }
     // cudaStreamSynchronize(stream_);
 
@@ -747,21 +718,18 @@ ObjectDetectionResult YoloV8ObjectDetector::process(const cv::Mat& image) {
   const auto output0_dims = context_->getTensorShape(output0_info.name.c_str());
   const auto output1_dims = context_->getTensorShape(output1_info.name.c_str());
 
-  ObjectDetectionResult result;
+  std::vector<ObjectDetection> detections;
   {
     const float* d_output0_data = output0_device_ptr_.get();
     const float* d_output1_data = output1_device_ptr_.get();
     utils::ChronoTimingStats timing("yolov8_detection.post_process",
                                     kTimingVerbosityLevel);
     impl_->postprocess(image, d_output0_data, d_output1_data, output0_dims,
-                       output1_dims, result);
+                       output1_dims, detections);
   }
 
-  result_ = result;
-  return result_;
+  return detections;
 }
-
-ObjectDetectionResult YoloV8ObjectDetector::result() const { return result_; }
 
 YoloV8ModelInfo::YoloV8ModelInfo(const nvinfer1::ICudaEngine& engine) {
   auto num_tensors = engine.getNbIOTensors();

@@ -1,0 +1,109 @@
+#pragma once
+
+#include <opencv4/opencv2/opencv.hpp>
+
+#include "dynosam_common/utils/Macros.hpp"
+#include "dynosam_core/DynamicObjects.hpp"
+#include "dynosam_nn/ObjectDetector.hpp"
+#include "dynosam_nn/trackers/ObjectTracker.hpp"
+#include "dynosam_sensors/ImageTypes.hpp"
+
+namespace dyno {
+
+/**
+ * @brief Base class for anything that turns an RGB image into tracked object
+ * instances (an ObjectDetectionResult).
+ *
+ * This is the interface the frontends use. Implementations either compose a
+ * separate detector and tracker (ObjectDetectionTracker) or do detection and
+ * tracking together in one class (e.g. the ultralytics model.track() engine
+ * wrapped by PyObjectDetectorWrapper).
+ *
+ * Contract of the result: object ids are > background_label and temporally
+ * consistent across calls; the labelled mask has type MaskDType and the size of
+ * the input image.
+ *
+ */
+class ObjectDetectionTrackerBase {
+ public:
+  DYNO_POINTER_TYPEDEFS(ObjectDetectionTrackerBase)
+
+  /// @brief Expected output mask (OpenCV) type
+  constexpr static int MaskDType = ImageType::MotionMask::OpenCVType;
+
+  ObjectDetectionTrackerBase() {}
+  virtual ~ObjectDetectionTrackerBase() {}
+
+  /**
+   * @brief Detect and track objects in the next RGB image of the sequence.
+   * Images must be given in temporal order.
+   *
+   * @param rgb const cv::Mat&
+   * @return ObjectDetectionResult
+   */
+  virtual ObjectDetectionResult process(const cv::Mat& rgb) = 0;
+
+  /**
+   * @brief The latest result produced by process().
+   *
+   * @return ObjectDetectionResult
+   */
+  virtual ObjectDetectionResult result() const = 0;
+
+  /**
+   * @brief Get the generated labelled object mask.
+   * All pixels == 0 are background and all pixels >0 represents a unique object
+   * label $j$ which is the tracked obejct instance.
+   *
+   * Mask must be of type MaskDType.
+   * Mask will be empty if result() is invalid
+   *
+   * @return cv::Mat
+   */
+  cv::Mat mask() const;
+
+  /**
+   * @brief Visualisation of mask where objects are uniquely coloured by their
+   * object ids and overalyed on the background rgb image
+   *
+   * @return cv::Mat
+   */
+  cv::Mat colouredMask() const;
+
+  /**
+   * @brief The RGB input image that was used for inference
+   *
+   * @return cv::Mat
+   */
+  cv::Mat inputImage() const;
+};
+
+/**
+ * @brief Detection and tracking as two separate stages: an
+ * ObjectDetectionEngine produces untracked detections for each image, an
+ * ObjectTracker associates them over time and assigns object ids, and the
+ * labelled mask is built from the tracked detections.
+ *
+ * The tracker is called on every image, including images with no detections,
+ * so that its tracks are predicted and aged every frame.
+ *
+ */
+class ObjectDetectionTracker : public ObjectDetectionTrackerBase {
+ public:
+  DYNO_POINTER_TYPEDEFS(ObjectDetectionTracker)
+
+  ObjectDetectionTracker(ObjectDetectionEngine::Ptr detector,
+                         ObjectTracker::Ptr tracker);
+
+  ObjectDetectionResult process(const cv::Mat& rgb) override;
+  ObjectDetectionResult result() const override { return result_; }
+
+ private:
+  ObjectDetectionEngine::Ptr detector_;
+  ObjectTracker::Ptr tracker_;
+
+  //! Latest result set by calling process
+  ObjectDetectionResult result_;
+};
+
+}  // namespace dyno

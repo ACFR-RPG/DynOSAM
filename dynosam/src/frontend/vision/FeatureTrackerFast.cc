@@ -4,6 +4,7 @@
 
 #include "dynosam_common/Types.hpp"
 #include "dynosam_nn/YoloV8ObjectDetector.hpp"
+#include "dynosam_nn/trackers/ByteObjectTracker.hpp"
 #include "dynosam_opt/factors/FixedStereoFactor.hpp"
 
 namespace dyno {
@@ -1807,8 +1808,9 @@ FeatureTrackerFast::FeatureTrackerFast(const FrontendParams& params,
     dyno::YoloConfig yolo_config;
     dyno::ModelConfig model_config;
     model_config.model_file = "yolov8n-seg.pt";
-    object_detection_engine_ =
-        std::make_shared<dyno::YoloV8ObjectDetector>(model_config, yolo_config);
+    object_detection_engine_ = std::make_shared<dyno::ObjectDetectionTracker>(
+        std::make_shared<dyno::YoloV8ObjectDetector>(model_config, yolo_config),
+        std::make_shared<dyno::ByteObjectTracker>());
   }
 }
 

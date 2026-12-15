@@ -41,7 +41,7 @@
 #include "dynosam_sensors/Camera.hpp"
 
 // #include "dynosam_core/DynamicObjects.hpp"
-#include "dynosam_nn/ObjectDetector.hpp"
+#include "dynosam_nn/ObjectDetectionTracker.hpp"
 
 namespace dyno {
 
@@ -264,7 +264,7 @@ class FeatureTracker : public FeatureTrackerBase {
   //! rejection
   static constexpr int kMinStereoMatches = 8;
 
-  ObjectDetectionEngine::Ptr object_detection_;
+  ObjectDetectionTrackerBase::Ptr object_detection_;
 };
 
 }  // namespace dyno

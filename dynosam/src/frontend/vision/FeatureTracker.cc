@@ -46,6 +46,7 @@
 #include "dynosam_common/utils/TimingStats.hpp"
 #include "dynosam_cv/CvUtils.hpp"
 #include "dynosam_nn/YoloV8ObjectDetector.hpp"
+#include "dynosam_nn/trackers/ByteObjectTracker.hpp"
 #include "dynosam_sensors/RGBDCamera.hpp"
 
 namespace dyno {
@@ -75,8 +76,9 @@ FeatureTracker::FeatureTracker(const FrontendParams& params, Camera::Ptr camera,
     dyno::YoloConfig yolo_config;
     dyno::ModelConfig model_config;
     model_config.model_file = "yolov8n-seg.pt";
-    object_detection_ =
-        std::make_shared<dyno::YoloV8ObjectDetector>(model_config, yolo_config);
+    object_detection_ = std::make_shared<dyno::ObjectDetectionTracker>(
+        std::make_shared<dyno::YoloV8ObjectDetector>(model_config, yolo_config),
+        std::make_shared<dyno::ByteObjectTracker>());
   }
 }
 

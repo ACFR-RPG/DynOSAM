@@ -49,7 +49,6 @@ class YoloV8ModelInfo {
 
   using Constants = YoloV8Constants;
 
-
  private:
   // T is constructable from TensorInfo
   template <typename T>
@@ -86,6 +85,10 @@ std::ostream& operator<<(std::ostream& out, const YoloV8ModelInfo& info);
  * and as long as the .onnx file exists in the same folder, the accelerated
  * (ONNC) model will be loaded correctly.
  *
+ * Detection only: produces untracked detections (binary mask, box, class,
+ * confidence). Combine with an ObjectTracker using ObjectDetectionTracker to
+ * get tracked object instances.
+ *
  */
 class YoloV8ObjectDetector : public ObjectDetectionEngine, public TRTEngine {
  public:
@@ -93,16 +96,12 @@ class YoloV8ObjectDetector : public ObjectDetectionEngine, public TRTEngine {
                        const YoloConfig& yolo_config);
   ~YoloV8ObjectDetector();
 
-  ObjectDetectionResult process(const cv::Mat& image) override;
-  ObjectDetectionResult result() const override;
+  std::vector<ObjectDetection> detect(const cv::Mat& rgb) override;
 
  private:
   struct Impl;
   std::unique_ptr<Impl> impl_;
   YoloV8ModelInfo model_info_;
-
-  //! Latest result set by calling process
-  ObjectDetectionResult result_;
 
   DeviceMemory<float> input_device_ptr_;
   DeviceMemory<float> output0_device_ptr_;

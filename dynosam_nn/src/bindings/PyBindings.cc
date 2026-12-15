@@ -9,7 +9,7 @@
 
 #include "dynosam_cv/CvUtils.hpp"
 #include "dynosam_nn/ModelConfig.hpp"
-#include "dynosam_nn/ObjectDetector.hpp"
+#include "dynosam_nn/ObjectDetectionTracker.hpp"
 #include "dynosam_nn/bindings/PyBoostWrapper.hpp"
 #include "dynosam_nn/bindings/cvnp.hpp"
 
@@ -20,21 +20,21 @@ namespace dyno {
  * to be defined
  *
  */
-class PyObjectDetectionEngineTrampoline : public ObjectDetectionEngine {
+class PyObjectDetectionTrackerTrampoline : public ObjectDetectionTrackerBase {
  public:
-  using ObjectDetectionEngine::ObjectDetectionEngine;
+  using ObjectDetectionTrackerBase::ObjectDetectionTrackerBase;
   virtual bool onDestruction() = 0;
 };
 
 /**
- * @brief Python Wrapper for ObjectDetectionEngine allowing implementation in
- * pure python. Python classes should inherit directly from this class (i.e not
- * from ObjectDetectionEngine)
+ * @brief Python Wrapper for ObjectDetectionTrackerBase allowing implementation
+ * in pure python. Python classes should inherit directly from this class (i.e
+ * not from ObjectDetectionTrackerBase)
  *
  */
-class ObjectDetectorEnginePy : public PyObjectDetectionEngineTrampoline {
+class ObjectDetectionTrackerPy : public PyObjectDetectionTrackerTrampoline {
  public:
-  using Base = PyObjectDetectionEngineTrampoline;
+  using Base = PyObjectDetectionTrackerTrampoline;
   using Base::Base;
 
   ObjectDetectionResult process(const cv::Mat &image) override {
@@ -56,18 +56,19 @@ class ObjectDetectorEnginePy : public PyObjectDetectionEngineTrampoline {
 PYBIND11_MAKE_OPAQUE(std::vector<dyno::TrackedObjectDetection>);
 
 PYBIND11_MODULE(_core, m) {
-  pybind11::class_<dyno::PyObjectDetectionEngineTrampoline,
-                   dyno::ObjectDetectorEnginePy>(m, "ObjectDetectionEngine")
+  pybind11::class_<dyno::PyObjectDetectionTrackerTrampoline,
+                   dyno::ObjectDetectionTrackerPy>(m,
+                                                   "ObjectDetectionTrackerBase")
       .def(pybind11::init<>())  // <-- now fine, trampoline makes it concrete
       // we need to translate this to a np.dtype (ie. np.int32!!)
       //  .def_readonly_static("MaskDType",
-      //  &dyno::ObjectDetectionEngine::MaskDType)
-      .def("process", &dyno::ObjectDetectionEngine::process)
+      //  &dyno::ObjectDetectionTrackerBase::MaskDType)
+      .def("process", &dyno::ObjectDetectionTrackerBase::process)
       .def("on_destruction",
-           &dyno::PyObjectDetectionEngineTrampoline::onDestruction)
-      .def("mask", &dyno::ObjectDetectionEngine::mask)
-      .def("coloured_mask", &dyno::ObjectDetectionEngine::colouredMask)
-      .def("result", &dyno::ObjectDetectionEngine::result);
+           &dyno::PyObjectDetectionTrackerTrampoline::onDestruction)
+      .def("mask", &dyno::ObjectDetectionTrackerBase::mask)
+      .def("coloured_mask", &dyno::ObjectDetectionTrackerBase::colouredMask)
+      .def("result", &dyno::ObjectDetectionTrackerBase::result);
 
   // ObjectDetection
   // NOTE: this class is actaully from the dynosam_common package...

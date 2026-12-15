@@ -136,7 +136,7 @@ PyObjectDetectorWrapper::~PyObjectDetectorWrapper() {
   Py_FinalizeEx();
 }
 
-ObjectDetectionEngine::Ptr PyObjectDetectorWrapper::CreateYoloDetector() {
+ObjectDetectionTrackerBase::Ptr PyObjectDetectorWrapper::CreateYoloDetector() {
   Kwargs kwargs;
   kwargs["verbose"] = false;
   kwargs["agnostic_nms"] = true;
@@ -145,7 +145,8 @@ ObjectDetectionEngine::Ptr PyObjectDetectorWrapper::CreateYoloDetector() {
       "dynosam_nn_py", "YOLODetectionEngine", kwargs);
 }
 
-ObjectDetectionEngine::Ptr PyObjectDetectorWrapper::CreateRTDETRDetector() {
+ObjectDetectionTrackerBase::Ptr
+PyObjectDetectorWrapper::CreateRTDETRDetector() {
   Kwargs kwargs;
   kwargs["verbose"] = false;
   kwargs["agnostic_nms"] = true;
