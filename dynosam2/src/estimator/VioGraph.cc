@@ -1,6 +1,5 @@
 #include "dynosam2/estimator/VioGraph.hpp"
 
-#include <gflags/gflags.h>
 #include <gtsam/linear/linearExceptions.h>
 #include <gtsam/navigation/CombinedImuFactor.h>
 #include <gtsam/nonlinear/DoglegOptimizer.h>
@@ -18,28 +17,10 @@
 #include "dynosam_opt/factors/FixedStereoFactor.hpp"
 #include "dynosam_sensors/RGBDCamera.hpp"
 
-// Prototype parameters of the historical support view selection (map
-// matching's reference keyframes, see VioGraph::pruneKeyframes)
-DEFINE_bool(vio_matching_spatial_support_views, true,
-            "Add spatial support views: keyframes older than the recent ones "
-            "and near frame k in the keyframe spatial index");
-DEFINE_double(vio_matching_spatial_radius, 5.0,
-              "Spatial support views: largest distance (m) between the camera "
-              "centres of frame k and a keyframe (also the voxel size)");
-DEFINE_double(vio_matching_spatial_max_angle_deg, 45.0,
-              "Spatial support views: largest angle (deg) between the optical "
-              "axes of frame k and a keyframe");
-DEFINE_int32(vio_matching_spatial_num_tested, 20,
-             "Spatial support views: the nearest keyframes tested for "
-             "visibility");
-DEFINE_int32(vio_matching_spatial_max_views, 5,
-             "Spatial support views: most keyframes added (M, the most "
-             "visible of those tested)");
-
 namespace dyno2 {
 
 VioGraph::VioGraph(dyno::Camera::Ptr camera)
-    : Base(camera), keyframe_index_(FLAGS_vio_matching_spatial_radius) {}
+    : Base(camera), keyframe_index_(kSpatialRadius) {}
 
 void VioGraph::addImu(dyno::CombinedPIMParamPtr imu_config,
                       const ImuError::Bias& initial_bias) {
@@ -185,8 +166,7 @@ size_t VioGraph::getMapPoints(MapPointVector& map_points) const {
 
 size_t VioGraph::getMapPoints(MapPoints& map_points) const { return 0; }
 
-bool VioGraph::pruneKeyframes(size_t num_local_keyframes,
-                              size_t num_recent_keyframes) {
+bool VioGraph::pruneKeyframes(size_t num_local_keyframes) {
   dyno::utils::ChronoTimingStats timer_t("vio_graph.prune_kf");
   if (local_keyframes_.empty() || num_local_keyframes == 0) {
     return false;
@@ -219,42 +199,10 @@ bool VioGraph::pruneKeyframes(size_t num_local_keyframes,
     getFramePtr(pruned_frame)->releaseImages();
   }
 
-  // 2. Support views (historical support view selection): the local
-  // keyframes, the recent support views (short-term re-association), then
-  // the spatial support views (revisits). The spatial ones are only taken
-  // from keyframes older than the recent range: recent keyframes are nearly
-  // always the nearest (slow motion, frequent keyframes) and would otherwise
-  // fill their slots
-  dyno::utils::ChronoTimingStats score_t("vio_graph.prune_kf.visibility");
-  // the most recent keyframes include the local ones (see the header)
-  LOG_IF_EVERY_N(WARNING, num_recent_keyframes <= num_local_keyframes, 1000)
-      << "num_recent_keyframes (" << num_recent_keyframes
-      << ") <= num_local_keyframes (" << num_local_keyframes
-      << "): no recent support views beyond the local keyframes will be "
-         "selected";
-  const gtsam::Pose3& X_W_k = getPose(currentFrameId());
-  const std::vector<dyno::FrameId> recent_keyframes =
-      mostRecentKeyframes(num_recent_keyframes);
-  std::set<dyno::FrameId> support_views = local_keyframes;
-  const std::set<dyno::FrameId> recent_views =
-      selectRecentSupportViews(recent_keyframes, local_keyframes, X_W_k);
-  support_views.insert(recent_views.begin(), recent_views.end());
-  if (FLAGS_vio_matching_spatial_support_views) {
-    const dyno::FrameId oldest_recent = recent_keyframes.empty()
-                                            ? currentFrameId() + 1
-                                            : recent_keyframes.front();
-    const std::set<dyno::FrameId> spatial_views =
-        selectSpatialSupportViews(X_W_k, oldest_recent);
-    support_views.insert(spatial_views.begin(), spatial_views.end());
-  }
-  score_t.stop();
-
-  // 3. the local keyframes and support views for the next frame
+  // 2. the local keyframes for the next frame
   local_keyframes_ = std::move(local_keyframes);
-  support_views_ = std::move(support_views);
   VLOG(10) << "Keyframes at k=" << currentFrameId()
-           << ": local=" << dyno::container_to_string(local_keyframes_)
-           << " support views=" << dyno::container_to_string(support_views_);
+           << ": local=" << dyno::container_to_string(local_keyframes_);
   return true;
 
   // missing tracking...
@@ -312,6 +260,47 @@ bool VioGraph::pruneKeyframes(size_t num_local_keyframes,
   // container_to_string(local_keyframes_); return true;
 }
 
+void VioGraph::selectSupportViews(size_t num_recent_keyframes,
+                                  bool use_spatial_support_views) {
+  dyno::utils::ChronoTimingStats timer_t("vio_graph.support_views");
+  // Historical support view selection: the local keyframes, the recent
+  // support views (short-term re-association), then the spatial support
+  // views (revisits). The spatial ones are only taken from keyframes older
+  // than the recent range: recent keyframes are nearly always the nearest
+  // (slow motion, frequent keyframes) and would otherwise fill their slots
+
+  // 1. recent support views (the most recent keyframes include the local
+  // ones, see the header)
+  const size_t num_local_keyframes = local_keyframes_.size();
+  LOG_IF_EVERY_N(WARNING, num_recent_keyframes <= num_local_keyframes, 1000)
+      << "num_recent_keyframes (" << num_recent_keyframes
+      << ") <= num_local_keyframes (" << num_local_keyframes
+      << "): no recent support views beyond the local keyframes will be "
+         "selected";
+  const gtsam::Pose3& X_W_k = getPose(currentFrameId());
+  const std::vector<dyno::FrameId> recent_keyframes =
+      mostRecentKeyframes(num_recent_keyframes);
+  std::set<dyno::FrameId> support_views = local_keyframes_;
+  const std::set<dyno::FrameId> recent_views =
+      selectRecentSupportViews(recent_keyframes, local_keyframes_, X_W_k);
+  support_views.insert(recent_views.begin(), recent_views.end());
+
+  // 2. spatial support views, older than the recent keyframes
+  if (use_spatial_support_views) {
+    const dyno::FrameId oldest_recent = recent_keyframes.empty()
+                                            ? currentFrameId() + 1
+                                            : recent_keyframes.front();
+    const std::set<dyno::FrameId> spatial_views =
+        selectSpatialSupportViews(X_W_k, oldest_recent);
+    support_views.insert(spatial_views.begin(), spatial_views.end());
+  }
+
+  // 3. the support views for the next keyframe's map matching
+  support_views_ = std::move(support_views);
+  VLOG(10) << "Support views at k=" << currentFrameId() << ": "
+           << dyno::container_to_string(support_views_);
+}
+
 std::vector<dyno::FrameId> VioGraph::mostRecentKeyframes(
     size_t num_keyframes) const {
   // (keyframe_history_ is ordered, oldest first)
@@ -342,11 +331,9 @@ std::set<dyno::FrameId> VioGraph::selectSpatialSupportViews(
     const gtsam::Pose3& X_W_k, dyno::FrameId older_than) const {
   // 1. keyframes near frame k (position and viewing direction), older than
   // older_than
-  const double cos_max_angle =
-      std::cos(FLAGS_vio_matching_spatial_max_angle_deg * M_PI / 180.0);
+  const double cos_max_angle = std::cos(kSpatialMaxAngleDeg * M_PI / 180.0);
   std::vector<KeyframeSpatialIndex::Hit> hits;
-  keyframe_index_.query(X_W_k, FLAGS_vio_matching_spatial_radius, cos_max_angle,
-                        hits);
+  keyframe_index_.query(X_W_k, kSpatialRadius, cos_max_angle, hits);
   const size_t num_near = hits.size();
   hits.erase(std::remove_if(hits.begin(), hits.end(),
                             [&](const KeyframeSpatialIndex::Hit& hit) {
@@ -356,9 +343,7 @@ std::set<dyno::FrameId> VioGraph::selectSpatialSupportViews(
   const size_t num_older = hits.size();
 
   // 2. the nearest num_tested (visibility is the expensive test)
-  const size_t num_tested = std::min(
-      hits.size(),
-      static_cast<size_t>(std::max(FLAGS_vio_matching_spatial_num_tested, 0)));
+  const size_t num_tested = std::min(hits.size(), kSpatialNumTested);
   const auto by_distance = [](const KeyframeSpatialIndex::Hit& a,
                               const KeyframeSpatialIndex::Hit& b) {
     return a.distance < b.distance;
@@ -378,9 +363,7 @@ std::set<dyno::FrameId> VioGraph::selectSpatialSupportViews(
       visible.emplace_back(num_visible, hit.keyframe_id);
     }
   }
-  const size_t num_views = std::min(
-      visible.size(),
-      static_cast<size_t>(std::max(FLAGS_vio_matching_spatial_max_views, 0)));
+  const size_t num_views = std::min(visible.size(), kSpatialMaxViews);
   std::partial_sort(visible.begin(), visible.begin() + num_views, visible.end(),
                     std::greater<>());
   std::set<dyno::FrameId> views;

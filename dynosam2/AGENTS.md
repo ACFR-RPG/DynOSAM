@@ -137,8 +137,10 @@ Verified from `src/DynamicSlam.cc` and `src/frontend/Frontend.cc`.
 Angular velocity not propagated; intermediate (non-window) frames get
 finite-difference velocities; the window's velocity prior is hand-set; loop
 closure missing; map matching (`matchToVioMap`, `--enable_vio_matching`) is
-off by default and only searches recent keyframes (with the full graph it
-reduced parking_lot APE by ~44%); object full-graph integration incomplete; `FlowRefinement` and
+off by default; it matches against the support views (recent keyframes plus
+spatial support views from `KeyframeSpatialIndex`, `--vio_matching_spatial_support_views`)
+and has no loop closure (with the full graph and spatial support views it
+reduced parking_lot APE by ~33%, Dec 2026 tests); object full-graph integration incomplete; `FlowRefinement` and
 keyframe heuristics have hard-coded thresholds; `StateEstimate` is an empty
 placeholder (outputs go through `PublicationData`). Full-graph sync cost on the
 frontend thread grows with trajectory length (the snapshot in

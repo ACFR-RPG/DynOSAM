@@ -138,11 +138,17 @@ class VioGraph : public BaGraphStates<VioGraphState> {
   const std::set<dyno::FrameId>& localKeyframes() const;
 
   /**
-   * @brief Update the keyframe sets after the BA of the current frame k.
+   * @brief Prune the local keyframes after the BA of the current frame k.
    *
    * Local keyframes (local_keyframes_, localKeyframes(): BA window,
    * triangulation, keyframe decision): the num_local_keyframes most recent
-   * keyframes.
+   * keyframes. Pruned keyframes release their images.
+   */
+  bool pruneKeyframes(size_t num_local_keyframes);
+
+  /**
+   * @brief Select the support views after pruneKeyframes (only needed with
+   * map matching).
    *
    * Support views (support_views_, supportViews(): the reference keyframes of
    * the map matching at the next keyframe), chosen by historical support view
@@ -154,21 +160,22 @@ class VioGraph : public BaGraphStates<VioGraphState> {
    *    keyframes, those in view. These most recent keyframes include the
    *    local keyframes (the newest num_local_keyframes of them), so only the
    *    num_recent_keyframes - num_local_keyframes older ones can be added:
-   *    none when num_recent_keyframes <= num_local_keyframes (warned every 1000
-   * frames);
-   *  - spatial support views (--vio_matching_spatial_support_views): up to
-   *    --vio_matching_spatial_max_views keyframes older than the recent ones
-   *    and near frame k in the keyframe spatial index (position and viewing
-   *    direction), the nearest --vio_matching_spatial_num_tested tested for
-   *    visibility and the most visible kept.
+   *    none when num_recent_keyframes <= num_local_keyframes (warned every
+   *    1000 frames);
+   *  - spatial support views (if use_spatial_support_views): up to
+   *    kSpatialMaxViews keyframes older than the recent ones and near frame
+   *    k in the keyframe spatial index (position and viewing direction), the
+   *    nearest kSpatialNumTested tested for visibility and the most visible
+   *    kept.
    * Older keyframes only contribute their landmarks (merged by id); their
    * poses do not come back into the BA window.
    */
-  bool pruneKeyframes(size_t num_local_keyframes, size_t num_recent_keyframes);
+  void selectSupportViews(size_t num_recent_keyframes,
+                          bool use_spatial_support_views);
 
   //! The support views: the map matching's reference keyframes (the local
   //! keyframes plus the recent and spatial support views, see
-  //! pruneKeyframes)
+  //! selectSupportViews; empty if it is never called)
   const std::set<dyno::FrameId>& supportViews() const { return support_views_; }
 
   /// Number of the keyframe's landmarks that project into the camera with
@@ -179,6 +186,16 @@ class VioGraph : public BaGraphStates<VioGraphState> {
   //! a recent or spatial support view needs at least this many landmarks in
   //! view of frame k
   static constexpr size_t kMinVisibleLandmarks = 10;
+  //! Spatial support views (selectSupportViews), fixed from the VIODE and
+  //! KITTI tests (Dec 2026): largest distance (m) between the camera centres
+  //! of frame k and a keyframe, also the spatial index's voxel size
+  static constexpr double kSpatialRadius = 5.0;
+  //! largest angle (deg) between the optical axes of frame k and a keyframe
+  static constexpr double kSpatialMaxAngleDeg = 45.0;
+  //! the nearest keyframes tested for visibility (the expensive test)
+  static constexpr size_t kSpatialNumTested = 20;
+  //! most spatial support views added (M: the most visible of those tested)
+  static constexpr size_t kSpatialMaxViews = 5;
 
  private:
   VioGraphState& initaliseStatesWithPose(ViFrame::Ptr frame,
@@ -194,7 +211,7 @@ class VioGraph : public BaGraphStates<VioGraphState> {
       const std::set<dyno::FrameId>& local_keyframes,
       const gtsam::Pose3& X_W_k) const;
   //! keyframes older than older_than, near frame k and in view of it (see
-  //! pruneKeyframes)
+  //! selectSupportViews)
   std::set<dyno::FrameId> selectSpatialSupportViews(
       const gtsam::Pose3& X_W_k, dyno::FrameId older_than) const;
 
@@ -216,7 +233,7 @@ class VioGraph : public BaGraphStates<VioGraphState> {
   //! Every keyframe ever made, newest last (candidates for local_keyframes_)
   std::vector<dyno::FrameId> keyframe_history_;
   //! Support views: the map matching's reference keyframes (see
-  //! pruneKeyframes)
+  //! selectSupportViews)
   std::set<dyno::FrameId> support_views_;
   //! Every keyframe by camera position, kept in step with the keyframe poses
   //! by setPose (BA write-back and full-graph sync)

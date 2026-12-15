@@ -850,7 +850,7 @@ void Frontend::matchToVioMap(
 
   // Reference keyframes: the support views (the local keyframes plus the
   // recent and spatial support views, selected after the previous frame's BA,
-  // see VioGraph::pruneKeyframes). The frame itself is not a keyframe yet.
+  // see VioGraph::selectSupportViews). The frame itself is not a keyframe yet.
   const std::set<dyno::FrameId>& support_views = estimator.supportViews();
   if (support_views.empty()) {
     return;

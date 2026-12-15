@@ -356,9 +356,14 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
 
   VioGraphEstimator& estimator = estimator_.vioEstimator();
   vi_tracking_state.is_keyframe = estimator.isKeyframe(frame_id);
-  // prune keyframes
-  estimator.pruneKeyframes(parameters_.estimator.num_static_keyframes,
-                           parameters_.estimator.num_keyframe_candidates);
+  // prune keyframes, then (only with map matching) choose the next
+  // keyframe's support views
+  estimator.pruneKeyframes(parameters_.estimator.num_static_keyframes);
+  if (parameters_.debug.enable_vio_matching) {
+    estimator.selectSupportViews(
+        parameters_.estimator.num_recent_keyframes,
+        parameters_.debug.vio_matching_spatial_support_views);
+  }
 
   // hand this frame's changes to the full graph (single-threaded: all solves
   // have finished)
