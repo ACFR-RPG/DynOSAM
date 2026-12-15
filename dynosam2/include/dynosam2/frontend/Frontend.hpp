@@ -113,9 +113,11 @@ class Frontend {
  private:
   /**
    * @brief Re-associate new tracks of a new keyframe (not yet set as a
-   * keyframe, with descriptors) with landmarks of the previous keyframe that
-   * optical flow lost: project the landmarks with the frame's pose, compare
-   * descriptors with the untracked keypoints nearby (ratio test, one-to-one).
+   * keyframe, with descriptors) with landmarks of the support views
+   * (VioGraph::supportViews: the local keyframes plus the recent and spatial
+   * support views) that optical flow lost: project the landmarks with the
+   * frame's pose, compare descriptors with the untracked keypoints nearby
+   * (ratio test, one-to-one), then verify the matches with a P3P RANSAC.
    * Logs statistics per keyframe. A matched track takes the landmark's id in
    * the frames of the next BA; merged_lmks maps the new track's id to the
    * landmark's id. map_matching records what was re-found (for

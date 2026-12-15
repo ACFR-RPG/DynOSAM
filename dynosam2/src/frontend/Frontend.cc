@@ -311,7 +311,7 @@ void Frontend::solveVisualOdometry(
     stager.setKeyframe();
   }
 
-  if (estimator.keyFrames().size() > 2) {
+  if (estimator.localKeyframes().size() > 2) {
     std::vector<TrackletId> outliers;
     // we need images at this point in the vi_frame
     stager.removeOutliers(vi_frame, outliers);
@@ -777,8 +777,8 @@ inline int hammingDistance(const uint8_t* a, const uint8_t* b,
   return distance;
 }
 
-/// A landmark of the reference keyframes that can be matched: its world point
-/// and the descriptors of its keypoint in each reference keyframe seeing it
+/// A landmark of the support views that can be matched: its world point and
+/// the descriptors of its keypoint in each support view seeing it
 struct ReferenceLandmark {
   dyno::TrackletId landmark_id;
   gtsam::Point3 m_W;
@@ -840,21 +840,21 @@ void Frontend::matchToVioMap(
   const int max_hamming_distance =
       static_cast<int>(descriptor_size * 8 * kMaxHammingFraction);
 
-  // Reference keyframes: the active keyframes plus recent ones in view
-  // (selected after the previous frame's BA, see VioGraph::pruneKeyframes).
-  // The frame itself is not a keyframe yet.
-  const std::set<dyno::FrameId>& keyframes = estimator.matchingKeyframes();
-  if (keyframes.empty()) {
+  // Reference keyframes: the support views (the local keyframes plus the
+  // recent and spatial support views, selected after the previous frame's BA,
+  // see VioGraph::pruneKeyframes). The frame itself is not a keyframe yet.
+  const std::set<dyno::FrameId>& support_views = estimator.supportViews();
+  if (support_views.empty()) {
     return;
   }
-  CHECK(keyframes.find(frame_id) == keyframes.end());
+  CHECK(support_views.find(frame_id) == support_views.end());
 
-  // 1. Landmarks of the reference keyframes that the frame does not already
+  // 1. Landmarks of the support views that the frame does not already
   // track (optical flow kept those, nothing to re-associate), with one
   // descriptor per reference keyframe seeing them
   std::vector<ReferenceLandmark> reference_landmarks;
   std::unordered_map<dyno::TrackletId, size_t> reference_index;
-  for (const dyno::FrameId keyframe_id : keyframes) {
+  for (const dyno::FrameId keyframe_id : support_views) {
     const ViFrame::Ptr reference_kf = estimator.getFramePtr(keyframe_id);
     if (!reference_kf || !reference_kf->hasDescriptors()) {
       continue;
@@ -874,20 +874,20 @@ void Frontend::matchToVioMap(
       auto [it, inserted] =
           reference_index.emplace(landmark_id, reference_landmarks.size());
       if (inserted) {
-        // (keyframes are visited oldest first: this is its oldest)
+        // (support views are visited oldest first: this is its oldest)
         reference_landmarks.push_back(
             {landmark_id, map_point.p_W, {}, false, keyframe_id});
       }
       reference_landmarks[it->second].descriptors.push_back(descriptor);
       reference_landmarks[it->second].in_local_keyframe |=
-          estimator.keyFrames().count(keyframe_id) > 0;
+          estimator.localKeyframes().count(keyframe_id) > 0;
     }
   }
 
   // 2. Frames whose ids would be renamed by a merge (those used by the next
   // BA): a merge is rejected if any of them observed both ids, since the two
   // are then distinct landmarks
-  std::set<dyno::FrameId> window_frames = estimator.keyFrames();
+  std::set<dyno::FrameId> window_frames = estimator.localKeyframes();
   window_frames.insert(frame_id);
   window_frames.insert(frame_id - 1u);
   const auto coObserved = [&](dyno::TrackletId id_a, dyno::TrackletId id_b) {
@@ -1031,7 +1031,7 @@ void Frontend::matchToVioMap(
                         .norm());
   }
   LOG(INFO) << "VIO map matching k=" << frame_id
-            << " ref kfs=" << dyno::container_to_string(keyframes)
+            << " support views=" << dyno::container_to_string(support_views)
             << ": reference landmarks=" << reference_landmarks.size()
             << " in view=" << num_in_view
             << " rejected (descriptor=" << num_rejected_descriptor
@@ -1088,7 +1088,7 @@ void Frontend::matchToVioMap(
         map_matching.keyframe_links[landmark.oldest_keyframe];
     link.num_landmarks++;
     link.outside_window =
-        estimator.keyFrames().count(landmark.oldest_keyframe) == 0;
+        estimator.localKeyframes().count(landmark.oldest_keyframe) == 0;
   }
 }
 
@@ -1250,7 +1250,7 @@ size_t Frontend::temporalVioTriangultion(VioGraphEstimator& estimator,
   triangulation_params.dynamicOutlierRejectionThreshold = 2.0;
 
   // get active keyframes
-  const std::set<dyno::FrameId> all_frames = estimator.keyFrames();
+  const std::set<dyno::FrameId> all_frames = estimator.localKeyframes();
   std::vector<FrameId> query_frames_for_triangulation(all_frames.begin(),
                                                       all_frames.end());
 
@@ -1493,7 +1493,7 @@ bool Frontend::shouldBeViKeyFrame(const VioGraphEstimator& estimator,
 
   // TODO: careful this does not grow forever as this will just take up more and
   // more time!
-  std::set<FrameId> all_frames = estimator.keyFrames();
+  std::set<FrameId> all_frames = estimator.localKeyframes();
 
   const size_t num_keypoints = frame->numKeypoints();
 

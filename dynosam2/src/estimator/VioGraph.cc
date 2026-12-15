@@ -1,5 +1,6 @@
 #include "dynosam2/estimator/VioGraph.hpp"
 
+#include <gflags/gflags.h>
 #include <gtsam/linear/linearExceptions.h>
 #include <gtsam/navigation/CombinedImuFactor.h>
 #include <gtsam/nonlinear/DoglegOptimizer.h>
@@ -17,9 +18,28 @@
 #include "dynosam_opt/factors/FixedStereoFactor.hpp"
 #include "dynosam_sensors/RGBDCamera.hpp"
 
+// Prototype parameters of the historical support view selection (map
+// matching's reference keyframes, see VioGraph::pruneKeyframes)
+DEFINE_bool(vio_matching_spatial_support_views, true,
+            "Add spatial support views: keyframes older than the recent ones "
+            "and near frame k in the keyframe spatial index");
+DEFINE_double(vio_matching_spatial_radius, 5.0,
+              "Spatial support views: largest distance (m) between the camera "
+              "centres of frame k and a keyframe (also the voxel size)");
+DEFINE_double(vio_matching_spatial_max_angle_deg, 45.0,
+              "Spatial support views: largest angle (deg) between the optical "
+              "axes of frame k and a keyframe");
+DEFINE_int32(vio_matching_spatial_num_tested, 20,
+             "Spatial support views: the nearest keyframes tested for "
+             "visibility");
+DEFINE_int32(vio_matching_spatial_max_views, 5,
+             "Spatial support views: most keyframes added (M, the most "
+             "visible of those tested)");
+
 namespace dyno2 {
 
-VioGraph::VioGraph(dyno::Camera::Ptr camera) : Base(camera) {}
+VioGraph::VioGraph(dyno::Camera::Ptr camera)
+    : Base(camera), keyframe_index_(FLAGS_vio_matching_spatial_radius) {}
 
 void VioGraph::addImu(dyno::CombinedPIMParamPtr imu_config,
                       const ImuError::Bias& initial_bias) {
@@ -77,7 +97,13 @@ Timestamp VioGraph::getTimestamp(dyno::FrameId frame_id) const {
 
 void VioGraph::setPose(dyno::FrameId frame_id, const gtsam::Pose3& pose) {
   const std::lock_guard<std::mutex> guard(mutex_);
-  this->state(frame_id).pose_W = pose;
+  VioGraphState& state = this->state(frame_id);
+  state.pose_W = pose;
+  // keep the keyframe's position in the spatial index current (BA
+  // write-back, full-graph sync)
+  if (state.is_keyframe) {
+    keyframe_index_.update(frame_id, pose);
+  }
 }
 
 void VioGraph::setVelocity(dyno::FrameId frame_id,
@@ -127,8 +153,8 @@ const Velocity3& VioGraph::getVelocity(dyno::FrameId frame_id) const {
   return this->state(frame_id).velocity_W;
 }
 
-const std::set<dyno::FrameId>& VioGraph::keyFrames() const {
-  return keyframes_;
+const std::set<dyno::FrameId>& VioGraph::localKeyframes() const {
+  return local_keyframes_;
 }
 
 bool VioGraph::poseExists(dyno::FrameId frame_id) const {
@@ -159,20 +185,22 @@ size_t VioGraph::getMapPoints(MapPointVector& map_points) const {
 
 size_t VioGraph::getMapPoints(MapPoints& map_points) const { return 0; }
 
-bool VioGraph::pruneKeyframes(size_t num_keyframes, size_t num_candidates) {
+bool VioGraph::pruneKeyframes(size_t num_local_keyframes,
+                              size_t num_recent_keyframes) {
   dyno::utils::ChronoTimingStats timer_t("vio_graph.prune_kf");
-  if (keyframes_.empty() || num_keyframes == 0) {
+  if (local_keyframes_.empty() || num_local_keyframes == 0) {
     return false;
   }
 
-  // 1. Local keyframes: the num_keyframes most recent. (Evicting by shared
-  // tracks with the current frame was tried: no better tracking, and an
-  // evicted keyframe newer than the window's anchor loses its observations
+  // 1. Local keyframes: the num_local_keyframes most recent. (Evicting by
+  // shared tracks with the current frame was tried: no better tracking, and
+  // an evicted keyframe newer than the window's anchor loses its observations
   // from the BA, see addOutsideObservations.)
+  std::set<dyno::FrameId> local_keyframes = local_keyframes_;
   std::vector<dyno::FrameId> pruned_keyframes;
-  while (keyframes_.size() > num_keyframes) {
-    pruned_keyframes.push_back(*keyframes_.begin());
-    keyframes_.erase(keyframes_.begin());
+  while (local_keyframes.size() > num_local_keyframes) {
+    pruned_keyframes.push_back(*local_keyframes.begin());
+    local_keyframes.erase(local_keyframes.begin());
   }
 
   // IMU bias reference: the estimate of the newest keyframe leaving the
@@ -191,35 +219,51 @@ bool VioGraph::pruneKeyframes(size_t num_keyframes, size_t num_candidates) {
     getFramePtr(pruned_frame)->releaseImages();
   }
 
-  // 2. Matching keyframes: the local keyframes plus the recent older ones
-  // with enough landmarks in view of the current frame
-  constexpr size_t kMinVisibleLandmarks = 10;
+  // 2. Support views (historical support view selection): the local
+  // keyframes, the recent support views (short-term re-association), then
+  // the spatial support views (revisits). The spatial ones are only taken
+  // from keyframes older than the recent range: recent keyframes are nearly
+  // always the nearest (slow motion, frequent keyframes) and would otherwise
+  // fill their slots
   dyno::utils::ChronoTimingStats score_t("vio_graph.prune_kf.visibility");
-  matching_keyframes_ = keyframes_;
-  const gtsam::Pose3 X_C_W = getPose(currentFrameId()).inverse();
-  const size_t num_history = keyframe_history_.size();
-  const size_t first_candidate =
-      num_history > num_candidates ? num_history - num_candidates : 0;
-  for (size_t i = first_candidate; i < num_history; i++) {
-    const dyno::FrameId keyframe_id = keyframe_history_[i];
-    if (keyframes_.count(keyframe_id) == 0 &&
-        keyframeVisibility(keyframe_id, X_C_W) >= kMinVisibleLandmarks) {
-      matching_keyframes_.insert(keyframe_id);
-    }
+  // the most recent keyframes include the local ones (see the header)
+  LOG_IF_EVERY_N(WARNING, num_recent_keyframes <= num_local_keyframes, 1000)
+      << "num_recent_keyframes (" << num_recent_keyframes
+      << ") <= num_local_keyframes (" << num_local_keyframes
+      << "): no recent support views beyond the local keyframes will be "
+         "selected";
+  const gtsam::Pose3& X_W_k = getPose(currentFrameId());
+  const std::vector<dyno::FrameId> recent_keyframes =
+      mostRecentKeyframes(num_recent_keyframes);
+  std::set<dyno::FrameId> support_views = local_keyframes;
+  const std::set<dyno::FrameId> recent_views =
+      selectRecentSupportViews(recent_keyframes, local_keyframes, X_W_k);
+  support_views.insert(recent_views.begin(), recent_views.end());
+  if (FLAGS_vio_matching_spatial_support_views) {
+    const dyno::FrameId oldest_recent = recent_keyframes.empty()
+                                            ? currentFrameId() + 1
+                                            : recent_keyframes.front();
+    const std::set<dyno::FrameId> spatial_views =
+        selectSpatialSupportViews(X_W_k, oldest_recent);
+    support_views.insert(spatial_views.begin(), spatial_views.end());
   }
   score_t.stop();
+
+  // 3. the local keyframes and support views for the next frame
+  local_keyframes_ = std::move(local_keyframes);
+  support_views_ = std::move(support_views);
   VLOG(10) << "Keyframes at k=" << currentFrameId()
-           << ": local=" << dyno::container_to_string(keyframes_)
-           << " matching=" << dyno::container_to_string(matching_keyframes_);
+           << ": local=" << dyno::container_to_string(local_keyframes_)
+           << " support views=" << dyno::container_to_string(support_views_);
   return true;
 
   // missing tracking...
 
   // VLOG(10) << "Beginning keyframe pruing: Initial set="
-  //          << container_to_string(keyframes_);
+  //          << container_to_string(local_keyframes_);
 
   // // we still have a good number of keyframes
-  // if (keyframes_.size() <= num_keyframes) {
+  // if (local_keyframes_.size() <= num_keyframes) {
   //   return false;
   // }
 
@@ -230,14 +274,15 @@ bool VioGraph::pruneKeyframes(size_t num_keyframes, size_t num_candidates) {
   // }
 
   // utils::ChronoTimingStats t("vio_graph.prune_kf.loop");
-  // while (keyframes_.size() > num_keyframes) {
+  // while (local_keyframes_.size() > num_keyframes) {
   //   const FrameId current_keyframe_id = currentKeyframeId();
   //   const FrameId current_frame_id = currentFrameId();
 
-  //   auto min_it = keyframes_.end();
+  //   auto min_it = local_keyframes_.end();
   //   int min_obs = std::numeric_limits<int>::max();
 
-  //   for (auto it = keyframes_.begin(); it != keyframes_.end(); ++it) {
+  //   for (auto it = local_keyframes_.begin(); it != local_keyframes_.end();
+  //   ++it) {
   //     const FrameId keyframe = *it;
 
   //     const int coObs = std::max(covisibilities(current_frame_id, keyframe),
@@ -245,7 +290,7 @@ bool VioGraph::pruneKeyframes(size_t num_keyframes, size_t num_candidates) {
   //                                keyframe));
 
   //     // Preserve the oldest keyframe if it has sufficient covisibility.
-  //     if (keyframe == *keyframes_.begin() && coObs >= 2) {
+  //     if (keyframe == *local_keyframes_.begin() && coObs >= 2) {
   //       continue;
   //     }
 
@@ -256,15 +301,98 @@ bool VioGraph::pruneKeyframes(size_t num_keyframes, size_t num_candidates) {
   //   }
 
   //   // Fall back to the oldest keyframe if every candidate was skipped.
-  //   if (min_it == keyframes_.end()) {
-  //     min_it = keyframes_.begin();
+  //   if (min_it == local_keyframes_.end()) {
+  //     min_it = local_keyframes_.begin();
   //   }
 
-  //   keyframes_.erase(min_it);
+  //   local_keyframes_.erase(min_it);
   // }
 
-  // VLOG(10) << "After keyframe pruing: " << container_to_string(keyframes_);
-  // return true;
+  // VLOG(10) << "After keyframe pruing: " <<
+  // container_to_string(local_keyframes_); return true;
+}
+
+std::vector<dyno::FrameId> VioGraph::mostRecentKeyframes(
+    size_t num_keyframes) const {
+  // (keyframe_history_ is ordered, oldest first)
+  const size_t num_history = keyframe_history_.size();
+  const size_t first =
+      num_history > num_keyframes ? num_history - num_keyframes : 0;
+  return std::vector<dyno::FrameId>(keyframe_history_.begin() + first,
+                                    keyframe_history_.end());
+}
+
+std::set<dyno::FrameId> VioGraph::selectRecentSupportViews(
+    const std::vector<dyno::FrameId>& recent_keyframes,
+    const std::set<dyno::FrameId>& local_keyframes,
+    const gtsam::Pose3& X_W_k) const {
+  // the recent keyframes that are not local and have enough landmarks in view
+  const gtsam::Pose3 X_C_W = X_W_k.inverse();
+  std::set<dyno::FrameId> views;
+  for (const dyno::FrameId keyframe_id : recent_keyframes) {
+    if (local_keyframes.count(keyframe_id) == 0 &&
+        keyframeVisibility(keyframe_id, X_C_W) >= kMinVisibleLandmarks) {
+      views.insert(keyframe_id);
+    }
+  }
+  return views;
+}
+
+std::set<dyno::FrameId> VioGraph::selectSpatialSupportViews(
+    const gtsam::Pose3& X_W_k, dyno::FrameId older_than) const {
+  // 1. keyframes near frame k (position and viewing direction), older than
+  // older_than
+  const double cos_max_angle =
+      std::cos(FLAGS_vio_matching_spatial_max_angle_deg * M_PI / 180.0);
+  std::vector<KeyframeSpatialIndex::Hit> hits;
+  keyframe_index_.query(X_W_k, FLAGS_vio_matching_spatial_radius, cos_max_angle,
+                        hits);
+  const size_t num_near = hits.size();
+  hits.erase(std::remove_if(hits.begin(), hits.end(),
+                            [&](const KeyframeSpatialIndex::Hit& hit) {
+                              return hit.keyframe_id >= older_than;
+                            }),
+             hits.end());
+  const size_t num_older = hits.size();
+
+  // 2. the nearest num_tested (visibility is the expensive test)
+  const size_t num_tested = std::min(
+      hits.size(),
+      static_cast<size_t>(std::max(FLAGS_vio_matching_spatial_num_tested, 0)));
+  const auto by_distance = [](const KeyframeSpatialIndex::Hit& a,
+                              const KeyframeSpatialIndex::Hit& b) {
+    return a.distance < b.distance;
+  };
+  std::nth_element(hits.begin(), hits.begin() + num_tested, hits.end(),
+                   by_distance);
+  hits.resize(num_tested);
+
+  // 3. visibility of the tested keyframes' landmarks in frame k; keep the
+  // most visible max_views with enough in view
+  const gtsam::Pose3 X_C_W = X_W_k.inverse();
+  std::vector<std::pair<size_t, dyno::FrameId>> visible;
+  visible.reserve(hits.size());
+  for (const KeyframeSpatialIndex::Hit& hit : hits) {
+    const size_t num_visible = keyframeVisibility(hit.keyframe_id, X_C_W);
+    if (num_visible >= kMinVisibleLandmarks) {
+      visible.emplace_back(num_visible, hit.keyframe_id);
+    }
+  }
+  const size_t num_views = std::min(
+      visible.size(),
+      static_cast<size_t>(std::max(FLAGS_vio_matching_spatial_max_views, 0)));
+  std::partial_sort(visible.begin(), visible.begin() + num_views, visible.end(),
+                    std::greater<>());
+  std::set<dyno::FrameId> views;
+  for (size_t i = 0; i < num_views; i++) {
+    views.insert(visible[i].second);
+  }
+  VLOG(10) << "Spatial support views at k=" << currentFrameId() << ": "
+           << num_near << " near (" << num_older << " older than kf "
+           << older_than << "), " << hits.size() << " tested, "
+           << visible.size() << " visible, added "
+           << dyno::container_to_string(views);
+  return views;
 }
 
 size_t VioGraph::keyframeVisibility(dyno::FrameId keyframe_id,
@@ -296,13 +424,15 @@ size_t VioGraph::keyframeVisibility(dyno::FrameId keyframe_id,
 
 bool VioGraph::setKeyframe(dyno::FrameId id, bool is_keyframe) {
   CHECK(is_keyframe);
-  keyframes_.insert(id);
+  local_keyframes_.insert(id);
   if (keyframe_history_.empty() || keyframe_history_.back() < id) {
     keyframe_history_.push_back(id);
   }
 
   // state should exist!
-  states_.at(id).is_keyframe = true;
+  VioGraphState& state = states_.at(id);
+  state.is_keyframe = true;
+  keyframe_index_.insert(id, state.pose_W);
   return true;
 }
 
@@ -554,10 +684,11 @@ void VioGraphEstimator::optimize(dyno::FrameId frame_id,
   // BA window: every active keyframe plus the previous and current frames.
   // This is the same keyframe set used for the keyframe decision and
   // triangulation, so every landmark is refined against every keyframe it was
-  // triangulated from. keyframes_ is pruned to num_static_keyframes only after
-  // this BA, so when k is a new keyframe it is already in keyframes_ and the
-  // window holds num_static_keyframes older keyframes, k-1 and k.
-  const std::set<dyno::FrameId>& keyframes = keyframes_;
+  // triangulated from. local_keyframes_ is pruned to num_static_keyframes only
+  // after this BA, so when k is a new keyframe it is already in
+  // local_keyframes_ and the window holds num_static_keyframes older keyframes,
+  // k-1 and k.
+  const std::set<dyno::FrameId>& keyframes = local_keyframes_;
 
   std::vector<dyno::FrameId> frames_to_try(keyframes.begin(), keyframes.end());
   frames_to_try.reserve(keyframes.size() + 2);

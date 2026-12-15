@@ -66,6 +66,7 @@ add_library(${PROJECT_NAME} SHARED
 
   src/estimator/BaGraph.cc
   src/estimator/VioGraph.cc
+  src/estimator/KeyframeSpatialIndex.cc
   src/estimator/DoGraph.cc
   src/estimator/FullGraph.cc
   src/estimator/SlamBackend.cc
@@ -185,6 +186,7 @@ if(BUILD_TESTING)
     test/test_frame.cc
     test/test_pending_measurements.cc
     test/test_trajectory_recovery.cc
+    test/test_keyframe_spatial_index.cc
 )
 
   target_include_directories(${PROJECT_NAME}_test

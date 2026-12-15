@@ -64,7 +64,7 @@ struct PoseVelocity3 {
 struct VioMapMatchingResult {
   //! A link from the keyframe back to an older keyframe: there are
   //! num_landmarks re-found landmarks whose oldest observation among the
-  //! matching keyframes is that keyframe
+  //! support views is that keyframe
   struct KeyframeLink {
     size_t num_landmarks{0};
     //! not in the VIO window when the match happened (a long-range re-find)
