@@ -68,9 +68,9 @@ USYD-4D notes:
   README); the IMU-excitation segments are already trimmed, so no
   `--starting_frame` is needed. Exported: `mtp_1p_long_tracking_1/2`,
   `mtp_1p_short_tracking_3`, `mpt_2p_1`, `mpt_5p_2`, `mpt_5p_5`.
-- No masks are exported yet: the params must set
-  `frontend_parameters: prefer_provided_object_detection: false`, otherwise
-  dataset mode aborts on the missing mask.
+- No masks are exported yet: `Dynosam2Node` sets
+  `prefer_provided_object_detection = false` for USYD-4D (provider 8) in
+  dataset mode, so dynosam2's own detector runs; no params change needed.
 - **Object metrics are not valid yet**: dynosam2's object ids come from its
   online detector and do not match the Vicon ids (association pending). Use
   camera metrics only.

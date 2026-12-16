@@ -146,9 +146,15 @@ Dynosam2Node::Impl::Impl(rclcpp::Node& node) : node_(node), params_path_(node) {
                        "Loading dataset from: " << dataset_path);
 
     lifecycle_monitor->setSensorMode("dataset");
+    const dyno::DatasetType dataset_type =
+        static_cast<dyno::DatasetType>(FLAGS_data_provider_type);
     data_reader_ = dyno::DataProviderFactory::Create(
-        dataset_path, std::string(""),
-        static_cast<dyno::DatasetType>(FLAGS_data_provider_type));
+        dataset_path, std::string(""), dataset_type);
+
+    // hack for now while Usyd4d has no masks!
+    if (dataset_type == dyno::DatasetType::USYD4D) {
+      system_parameters.frontend.prefer_provided_object_detection = false;
+    }
 
     // we assume we are already aligned with the ground truth from the datasets
     // so skip initial alignment step
