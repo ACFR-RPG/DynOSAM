@@ -246,6 +246,8 @@ if(BUILD_TESTING)
   ament_add_gmock(${PROJECT_NAME}_test
     test/test_main.cc
     test/test_trajectories.cc
+    test/test_named_id.cc
+    test/test_timestamp.cc
 )
 
 target_include_directories(${PROJECT_NAME}_test
