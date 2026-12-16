@@ -240,7 +240,7 @@ if(BUILD_TESTING)
   ament_add_gmock(${PROJECT_NAME}_test
     test/test_main.cc
     test/test_types.cc
-    test/test_code_concepts.cc
+    # test/test_code_concepts.cc  # development scratch code, not unit tests
     test/test_camera_params.cc
     test/test_camera.cc
     test/test_dynamic_point_symbol.cc

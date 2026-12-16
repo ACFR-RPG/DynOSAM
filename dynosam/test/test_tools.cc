@@ -449,6 +449,8 @@ bool findObjectContoursAndBoundingBoxes(
   return true;
 }
 
+// Visualisation test (opens OpenCV windows): not part of the test suite.
+/*
 TEST(ObjectContours, CustomContoursAndBoundingBoxes) {
   // constexpr int width = 640;
   // constexpr int height = 480;
@@ -911,11 +913,14 @@ TEST(ObjectContours, CustomContoursAndBoundingBoxes) {
   cv::waitKey(0);
   cv::destroyAllWindows();
 }
+*/
 
 #include <limits>
 #include <opencv2/opencv.hpp>
 #include <vector>
 
+// Visualisation test (opens OpenCV windows): not part of the test suite.
+/*
 TEST(ObjectBoundingBoxes, Profile) {
   constexpr int width = 640 * 2;
   constexpr int height = 480 * 2;
@@ -997,3 +1002,4 @@ TEST(ObjectBoundingBoxes, Profile) {
   cv::waitKey(0);
   cv::destroyWindow("Object Masks + Bounding Boxes");
 }
+*/

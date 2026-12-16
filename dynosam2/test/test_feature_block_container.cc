@@ -1599,6 +1599,9 @@ TEST(FeatureBlockContainerTest, ObjectViewMatchesSoAPerformance) {
   EXPECT_LT(view_ns, soa_ns * 1.10);
 }
 
+// Timing benchmark (ObjectView vs direct ranges): machine dependent, so it
+// is kept out of the general test suite. Uncomment to measure.
+/*
 TEST(FeatureBlockContainerTest, PerObjectIterationPerformance) {
   constexpr size_t FEATURES_PER_OBJECT = 2500;
   constexpr size_t OBJECT_COUNT = 4;
@@ -1667,3 +1670,4 @@ TEST(FeatureBlockContainerTest, PerObjectIterationPerformance) {
 
   EXPECT_LT(view_ns, direct_ns * 1.10);
 }
+*/
