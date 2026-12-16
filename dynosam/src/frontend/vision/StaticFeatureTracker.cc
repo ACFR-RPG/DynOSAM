@@ -98,7 +98,7 @@ FeatureContainer ExternalFlowFeatureTracker::trackStatic(
     CHECK_EQ(frame_k_1 + 1u, frame_k);
 
     for (Feature::Ptr previous_feature : previous_frame->static_features_) {
-      const size_t tracklet_id = previous_feature->trackletId();
+      const TrackletId tracklet_id = previous_feature->trackletId();
       const size_t age = previous_feature->age();
       const Keypoint kp = previous_feature->predictedKeypoint();
 
@@ -118,7 +118,7 @@ FeatureContainer ExternalFlowFeatureTracker::trackStatic(
       if (previous_feature->usable() && instance_label == background_label) {
         size_t new_age = age + 1;
         Feature::Ptr feature = constructStaticFeature(
-            image_container, kp, new_age, tracklet_id, frame_k);
+            image_container, kp, new_age, TrackletId(tracklet_id), frame_k);
         if (feature) {
           static_features.add(feature);
           static_grid_.occupancy_[cell_idx] = true;
@@ -153,9 +153,9 @@ FeatureContainer ExternalFlowFeatureTracker::trackStatic(
       const size_t cell_idx = static_grid_.getCellIndex(kp);
       if (!static_grid_.isOccupied(cell_idx)) {
         const size_t age = 0;
-        size_t tracklet_id = tracked_id_manager.getTrackletIdCount();
-        Feature::Ptr feature = constructStaticFeature(image_container, kp, age,
-                                                      tracklet_id, frame_k);
+        const TrackletId tracklet_id(tracked_id_manager.getTrackletIdCount());
+        Feature::Ptr feature = constructStaticFeature(
+            image_container, kp, age, TrackletId(tracklet_id), frame_k);
         if (feature) {
           tracked_id_manager.incrementTrackletIdCount();
           static_grid_.occupancy_[cell_idx] = true;

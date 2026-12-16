@@ -12,6 +12,7 @@
 
 #include "dynosam2/estimator/BaGraph.hpp"
 #include "dynosam2/frontend/Utils.hpp"
+#include "dynosam_opt/Symbols.hpp"
 
 namespace dyno2 {
 
@@ -244,7 +245,7 @@ std::map<dyno::FrameId, gtsam::Pose3> PgoTrajectoryRecovery::recoverPoses(
     if (frame_id > last_corrected) {
       break;
     }
-    const gtsam::Symbol sym('x', frame_id);
+    const gtsam::Symbol sym = dyno::IdSymbol('x', frame_id);
 
     if (frame_id > first_frame) {
       CHECK(frame.relative) << "No relative pose into frame " << frame_id;
@@ -254,7 +255,7 @@ std::map<dyno::FrameId, gtsam::Pose3> PgoTrajectoryRecovery::recoverPoses(
           << "Relative pose into " << frame_id << " from " << frame_i
           << " outside the range";
       problem.addFactor(boost::make_shared<gtsam::BetweenFactor<gtsam::Pose3>>(
-          gtsam::Symbol('x', frame_i), sym, T_ij, relative_noise_model));
+          dyno::IdSymbol('x', frame_i), sym, T_ij, relative_noise_model));
     }
 
     auto corrected_it = corrections.poses.find(frame_id);
@@ -280,7 +281,7 @@ std::map<dyno::FrameId, gtsam::Pose3> PgoTrajectoryRecovery::recoverPoses(
     const AbsRelPose& frame = entry.data;
     if (frame_id <= last_corrected) {
       poses[frame_id] =
-          optimised.at<gtsam::Pose3>(gtsam::Symbol('x', frame_id));
+          optimised.at<gtsam::Pose3>(dyno::IdSymbol('x', frame_id));
       continue;
     }
     CHECK(frame.relative) << "No relative pose into frame " << frame_id;

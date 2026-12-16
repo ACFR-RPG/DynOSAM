@@ -87,13 +87,13 @@ std::vector<Marker> DisplayCommon::objectBBXToRvizMarker(
   marker.header.frame_id = frame_id;
   marker.header.stamp = ros::toRosTime(latest_timestamp);
   marker.ns = "object_bbx";
-  marker.id = object_id * 2;  // even ids for boxes
+  marker.id = static_cast<int>(object_id) * 2;  // even ids for boxes
   marker.type = visualization_msgs::msg::Marker::CUBE;
   marker.action = visualization_msgs::msg::Marker::ADD;
   marker.lifetime = rclcpp::Duration::from_seconds(3.0);
 
   std_msgs::msg::ColorRGBA colour_msg;
-  convert(Color::uniqueId(object_id), colour_msg);
+  convert(Color::uniqueObjectId(object_id), colour_msg);
   marker.color = colour_msg;
   marker.color.a = 0.25f;  // translucent so points/objects remain visible
 
@@ -116,7 +116,7 @@ std::vector<Marker> DisplayCommon::objectBBXToRvizMarker(
   Marker edges;
   edges.header = marker.header;
   edges.ns = "object_bbx_edges";
-  edges.id = object_id * 2 + 1;  // odd ids for edges
+  edges.id = static_cast<int>(object_id) * 2 + 1;  // odd ids for edges
   edges.type = visualization_msgs::msg::Marker::LINE_LIST;
   edges.action = visualization_msgs::msg::Marker::ADD;
   edges.lifetime = rclcpp::Duration::from_seconds(3.0);

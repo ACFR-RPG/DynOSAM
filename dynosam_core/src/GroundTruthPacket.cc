@@ -55,8 +55,8 @@ void ObjectPoseGT::setMotions(const ObjectPoseGT& previous_object_gt,
                               const gtsam::Pose3& curr_X_world) {
   checkAndThrow(previous_object_gt.frame_id_ == frame_id_ - 1,
                 "Previous object gt frame is not at k-1. Current frame = " +
-                    std::to_string(frame_id_) + " and previous frame =" +
-                    std::to_string(previous_object_gt.frame_id_));
+                    dyno::to_string(frame_id_) + " and previous frame =" +
+                    dyno::to_string(previous_object_gt.frame_id_));
   checkAndThrow(previous_object_gt.object_id_ == object_id_,
                 "Previous object gt does not have the same object id");
 

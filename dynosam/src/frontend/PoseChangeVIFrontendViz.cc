@@ -113,7 +113,8 @@ void ViTrackingViz::drawDynamicTracks(cv::Mat& img, std::string& info,
         frame_km1.dynamic_features_.getByTrackletId(feature->trackletId());
     if (prev_feature) {
       const auto px_prev = utils::gtsamPointToCv(prev_feature->keypoint());
-      const cv::Scalar colour = Color::uniqueId(feature->objectId()).bgra();
+      const cv::Scalar colour =
+          Color::uniqueObjectId(feature->objectId()).bgra();
 
       // cv::arrowedLine(img, px_prev,px_cur,colour, 1, 8, 0, 0.1);
       // cv::circle(img, utils::gtsamPointToCv(px_cur), 2, colour, -1);
@@ -280,7 +281,7 @@ void ViTrackingViz::drawAnimatedBox(cv::Mat& img, const cv::Rect& bbox,
   // ----------------------------
   const float flash = std::exp(-4.0f * t);
 
-  const cv::Scalar base_color = Color::uniqueId(state.object_id).bgra();
+  const cv::Scalar base_color = Color::uniqueObjectId(state.object_id).bgra();
 
   cv::Scalar color(std::min(255.0, base_color[0] + 255.0 * flash),
                    std::min(255.0, base_color[1] + 255.0 * flash),

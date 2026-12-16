@@ -193,22 +193,22 @@ TEST(BitwiseFlags, testAssignmentOperator) {
 TEST(FeatureContainer, basicAdd) {
   FeatureContainer fc;
   EXPECT_EQ(fc.size(), 0u);
-  EXPECT_FALSE(fc.exists(1));
+  EXPECT_FALSE(fc.exists(TrackletId(1)));
 
   Feature f;
-  f.trackletId(1);
-  f.objectId(0);
+  f.trackletId(TrackletId(1));
+  f.objectId(ObjectId(0));
 
   fc.add(f);
   EXPECT_EQ(fc.size(), 1u);
-  EXPECT_TRUE(fc.exists(1));
+  EXPECT_TRUE(fc.exists(TrackletId(1)));
 
-  auto tracklets = fc.getByObject(0);
+  auto tracklets = fc.getByObject(ObjectId(0));
   EXPECT_EQ(tracklets.size(), 1);
   EXPECT_EQ(tracklets.at(0), 1);
 
   // this implicitly tests map access
-  auto fr = fc.getByTrackletId(1);
+  auto fr = fc.getByTrackletId(TrackletId(1));
   EXPECT_TRUE(fr != nullptr);
   EXPECT_EQ(*fr, f);
 }
@@ -218,45 +218,45 @@ TEST(FeatureContainer, basicAddMultipleObjects) {
 
   {
     Feature f;
-    f.trackletId(1);
-    f.objectId(1);
+    f.trackletId(TrackletId(1));
+    f.objectId(ObjectId(1));
     fc.add(f);
   }
 
   {
     Feature f;
-    f.trackletId(2);
-    f.objectId(1);
+    f.trackletId(TrackletId(2));
+    f.objectId(ObjectId(1));
     fc.add(f);
   }
 
   {
     Feature f;
-    f.trackletId(3);
-    f.objectId(1);
+    f.trackletId(TrackletId(3));
+    f.objectId(ObjectId(1));
     fc.add(f);
   }
 
   {
     Feature f;
-    f.trackletId(4);
-    f.objectId(2);
+    f.trackletId(TrackletId(4));
+    f.objectId(ObjectId(2));
     fc.add(f);
   }
 
   EXPECT_EQ(fc.size(), 4u);
-  EXPECT_TRUE(fc.exists(1));
+  EXPECT_TRUE(fc.exists(TrackletId(1)));
 
   {
-    auto tracklets = fc.getByObject(1);
-    EXPECT_THAT(tracklets,
-                ::testing::UnorderedElementsAreArray(TrackletIds{1, 2, 3}));
+    auto tracklets = fc.getByObject(ObjectId(1));
+    EXPECT_THAT(tracklets, ::testing::UnorderedElementsAreArray(TrackletIds{
+                               TrackletId(1), TrackletId(2), TrackletId(3)}));
   }
 
   {
-    auto tracklets = fc.getByObject(2);
-    EXPECT_THAT(tracklets,
-                ::testing::UnorderedElementsAreArray(TrackletIds{4}));
+    auto tracklets = fc.getByObject(ObjectId(2));
+    EXPECT_THAT(tracklets, ::testing::UnorderedElementsAreArray(
+                               TrackletIds{TrackletId(4)}));
   }
 }
 
@@ -265,22 +265,22 @@ TEST(FeatureContainer, basicRemove) {
   EXPECT_EQ(fc.size(), 0u);
 
   Feature f;
-  f.trackletId(1);
-  f.objectId(1);
+  f.trackletId(TrackletId(1));
+  f.objectId(ObjectId(1));
 
   fc.add(f);
   EXPECT_EQ(fc.size(), 1u);
-  EXPECT_EQ(fc.size(1), 1);
-  EXPECT_EQ(fc.size(2), 0);
-  EXPECT_EQ(fc.getByObject(1).size(), 1);
+  EXPECT_EQ(fc.size(ObjectId(1)), 1);
+  EXPECT_EQ(fc.size(ObjectId(2)), 0);
+  EXPECT_EQ(fc.getByObject(ObjectId(1)).size(), 1);
 
-  fc.remove(1);
-  EXPECT_FALSE(fc.exists(1));
-  EXPECT_EQ(fc.size(1), 0);
-  EXPECT_EQ(fc.size(2), 0);
-  EXPECT_EQ(fc.getByObject(1).size(), 0);
+  fc.remove(TrackletId(1));
+  EXPECT_FALSE(fc.exists(TrackletId(1)));
+  EXPECT_EQ(fc.size(ObjectId(1)), 0);
+  EXPECT_EQ(fc.size(ObjectId(2)), 0);
+  EXPECT_EQ(fc.getByObject(ObjectId(1)).size(), 0);
 
-  auto fr = fc.getByTrackletId(1);
+  auto fr = fc.getByTrackletId(TrackletId(1));
   EXPECT_TRUE(fr == nullptr);
 }
 
@@ -289,7 +289,7 @@ TEST(FeatureContainer, testVectorLikeIteration) {
 
   for (size_t i = 0; i < 10u; i++) {
     Feature f;
-    f.trackletId(i);
+    f.trackletId(TrackletId(i));
     fc.add(f);
   }
 
@@ -302,8 +302,8 @@ TEST(FeatureContainer, testVectorLikeIteration) {
   EXPECT_EQ(count, 10);
   count = 0;
 
-  fc.remove(0);
-  fc.remove(1);
+  fc.remove(TrackletId(0));
+  fc.remove(TrackletId(1));
 
   for (const auto& i : fc) {
     EXPECT_TRUE(i != nullptr);
@@ -319,7 +319,7 @@ TEST(FeatureContainer, testusableIterator) {
 
   for (size_t i = 0; i < 10u; i++) {
     Feature f;
-    f.trackletId(i);
+    f.trackletId(TrackletId(i));
     fc.add(f);
     EXPECT_TRUE(f.usable());
   }
@@ -330,10 +330,10 @@ TEST(FeatureContainer, testusableIterator) {
               10);
   }
 
-  fc.markOutliers({3});
-  fc.markOutliers({4});
+  fc.markOutliers({TrackletId(3)});
+  fc.markOutliers({TrackletId(4)});
 
-  fc.getByTrackletId(1)->markOutlier();
+  fc.getByTrackletId(TrackletId(1))->markOutlier();
 
   {
     auto usable_iterator = fc.usableIterator();
@@ -373,9 +373,9 @@ Feature::Ptr makeFeature(TrackletId tid, ObjectId oid, bool usable = true) {
 TEST(FeatureContainer, AddFeatures) {
   FeatureContainer container;
 
-  auto f1 = makeFeature(1, 100);
-  auto f2 = makeFeature(2, 100, false);
-  auto f3 = makeFeature(3, 200);
+  auto f1 = makeFeature(TrackletId(1), ObjectId(100));
+  auto f2 = makeFeature(TrackletId(2), ObjectId(100), false);
+  auto f3 = makeFeature(TrackletId(3), ObjectId(200));
 
   container.add(f1);
   container.add(f2);
@@ -388,8 +388,8 @@ TEST(FeatureContainer, AddFeatures) {
 
   // Container size
   EXPECT_EQ(container.size(), 3u);
-  EXPECT_EQ(container.size(100), 2u);
-  EXPECT_EQ(container.size(200), 1u);
+  EXPECT_EQ(container.size(ObjectId(100)), 2u);
+  EXPECT_EQ(container.size(ObjectId(200)), 1u);
 
   // Object map
   EXPECT_TRUE(container.hasObject(f1->objectId()));
@@ -401,13 +401,13 @@ TEST(FeatureContainer, AddFeatures) {
 TEST(FeatureContainer, ObjectFeatureViewIteration) {
   FeatureContainer container;
 
-  auto f1 = makeFeature(1, 100);
-  auto f2 = makeFeature(2, 100);
+  auto f1 = makeFeature(TrackletId(1), ObjectId(100));
+  auto f2 = makeFeature(TrackletId(2), ObjectId(100));
   container.add(f1);
   container.add(f2);
 
   // Object map validation before removal
-  auto featuresForObjectBefore = container.getByObject(100);
+  auto featuresForObjectBefore = container.getByObject(ObjectId(100));
   EXPECT_TRUE(std::find(featuresForObjectBefore.begin(),
                         featuresForObjectBefore.end(),
                         f1->trackletId()) != featuresForObjectBefore.end());
@@ -423,7 +423,7 @@ TEST(FeatureContainer, ObjectFeatureViewIteration) {
   EXPECT_TRUE(container.exists(f2->trackletId()));
 
   // Object map validation after removal
-  auto featuresForObjectAfter = container.getByObject(100);
+  auto featuresForObjectAfter = container.getByObject(ObjectId(100));
   EXPECT_TRUE(std::find(featuresForObjectAfter.begin(),
                         featuresForObjectAfter.end(), f1->trackletId()) ==
               featuresForObjectAfter.end());  // f1 removed
@@ -435,12 +435,12 @@ TEST(FeatureContainer, ObjectFeatureViewIteration) {
 TEST(FeatureContainer, ObjectFeatureViewIterationNonExistantObject) {
   FeatureContainer container;
 
-  auto f1 = makeFeature(1, 100);
-  auto f2 = makeFeature(2, 100);
+  auto f1 = makeFeature(TrackletId(1), ObjectId(100));
+  auto f2 = makeFeature(TrackletId(2), ObjectId(100));
   container.add(f1);
   container.add(f2);
 
-  auto usable_it = container.usableIterator(500);
+  auto usable_it = container.usableIterator(ObjectId(500));
 
   int size = std::distance(usable_it.begin(), usable_it.end());
   EXPECT_EQ(size, 0);
@@ -451,12 +451,12 @@ TEST(FeatureContainer, ObjectFeatureViewIterationNonExistantObject) {
 TEST(FeatureContainer, FilterUsableFeaturesPerObject) {
   FeatureContainer container;
 
-  auto f1 = makeFeature(1, 100, true);
-  auto f2 = makeFeature(2, 100, false);
+  auto f1 = makeFeature(TrackletId(1), ObjectId(100), true);
+  auto f2 = makeFeature(TrackletId(2), ObjectId(100), false);
   container.add(f1);
   container.add(f2);
 
-  auto usable_it = container.usableIterator(100);
+  auto usable_it = container.usableIterator(ObjectId(100));
   std::vector<Feature::Ptr> collected;
 
   for (auto& f : usable_it) {
@@ -479,7 +479,7 @@ TEST(FeatureContainer, FilterUsableFeaturesPerObject) {
 TEST(FeatureContainer, ClearContainer) {
   FeatureContainer container;
 
-  auto f1 = makeFeature(1, 100);
+  auto f1 = makeFeature(TrackletId(1), ObjectId(100));
   container.add(f1);
 
   EXPECT_FALSE(container.empty());
@@ -491,11 +491,11 @@ TEST(FeatureContainer, ClearContainer) {
 TEST(FeatureContainer, IterateNonExistantObject) {
   FeatureContainer container;
 
-  auto f1 = makeFeature(1, 1);
+  auto f1 = makeFeature(TrackletId(1), ObjectId(1));
   container.add(f1);
-  EXPECT_TRUE(container.hasObject(1));
+  EXPECT_TRUE(container.hasObject(ObjectId(1)));
 
-  auto object1_view = container.usableIterator(1);
+  auto object1_view = container.usableIterator(ObjectId(1));
   EXPECT_TRUE(object1_view.begin() != object1_view.end());
 
   for (const auto& f : object1_view) {
@@ -503,7 +503,7 @@ TEST(FeatureContainer, IterateNonExistantObject) {
   }
 
   // there is no object 2
-  auto object2_view = container.usableIterator(2);
+  auto object2_view = container.usableIterator(ObjectId(2));
   EXPECT_TRUE(object2_view.begin() == object2_view.end());
   for (const auto& f : object2_view) {
     (void)f;
@@ -513,20 +513,20 @@ TEST(FeatureContainer, IterateNonExistantObject) {
 TEST(FeatureContainer, testFailureCaseFromCopy) {
   FeatureContainer container;
   // make feature for object 1 - this creates an object view for j=1
-  auto f1 = makeFeature(1, 1);
+  auto f1 = makeFeature(TrackletId(1), ObjectId(1));
   container.add(f1);
-  EXPECT_TRUE(container.hasObject(1));
+  EXPECT_TRUE(container.hasObject(ObjectId(1)));
 
   // assign container
   FeatureContainer container1 = container;
   // make new feature for object 1 which does not exist for the original
   // container
-  auto f2 = makeFeature(2, 1);
+  auto f2 = makeFeature(TrackletId(2), ObjectId(1));
   // in original implementation the object view for j=1 will will point to
   // container (not container1) which does not have f2
   container1.add(f2);
 
-  auto it_obj1 = container1.usableIterator(1);
+  auto it_obj1 = container1.usableIterator(ObjectId(1));
   for (const auto& f : it_obj1) {
   }
 }
@@ -536,13 +536,13 @@ TEST(FeatureContainer, testFailureCaseFromCopy) {
 TEST(FeatureContainer, RemoveFeatureByTracklet) {
   FeatureContainer container;
 
-  auto f1 = makeFeature(1, 100);
-  auto f2 = makeFeature(2, 100);
+  auto f1 = makeFeature(TrackletId(1), ObjectId(100));
+  auto f2 = makeFeature(TrackletId(2), ObjectId(100));
   container.add(f1);
   container.add(f2);
 
   // Object map validation before removal
-  auto featuresForObjectBefore = container.getByObject(100);
+  auto featuresForObjectBefore = container.getByObject(ObjectId(100));
   EXPECT_NE(std::find(featuresForObjectBefore.begin(),
                       featuresForObjectBefore.end(), f1->trackletId()),
             featuresForObjectBefore.end());
@@ -558,7 +558,7 @@ TEST(FeatureContainer, RemoveFeatureByTracklet) {
   EXPECT_TRUE(container.exists(f2->trackletId()));
 
   // Object map validation after removal
-  auto featuresForObjectAfter = container.getByObject(100);
+  auto featuresForObjectAfter = container.getByObject(ObjectId(100));
   EXPECT_EQ(std::find(featuresForObjectAfter.begin(),
                       featuresForObjectAfter.end(), f1->trackletId()),
             featuresForObjectAfter.end());  // f1 removed
@@ -572,14 +572,14 @@ TEST(FeatureContainer, RemoveFeatureByTracklet) {
 TEST(FeatureContainer, RemoveFeaturesByObject) {
   FeatureContainer container;
 
-  auto f1 = makeFeature(1, 100);
-  auto f2 = makeFeature(2, 200);
+  auto f1 = makeFeature(TrackletId(1), ObjectId(100));
+  auto f2 = makeFeature(TrackletId(2), ObjectId(200));
   container.add(f1);
   container.add(f2);
 
-  container.removeByObjectId(100);
-  EXPECT_FALSE(container.hasObject(100));
-  EXPECT_TRUE(container.hasObject(200));
+  container.removeByObjectId(ObjectId(100));
+  EXPECT_FALSE(container.hasObject(ObjectId(100)));
+  EXPECT_TRUE(container.hasObject(ObjectId(200)));
 }
 
 // -----------------------------------------------------------
@@ -595,7 +595,7 @@ TEST(FeatureContainer, StressTestMultipleObjectsAndFilter) {
     for (int tid = 1; tid <= featuresPerObject; ++tid) {
       // Alternate usable flag
       bool usable = (tid % 2 == 0);
-      auto f = makeFeature(tid + obj * 1000, obj, usable);
+      auto f = makeFeature(TrackletId(tid + obj * 1000), ObjectId(obj), usable);
       container.add(f);
       allFeatures.push_back(f);
     }
@@ -606,7 +606,7 @@ TEST(FeatureContainer, StressTestMultipleObjectsAndFilter) {
 
   // Iterate per object using FastUsableObjectIterator
   for (int obj = 1; obj <= numObjects; ++obj) {
-    auto usable_it = container.usableIterator(obj);
+    auto usable_it = container.usableIterator(ObjectId(obj));
     int count = 0;
     for (auto& f : usable_it) {
       EXPECT_TRUE(f->usable());
@@ -622,13 +622,13 @@ TEST(Feature, checkInvalidState) {
   EXPECT_TRUE(f.inlier());
   EXPECT_FALSE(f.usable());  // inlier initally but invalid tracking label
 
-  f.trackletId(10);
+  f.trackletId(TrackletId(10));
   EXPECT_TRUE(f.usable());
 
   f.markInvalid();
   EXPECT_FALSE(f.usable());
 
-  f.trackletId(10u);
+  f.trackletId(TrackletId(10u));
   EXPECT_TRUE(f.usable());
 
   f.markOutlier();
@@ -700,8 +700,8 @@ TEST(JsonIO, ReferenceFrameValue) {
 TEST(JsonIO, ObjectPoseGTIO) {
   ObjectPoseGT object_pose_gt;
 
-  object_pose_gt.frame_id_ = 0;
-  object_pose_gt.object_id_ = 1;
+  object_pose_gt.frame_id_ = FrameId(0);
+  object_pose_gt.object_id_ = ObjectId(1);
   object_pose_gt.L_camera_ = gtsam::Pose3::Identity();
   object_pose_gt.L_world_ = gtsam::Pose3::Identity();
   object_pose_gt.prev_H_current_L_ = gtsam::Pose3::Identity();
@@ -765,8 +765,8 @@ TEST(JsonIO, MeasurementWithNoCov) {
 TEST(JsonIO, GenericValueTrackKps) {
   StatusKeypointVector measurements;
   for (size_t i = 0; i < 10; i++) {
-    measurements.push_back(
-        dyno_testing::makeStatusKeypointMeasurement(i, background_label, 0));
+    measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+        TrackletId(i), background_label, FrameId(0)));
   }
   using json = nlohmann::json;
   json j = measurements;
@@ -781,8 +781,8 @@ TEST(JsonIO, RGBDInstanceOutputPacket) {
   std::map<FrameId, VisionImuPacket> rgbd_output;
 
   for (size_t i = 0; i < 10; i++) {
-    auto output = scenario.getOutput(i);
-    rgbd_output.insert({i, *output.first});
+    auto output = scenario.getOutput(FrameId(i));
+    rgbd_output.insert({FrameId(i), *output.first});
   }
 
   using json = nlohmann::json;
@@ -803,40 +803,40 @@ TEST(JsonIO, GroundTruthInputPacketIO) {
 
 TEST(JsonIO, GroundTruthPacketMapIO) {
   ObjectPoseGT obj01;
-  obj01.frame_id_ = 0;
-  obj01.object_id_ = 1;
+  obj01.frame_id_ = FrameId(0);
+  obj01.object_id_ = ObjectId(1);
 
   ObjectPoseGT obj02;
-  obj02.frame_id_ = 0;
-  obj02.object_id_ = 2;
+  obj02.frame_id_ = FrameId(0);
+  obj02.object_id_ = ObjectId(2);
 
   ObjectPoseGT obj03;
-  obj03.frame_id_ = 0;
-  obj03.object_id_ = 3;
+  obj03.frame_id_ = FrameId(0);
+  obj03.object_id_ = ObjectId(3);
 
   ObjectPoseGT obj11;
-  obj11.frame_id_ = 1;
-  obj11.object_id_ = 1;
+  obj11.frame_id_ = FrameId(1);
+  obj11.object_id_ = ObjectId(1);
 
   ObjectPoseGT obj12;
-  obj12.frame_id_ = 1;
-  obj12.object_id_ = 2;
+  obj12.frame_id_ = FrameId(1);
+  obj12.object_id_ = ObjectId(2);
 
   GroundTruthInputPacket packet_0;
-  packet_0.frame_id_ = 0;
+  packet_0.frame_id_ = FrameId(0);
   packet_0.object_poses_.push_back(obj01);
   packet_0.object_poses_.push_back(obj02);
   packet_0.object_poses_.push_back(obj03);
 
   GroundTruthInputPacket packet_1;
-  packet_1.frame_id_ = 1;
+  packet_1.frame_id_ = FrameId(1);
   // put in out of order compared to packet_1
   packet_1.object_poses_.push_back(obj12);
   packet_1.object_poses_.push_back(obj11);
 
   GroundTruthPacketMap gt_packet_map;
-  gt_packet_map.insert2(0, packet_0);
-  gt_packet_map.insert2(1, packet_1);
+  gt_packet_map.insert2(FrameId(0), packet_0);
+  gt_packet_map.insert2(FrameId(1), packet_1);
 
   using json = nlohmann::json;
   json j = gt_packet_map;
@@ -861,17 +861,17 @@ TEST(JsonIO, testTemporalObjectCentricMap) {
 
   Map map;
   // add two frames for object 1
-  map.insert22(1, 1, gtsam::Pose3::Identity());
-  map.insert22(1, 2, gtsam::Pose3::Identity());
+  map.insert22(ObjectId(1), FrameId(1), gtsam::Pose3::Identity());
+  map.insert22(ObjectId(1), FrameId(2), gtsam::Pose3::Identity());
 
   // one frame for object 2
-  map.insert22(2, 1, gtsam::Pose3::Identity());
+  map.insert22(ObjectId(2), FrameId(1), gtsam::Pose3::Identity());
   nlohmann::json j = map;
   std::cout << j << std::endl;
 
   gtsam::FastMap<FrameId, int> gtsam_map;
-  gtsam_map.insert2(1, 10);
-  gtsam_map.insert2(2, 10);
+  gtsam_map.insert2(FrameId(1), 10);
+  gtsam_map.insert2(FrameId(2), 10);
   j = gtsam_map;
   std::cout << "gtsam map " << j << std::endl;
 
@@ -897,8 +897,8 @@ class JsonIOWithFiles : public ::testing::Test {
 TEST_F(JsonIOWithFiles, testSimpleBison) {
   StatusKeypointVector measurements;
   for (size_t i = 0; i < 10; i++) {
-    measurements.push_back(
-        dyno_testing::makeStatusKeypointMeasurement(i, background_label, 0));
+    measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+        TrackletId(i), background_label, FrameId(0)));
   }
 
   fs::path tmp_bison_path = sandbox / "simple_bison.bson";
@@ -916,15 +916,15 @@ TEST_F(JsonIOWithFiles, testSimpleBison) {
 TEST(GenericValueTrack, testIsTimeInvariant) {
   GenericValueTrack<Keypoint> status_time_invariant(
       MeasurementWithCovariance<Keypoint>{Keypoint()},
-      GenericValueTrack<Keypoint>::MeaninglessFrame, 0, 0.0, 0,
-      ReferenceFrame::GLOBAL);
+      GenericValueTrack<Keypoint>::MeaninglessFrame, 0, TrackletId(0),
+      background_label, ReferenceFrame::GLOBAL);
 
   EXPECT_TRUE(status_time_invariant.isTimeInvariant());
 
   GenericValueTrack<Keypoint> status_time_variant(
       MeasurementWithCovariance<Keypoint>{Keypoint()},
-      0,  // use zero,
-      0.0, 0, 0, ReferenceFrame::GLOBAL);
+      FrameId(0),  // use zero,
+      0.0, TrackletId(0), background_label, ReferenceFrame::GLOBAL);
   EXPECT_FALSE(status_time_variant.isTimeInvariant());
 }
 
@@ -1242,7 +1242,7 @@ TEST_F(FeatureIterationBenchmark, GlobalIterationAndPropertyAccess) {
 TEST_F(FeatureIterationBenchmark, ObjectIteration) {
   auto data = makeData();
 
-  constexpr ObjectId object_id = 5;
+  constexpr ObjectId object_id = ObjectId(5);
   constexpr size_t iterations = 1000;
 
   volatile double sink = 0.0;
@@ -1311,7 +1311,7 @@ TEST_F(FeatureIterationBenchmark, ObjectIteration) {
 TEST_F(FeatureIterationBenchmark, ObjectIterationOnly) {
   auto data = makeData();
 
-  constexpr ObjectId object_id = 5;
+  constexpr ObjectId object_id = ObjectId(5);
   constexpr size_t iterations = 1000;
 
   volatile uintptr_t sink = 0;
@@ -1385,7 +1385,7 @@ TEST_F(FeatureIterationBenchmark, GlobalIterationScaling) {
             local += feature->keypoint()(0);
             local += feature->keypoint()(1);
             local += feature->age();
-            local += feature->objectId();
+            local += static_cast<double>(feature->objectId());
           }
 
           sink += local;
@@ -1400,7 +1400,7 @@ TEST_F(FeatureIterationBenchmark, GlobalIterationScaling) {
             local += data.soa.x[i];
             local += data.soa.y[i];
             local += data.soa.age[i];
-            local += data.soa.object_id[i];
+            local += static_cast<double>(data.soa.object_id[i]);
           }
 
           sink += local;
@@ -1895,7 +1895,7 @@ TEST_F(FeatureStorageBenchmark, Scaling) {
             local += kp(0);
             local += kp(1);
             local += feature->age();
-            local += feature->objectId();
+            local += static_cast<double>(feature->objectId());
           }
 
           sink += local;
@@ -1912,7 +1912,7 @@ TEST_F(FeatureStorageBenchmark, Scaling) {
             local += kp(0);
             local += kp(1);
             local += feature->age();
-            local += feature->objectId();
+            local += static_cast<double>(feature->objectId());
           }
 
           sink += local;
@@ -1928,8 +1928,8 @@ TEST_F(FeatureStorageBenchmark, Scaling) {
 
             local += kp(0);
             local += kp(1);
-            local += feature.age();
-            local += feature.objectId();
+            local += static_cast<double>(feature.age());
+            local += static_cast<double>(feature.objectId());
           }
 
           sink += local;
@@ -1944,7 +1944,7 @@ TEST_F(FeatureStorageBenchmark, Scaling) {
             local += data.soa.x[i];
             local += data.soa.y[i];
             local += data.soa.age[i];
-            local += data.soa.object_id[i];
+            local += static_cast<double>(data.soa.object_id[i]);
           }
 
           sink += local;

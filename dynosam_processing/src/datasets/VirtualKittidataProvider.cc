@@ -395,8 +395,8 @@ class VirtualKittiTextGtLoader {
         }
 
         BBoxMetaData bbox_data;
-        bbox_data.frame = frame;
-        bbox_data.track_id = track_id;
+        bbox_data.frame = FrameId(frame);
+        bbox_data.track_id = ObjectId(track_id);
         bbox_data.is_moving = is_moving;
 
         // convert to cv::Rect where image starts top right
@@ -404,7 +404,8 @@ class VirtualKittiTextGtLoader {
         cv::Point br(right, bottom);
         bbox_data.bbox = cv::Rect(tl, br);
 
-        addToFrameObjectMap(frame, track_id, bbox_data, bbox_metadata);
+        addToFrameObjectMap(FrameId(frame), ObjectId(track_id), bbox_data,
+                            bbox_metadata);
       }
     }
   }
@@ -501,8 +502,8 @@ class VirtualKittiTextGtLoader {
             std::stod(split_line.at(header_map.at("rotation_camera_space_z")));
 
         ObjectPoseGT object_pose_gt;
-        object_pose_gt.frame_id_ = frame;
-        object_pose_gt.object_id_ = track_id;
+        object_pose_gt.frame_id_ = FrameId(frame);
+        object_pose_gt.object_id_ = ObjectId(track_id);
         object_pose_gt.object_dimensions_ =
             gtsam::Vector3(width, height, length);
 
@@ -552,15 +553,17 @@ class VirtualKittiTextGtLoader {
               gtsam::Pose3(gtsam::Rot3(rot), translation);
         }
 
-        CHECK(checkExists(frame, track_id, bbox_metadata));
+        CHECK(checkExists(FrameId(frame), ObjectId(track_id), bbox_metadata));
 
         // check asociated bboxdata has the right info for this object
-        const BBoxMetaData& bbox_data = bbox_metadata.at(frame).at(track_id);
+        const BBoxMetaData& bbox_data =
+            bbox_metadata.at(FrameId(frame)).at(ObjectId(track_id));
         CHECK_EQ(bbox_data.frame, frame);
         CHECK_EQ(bbox_data.track_id, track_id);
 
         object_pose_gt.bounding_box_ = bbox_data.bbox;
-        addToFrameObjectMap(frame, track_id, object_pose_gt, object_poses);
+        addToFrameObjectMap(FrameId(frame), ObjectId(track_id), object_pose_gt,
+                            object_poses);
       }
     }
   }
@@ -668,10 +671,10 @@ class VirtualKittiTextGtLoader {
     std::vector<GroundTruthInputPacket> gt_packets;
     for (size_t frame_id = 0; frame_id < camera_poses.size(); frame_id++) {
       GroundTruthInputPacket gt_packet;
-      gt_packet.frame_id_ = frame_id;
+      gt_packet.frame_id_ = FrameId(frame_id);
       gt_packet.X_world_ = camera_poses.at(frame_id);
 
-      const auto& it = object_poses.find(frame_id);
+      const auto& it = object_poses.find(FrameId(frame_id));
       if (it != object_poses.end()) {
         auto& object_id_pose_map = it->second;
         for (auto& [object_id, object_pose_gt] : object_id_pose_map) {
@@ -734,7 +737,7 @@ class VirtualKittiGenericInstanceSegFolder
     utils::throwExceptionIfPathInvalid(file_path);
 
     const GroundTruthInputPacket& gt_packet = gt_loader_->getGTPacket(idx);
-    return loadImage(file_path, idx, gt_packet);
+    return loadImage(file_path, FrameId(idx), gt_packet);
   }
 
  protected:
@@ -969,7 +972,7 @@ VirtualKittiDataLoader::VirtualKittiDataLoader(const fs::path& dataset_path,
       ground_truth_packet_callback_(gt_object_pose_gt);
 
     // ImageContainer::Ptr image_container = nullptr;
-    ImageContainer image_container(frame_id, timestamp);
+    ImageContainer image_container(FrameId(frame_id), timestamp);
     image_container.rgb(rgb)
         .depth(depth)
         .opticalFlow(optical_flow)

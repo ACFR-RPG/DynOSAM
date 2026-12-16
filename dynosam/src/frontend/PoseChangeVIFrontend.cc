@@ -491,7 +491,7 @@ void PoseChangeVIFrontendFAST::solveVisualOdometryByThread(
 
       stereo_measurements.push_back(
           StereoMeasurementStatus(stereo_measurement, frame_id, timestamp, id,
-                                  0, ReferenceFrame::LOCAL));
+                                  background_label, ReferenceFrame::LOCAL));
     }
   }
 
@@ -654,8 +654,8 @@ void PoseChangeVIFrontendFAST::solveVisualOdometryByThread(
               vi_frame.stereoPointById(match_info.id), sigmas);
 
           stereo_measurements.push_back(StereoMeasurementStatus(
-              stereo_measurement, k0, vi_frame.timestamp, match_info.id, 0,
-              ReferenceFrame::LOCAL));
+              stereo_measurement, k0, vi_frame.timestamp, match_info.id,
+              background_label, ReferenceFrame::LOCAL));
         }
       }
     }
@@ -1137,8 +1137,8 @@ void PoseChangeVIFrontend::onBackendUpdateComplete(
       }
 
       std::string path = dyno::getOutputFilePath(
-          "refined_object_map_k" + std::to_string(okf_id) + "_j" +
-          std::to_string(object_id) + ".pcd");
+          "refined_object_map_k" + dyno::to_string(okf_id) + "_j" +
+          dyno::to_string(object_id) + ".pcd");
       VLOG(10) << "Writing object map of size " << points_in_L.size() << " - "
                << path;
       saveAsPointCloud(points_in_L, path);
@@ -1965,8 +1965,8 @@ void PoseChangeVIFrontend::logBestEstimates() const {
     }
 
     std::string path = dyno::getOutputFilePath(
-        "refined_object_map_k" + std::to_string(last_okf_id) + "_j" +
-        std::to_string(object_id) + ".pcd");
+        "refined_object_map_k" + dyno::to_string(last_okf_id) + "_j" +
+        dyno::to_string(object_id) + ".pcd");
     VLOG(10) << "Writing object map of size " << points_in_L.size() << " - "
              << path;
     saveAsPointCloud(points_in_L, path);
@@ -1985,8 +1985,8 @@ void PoseChangeVIFrontend::logRealTimeObjectClouds(const ObjectIds& objects,
     }
 
     std::string path =
-        dyno::getOutputFilePath("doo_object_map_k" + std::to_string(frame_id) +
-                                "_j" + std::to_string(object_id) + ".pcd");
+        dyno::getOutputFilePath("doo_object_map_k" + dyno::to_string(frame_id) +
+                                "_j" + dyno::to_string(object_id) + ".pcd");
     VLOG(10) << "Writing object map of size " << points_in_L.size() << " - "
              << path;
     saveAsPointCloud(points_in_L, path);

@@ -11,7 +11,7 @@ FrontendViz::FrontendViz(const SlamBackend& estimator)
 cv::Mat FrontendViz::draw(FrontendViz::Data::Ptr data) {
   dyno::utils::ChronoTimingStats timer("frontend.viz-tracking");
   const dyno::FrameId fid = data->images->frameId();
-  const dyno::FrameId timestamp = data->images->timestamp();
+  const dyno::Timestamp timestamp = data->images->timestamp();
 
   const ImageWrapper<ImageType::RGBMono>& img_wrapper = data->images->rgb();
   cv::Mat img_rgb = img_wrapper.toRGB().clone();
@@ -104,7 +104,7 @@ cv::Mat FrontendViz::draw(FrontendViz::Data::Ptr data) {
     const DoFrame::Ptr ref_do_frame = do_estimator.getFramePtr(ref_frame);
     CHECK_NOTNULL(ref_do_frame);
 
-    const dyno::Color object_colour = dyno::Color::uniqueId(oid);
+    const dyno::Color object_colour = dyno::Color::uniqueObjectId(oid);
     const cv::Scalar lmk_colour = object_colour.brightness(0.9f).bgra();
     const cv::Scalar tracked_colour = object_colour.brightness(0.5f).bgra();
 
@@ -293,7 +293,7 @@ void FrontendViz::updateObjectTrackingBox(
   // ----------------------------
   const float flash = std::exp(-4.0f * t);
 
-  const cv::Scalar base_color = Color::uniqueId(oid).bgra();
+  const cv::Scalar base_color = Color::uniqueObjectId(oid).bgra();
 
   cv::Scalar color(std::min(255.0, base_color[0] + 255.0 * flash),
                    std::min(255.0, base_color[1] + 255.0 * flash),

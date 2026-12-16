@@ -87,11 +87,11 @@ TEST(LandmarkMotionPoseFactor, visualiseJacobiansWithNonZeros) {
   gtsam::Point3 p1(0.1, 2, 4);
   gtsam::Point3 p2(0.2, 3, 2);
 
-  auto object_pose_k_1_key = ObjectPoseSymbol(0, 0);
-  auto object_pose_k_key = ObjectPoseSymbol(0, 1);
+  auto object_pose_k_1_key = ObjectPoseSymbol(ObjectId(0), FrameId(0));
+  auto object_pose_k_key = ObjectPoseSymbol(ObjectId(0), FrameId(1));
 
-  auto object_point_key_k_1 = DynamicLandmarkSymbol(0, 1);
-  auto object_point_key_k = DynamicLandmarkSymbol(1, 1);
+  auto object_point_key_k_1 = DynamicLandmarkSymbol(FrameId(0), TrackletId(1));
+  auto object_point_key_k = DynamicLandmarkSymbol(FrameId(1), TrackletId(1));
 
   LOG(INFO) << (std::string)object_point_key_k_1;
 

@@ -50,7 +50,7 @@ void HybridModuleDisplayCommon::publishObjectKeyFrames(
     if (hybrid_accessor_->getObjectKeyFrameHistory(object_id, object_range)) {
       CHECK_NOTNULL(object_range);
       std_msgs::msg::ColorRGBA colour_msg;
-      convert(Color::uniqueId(object_id), colour_msg);
+      convert(Color::uniqueObjectId(object_id), colour_msg);
 
       // iterate over all keyframes and draw
       size_t count = 0;
@@ -61,7 +61,7 @@ void HybridModuleDisplayCommon::publishObjectKeyFrames(
         // Header and Metadata
         marker.header.frame_id = params_.odom_frame;
         marker.header.stamp = ros_time;
-        marker.ns = "obj_" + std::to_string(object_id) + "_keyframe";
+        marker.ns = "obj_" + dyno::to_string(object_id) + "_keyframe";
         marker.id = count;
         marker.action = visualization_msgs::msg::Marker::ADD;
 
@@ -171,7 +171,7 @@ void HybridKeyFrameFormulationDisplay::spinOnce(
     const auto& trajectory_j = object_trajectories.at(object_id);
 
     std_msgs::msg::ColorRGBA colour_msg;
-    convert(Color::uniqueId(object_id), colour_msg);
+    convert(Color::uniqueObjectId(object_id), colour_msg);
 
     for (const auto& entry : trajectory_j) {
       const gtsam::Pose3& L_W_k = entry.data.pose;
@@ -181,7 +181,7 @@ void HybridKeyFrameFormulationDisplay::spinOnce(
       marker.header.frame_id = params_.odom_frame;
       marker.header.stamp = ros_time;
 
-      marker.ns = "obj_" + std::to_string(object_id) + "_keyframe_pose";
+      marker.ns = "obj_" + dyno::to_string(object_id) + "_keyframe_pose";
       marker.id = count;
       marker.action = visualization_msgs::msg::Marker::ADD;
 

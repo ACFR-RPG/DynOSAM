@@ -497,7 +497,8 @@ struct YoloV8ObjectDetector::Impl {
 
       cv::Mat single_label_mask =
           cv::Mat::zeros(original_size, ObjectDetectionEngine::MaskDType);
-      single_label_mask.setTo(single_result.object_id, single_result.mask);
+      single_label_mask.setTo(static_cast<int>(single_result.object_id),
+                              single_result.mask);
       // set pixel values to object label and update full labelled mask
       // cv::Mat binary_mask = single_result.mask * single_result.object_id;
       result.labelled_mask += single_label_mask;

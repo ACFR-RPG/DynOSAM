@@ -44,7 +44,7 @@ BatchPoseChangeInput::Ptr BatchPoseChangeInput::Builder::finalise() {
 
     if (kf_info.camera_keyframe) {
       output->is_camera_involved_ = true;
-      insertOrUpdateLatestKeyframes(0, frame_id);
+      insertOrUpdateLatestKeyframes(ObjectId(0), frame_id);
     }
 
     for (const auto& okf : kf_info.object_keyframes) {
@@ -222,7 +222,7 @@ void PoseChangeVIBackendModule::prepareArgumentsForUpdate(
   // (j=0) in the same data-structure and compure the index's independantly
   int kf_index = 0;
   for (const auto& ckf : all_ckfs) {
-    const TemporalObjectId key{ckf->frameId(), 0};
+    const TemporalObjectId key{ckf->frameId(), background_label};
     frame_to_frameIndex.insert2(key, kf_index);
     kf_index++;
   }
@@ -262,7 +262,7 @@ void PoseChangeVIBackendModule::prepareArgumentsForUpdate(
   }
 
   if (batch_input->isCameraInvolved()) {
-    involved_kf_indices_per_object.insert2(0, KeyFrameIndexMap{});
+    involved_kf_indices_per_object.insert2(ObjectId(0), KeyFrameIndexMap{});
   }
 
   for (const auto& entry : *batch_input) {
@@ -275,7 +275,7 @@ void PoseChangeVIBackendModule::prepareArgumentsForUpdate(
         entry->new_static_fg_input.factors;
 
     if (kf_info.camera_keyframe) {
-      const TemporalObjectId frame_object_pair{frame_id_k, 0};
+      const TemporalObjectId frame_object_pair{frame_id_k, background_label};
       // mark and ego-state poses to be marginalized based on their keyframe
       // index
       for (const auto& key_value : new_static_values) {
@@ -283,7 +283,8 @@ void PoseChangeVIBackendModule::prepareArgumentsForUpdate(
         if (egofilterFunc(key)) {
           CHECK(frame_to_frameIndex.exists(frame_object_pair));
           int ckf_index = frame_to_frameIndex.at(frame_object_pair);
-          involved_kf_indices_per_object.at(0).emplace(key, ckf_index);
+          involved_kf_indices_per_object.at(ObjectId(0))
+              .emplace(key, ckf_index);
           // timestamps[key] = static_cast<double>(ckf_index);
           // LOG(INFO) << "Adding static key " << DynosamKeyFormatter(key) << "
           // with kf index=" << ckf_index;

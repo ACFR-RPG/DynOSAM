@@ -11,7 +11,7 @@ MultiObjectTrajectories::MultiObjectTrajectories(
           "Cannot create MultiObjectTrajectories from ObjectPoseMap and "
           "ObjectMotionMap "
           "as motion map missing j=" +
-          std::to_string(object_id));
+          dyno::to_string(object_id));
     }
 
     const auto& per_frame_motion_map = motion.at(object_id);
@@ -21,8 +21,8 @@ MultiObjectTrajectories::MultiObjectTrajectories(
             "Cannot create MultiObjectTrajectories from ObjectPoseMap and "
             "ObjectMotionMap "
             "as motion map for j=" +
-            std::to_string(object_id) +
-            " missing pose at k=" + std::to_string(frame_id));
+            dyno::to_string(object_id) +
+            " missing pose at k=" + dyno::to_string(frame_id));
       }
 
       if (!times.exists(frame_id)) {
@@ -30,7 +30,7 @@ MultiObjectTrajectories::MultiObjectTrajectories(
             "Cannot create MultiObjectTrajectories from ObjectPoseMap and "
             "ObjectMotionMap "
             "as missing timestamp at k=" +
-            std::to_string(frame_id));
+            dyno::to_string(frame_id));
       }
 
       const auto H = per_frame_motion_map.at(frame_id);

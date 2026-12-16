@@ -61,7 +61,7 @@ inline bool convert(const LandmarkStatus& status, pcl::PointXYZRGB& point) {
                          static_cast<float>(lmk(2)), 0, 0, 0);
   } else {
     // has to recalculate this every time!!
-    const Color colour = Color::uniqueId(object_id);
+    const Color colour = Color::uniqueObjectId(object_id);
     point = pcl::PointXYZRGB(
         static_cast<float>(lmk(0)), static_cast<float>(lmk(1)),
         static_cast<float>(lmk(2)), static_cast<std::uint8_t>(colour.r),

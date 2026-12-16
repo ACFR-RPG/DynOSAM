@@ -85,7 +85,7 @@ struct Frame {
   dyno::ImageContainer::Ptr image_container{nullptr};
 
   // Probavly make protected?
-  Frame(FrameId fi = 0, Timestamp ts = 0, ObjectId o = 0)
+  Frame(FrameId fi = FrameId(0), Timestamp ts = 0, ObjectId o = ObjectId(0))
       : frame_id(fi), timestamp(ts), object_id(o) {}
   virtual ~Frame() = default;
 
@@ -139,7 +139,7 @@ struct Frame {
   }
 
   inline void getPointByIndex(Index index, gtsam::Point3& point) const {
-    point = lmks_C.at(local_indices.at(index));
+    point = lmks_C.at(index);
   }
 
   inline dyno::Keypoint keypointById(TrackletId id) const {

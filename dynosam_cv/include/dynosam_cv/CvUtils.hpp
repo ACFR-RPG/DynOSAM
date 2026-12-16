@@ -9,6 +9,7 @@
 #include <opencv4/opencv2/opencv.hpp>
 
 #include "dynosam_common/Types.hpp"
+#include "dynosam_cv/ObjectIdMask.hpp"
 
 #define CHECK_MAT_TYPES(mat1, mat2)                                            \
   using namespace dyno::utils;                                                 \

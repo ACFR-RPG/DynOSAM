@@ -103,11 +103,11 @@ class ViodeAllLoader {
   }
 
   ImuMeasurements getImuMeasurements(size_t idx) {
-    return imu_measrements_.at(idx);
+    return imu_measrements_.at(FrameId(idx));
   }
 
   const GroundTruthInputPacket& getGtPacket(size_t idx) const {
-    return ground_truth_packets_.at(idx);
+    return ground_truth_packets_.at(FrameId(idx));
   }
 
   const CameraParams& getLeftCameraParams() const { return camera_params_; }
@@ -242,7 +242,7 @@ class ViodeAllLoader {
     // first load flow files
     std::vector<std::filesystem::path> flow_files_in_directory =
         utils::getAllFilesInDir(flow_image_path);
-    FrameId frame = 0;
+    FrameId frame = FrameId(0);
     Timestamp previous_timestamp = 0;
 
     for (size_t i = 0; i < flow_files_in_directory.size(); i++) {
@@ -547,7 +547,7 @@ ViodeLoader::ViodeLoader(const fs::path& dataset_path)
       imu_measurements_sent = true;
     }
 
-    ImageContainer image_container(frame_id, timestamp);
+    ImageContainer image_container(FrameId(frame_id), timestamp);
     image_container
         .rgb(rgb)
         // .depth(depth)

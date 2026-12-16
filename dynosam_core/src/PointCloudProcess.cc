@@ -174,7 +174,7 @@ CloudPerObject groupObjectCloud(
       pt = pcl::PointXYZRGB(lmk_world(0), lmk_world(1), lmk_world(2), 0, 0, 0);
     } else {
       // NOTE(jesse): colour generator not ysed?
-      const cv::Scalar colour = Color::uniqueId(object_id);
+      const cv::Scalar colour = Color::uniqueObjectId(object_id);
       pt = pcl::PointXYZRGB(lmk_world(0), lmk_world(1), lmk_world(2), colour(0),
                             colour(1), colour(2));
     }

@@ -144,7 +144,7 @@ struct SharedModuleStates {
   //! Is the backend current optimizing
   std::atomic_bool is_backend_optimizing{false};
   //! Indicates the last frame the frontend has finished processing
-  std::atomic<FrameId> current_frontend_frame{0};
+  std::atomic<FrameId> current_frontend_frame{FrameId(0)};
 
   bool isBackendOptimizing() const { return is_backend_optimizing; }
 

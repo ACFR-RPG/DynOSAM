@@ -28,7 +28,7 @@
 // TEST(KeyFrameMap, SetAndQueryCameraKeyFrame) {
 //   auto map = KeyFrameMap::create();
 
-//   FrameId k = 1;
+//   FrameId k = FrameId(1);
 //   Timestamp t = 0.1;
 
 //   map->updateObservations(cameraTrackMeasurement(k, t, 1, background_label));
@@ -45,8 +45,8 @@
 // TEST(KeyFrameMap, SetAndQueryObjectKeyFrame) {
 //   auto map = KeyFrameMap::create();
 
-//   FrameId k = 1;
-//   ObjectId j = 42;
+//   FrameId k = FrameId(1);
+//   ObjectId j = ObjectId(42);
 
 //   map->updateObservations(cameraTrackMeasurement(k, 0.0, 1, j));
 
@@ -62,9 +62,9 @@
 // TEST(KeyFrameMap, StaticLandmarkOnlyUsesCameraKeyFrames) {
 //   auto map = KeyFrameMap::create();
 
-//   FrameId k1 = 1, k2 = 2;
+//   FrameId k1 = FrameId(1), k2 = 2;
 //   Timestamp t = 0.0;
-//   TrackletId l = 10;
+//   TrackletId l = TrackletId(10);
 
 //   auto m1 = cameraTrackMeasurement(k1, t, l, background_label);
 //   auto m2 = cameraTrackMeasurement(k2, t, l, background_label);
@@ -92,10 +92,10 @@
 // TEST(KeyFrameMap, DynamicLandmarkUsesObjectKeyFrames) {
 //   auto map = KeyFrameMap::create();
 
-//   FrameId k1 = 1, k2 = 2;
-//   ObjectId j = 5;
+//   FrameId k1 = FrameId(1), k2 = 2;
+//   ObjectId j = ObjectId(5);
 //   Timestamp t = 0.0;
-//   TrackletId l = 20;
+//   TrackletId l = TrackletId(20);
 
 //   auto m1 = cameraTrackMeasurement(k1, t, l, j);
 //   auto m2 = cameraTrackMeasurement(k2, t, l, j);
@@ -127,10 +127,10 @@
 // TEST(KeyFrameMap, ObjectSeenFramesRespectKeyFrames) {
 //   auto map = KeyFrameMap::create();
 
-//   FrameId k1 = 1, k2 = 2;
-//   ObjectId j = 3;
+//   FrameId k1 = FrameId(1), k2 = 2;
+//   ObjectId j = ObjectId(3);
 //   Timestamp t = 0.0;
-//   TrackletId l = 30;
+//   TrackletId l = TrackletId(30);
 
 //   auto m1 = cameraTrackMeasurement(k1, t, l, j);
 //   auto m2 = cameraTrackMeasurement(k2, t, l, j);
@@ -151,9 +151,9 @@
 // TEST(KeyFrameMap, RetroactiveCameraKeyFrameUpdatesLandmarks) {
 //   auto map = KeyFrameMap::create();
 
-//   FrameId k = 1;
+//   FrameId k = FrameId(1);
 //   Timestamp t = 0.0;
-//   TrackletId l = 10;
+//   TrackletId l = TrackletId(10);
 
 //   auto m1 = cameraTrackMeasurement(k, t, l, background_label);
 //   map->updateObservations(m1);
@@ -181,8 +181,8 @@
 // TEST(KeyFrameMap, AddAfterKeyFrameGoesDirectlyToKeyframes) {
 //   auto map = KeyFrameMap::create();
 
-//   FrameId k = 1;
-//   TrackletId l = 20;
+//   FrameId k = FrameId(1);
+//   TrackletId l = TrackletId(20);
 //   Timestamp t = 0.0;
 
 //   auto m = cameraTrackMeasurement(k, t, l, background_label);
@@ -200,9 +200,9 @@
 // TEST(KeyFrameMap, DynamicLandmarksIgnoreCameraKeyframeFiltering) {
 //   auto map = KeyFrameMap::create();
 
-//   FrameId k1 = 1, k2 = 2;
-//   TrackletId l = 40;
-//   ObjectId j = 5;
+//   FrameId k1 = FrameId(1), k2 = 2;
+//   TrackletId l = TrackletId(40);
+//   ObjectId j = ObjectId(5);
 //   Timestamp t = 0.0;
 
 //   map->updateObservations(cameraTrackMeasurement(k1, t, l, j));
@@ -220,8 +220,8 @@
 // TEST(KeyFrameMap, SettingKeyFrameTwiceIsSafe) {
 //   auto map = KeyFrameMap::create();
 
-//   FrameId k = 1;
-//   TrackletId l = 50;
+//   FrameId k = FrameId(1);
+//   TrackletId l = TrackletId(50);
 //   Timestamp t = 0.0;
 
 //   map->updateObservations(cameraTrackMeasurement(k, t, l, background_label));
@@ -237,8 +237,8 @@
 // TEST(KeyFrameMap, LandmarkKeyFrameSubsetOfAllFrames) {
 //   auto map = KeyFrameMap::create();
 
-//   FrameId k1 = 1, k2 = 2;
-//   TrackletId l = 60;
+//   FrameId k1 = FrameId(1), k2 = 2;
+//   TrackletId l = TrackletId(60);
 //   Timestamp t = 0.0;
 
 //   map->updateObservations(cameraTrackMeasurement(k1, t, l,
@@ -295,10 +295,11 @@ GenericValueTrack<CameraMeasurement> cameraTrackMeasurement(
 TEST(KeyFrameMap, SetAndQueryCameraKeyFrame) {
   auto map = KeyFrameMap::create();
 
-  FrameId k = 1;
+  FrameId k = FrameId(1);
   Timestamp t = 0.1;
 
-  map->updateObservations(cameraTrackMeasurement(k, t, 1, background_label));
+  map->updateObservations(
+      cameraTrackMeasurement(k, t, TrackletId(1), background_label));
 
   EXPECT_FALSE(map->isCameraKeyFrame(k));
 
@@ -312,10 +313,10 @@ TEST(KeyFrameMap, SetAndQueryCameraKeyFrame) {
 TEST(KeyFrameMap, SetAndQueryObjectKeyFrame) {
   auto map = KeyFrameMap::create();
 
-  FrameId k = 1;
-  ObjectId j = 42;
+  FrameId k = FrameId(1);
+  ObjectId j = ObjectId(42);
 
-  map->updateObservations(cameraTrackMeasurement(k, 0.0, 1, j));
+  map->updateObservations(cameraTrackMeasurement(k, 0.0, TrackletId(1), j));
 
   map->setObjectKeyFrame(k, j);
 
@@ -333,9 +334,9 @@ TEST(KeyFrameMap, SetAndQueryObjectKeyFrame) {
 TEST(KeyFrameMap, StaticLandmarkOnlyUsesCameraKeyFrames) {
   auto map = KeyFrameMap::create();
 
-  FrameId k1 = 1, k2 = 2;
+  FrameId k1 = FrameId(1), k2 = FrameId(2);
   Timestamp t = 0.0;
-  TrackletId l = 10;
+  TrackletId l = TrackletId(10);
 
   map->updateObservations(cameraTrackMeasurement(k1, t, l, background_label));
   map->updateObservations(cameraTrackMeasurement(k2, t, l, background_label));
@@ -359,9 +360,9 @@ TEST(KeyFrameMap, StaticLandmarkOnlyUsesCameraKeyFrames) {
 TEST(KeyFrameMap, RetroactiveCameraKeyFrameUpdatesStaticLandmark) {
   auto map = KeyFrameMap::create();
 
-  FrameId k = 1;
+  FrameId k = FrameId(1);
   Timestamp t = 0.0;
-  TrackletId l = 11;
+  TrackletId l = TrackletId(11);
 
   map->updateObservations(cameraTrackMeasurement(k, t, l, background_label));
 
@@ -377,9 +378,9 @@ TEST(KeyFrameMap, RetroactiveCameraKeyFrameUpdatesStaticLandmark) {
 TEST(KeyFrameMap, StaticLandmarkSubsetInvariant) {
   auto map = KeyFrameMap::create();
 
-  FrameId k1 = 1, k2 = 2;
+  FrameId k1 = FrameId(1), k2 = FrameId(2);
   Timestamp t = 0.0;
-  TrackletId l = 12;
+  TrackletId l = TrackletId(12);
 
   map->updateObservations(cameraTrackMeasurement(k1, t, l, background_label));
   map->updateObservations(cameraTrackMeasurement(k2, t, l, background_label));
@@ -405,10 +406,10 @@ TEST(KeyFrameMap, StaticLandmarkSubsetInvariant) {
 TEST(KeyFrameMap, DynamicLandmarkUsesObjectKeyFrames) {
   auto map = KeyFrameMap::create();
 
-  FrameId k1 = 1, k2 = 2;
-  ObjectId j = 5;
+  FrameId k1 = FrameId(1), k2 = FrameId(2);
+  ObjectId j = ObjectId(5);
   Timestamp t = 0.0;
-  TrackletId l = 20;
+  TrackletId l = TrackletId(20);
 
   map->updateObservations(cameraTrackMeasurement(k1, t, l, j));
   map->updateObservations(cameraTrackMeasurement(k2, t, l, j));
@@ -427,10 +428,10 @@ TEST(KeyFrameMap, DynamicLandmarkUsesObjectKeyFrames) {
 TEST(KeyFrameMap, RetroactiveObjectKeyFrameUpdatesLandmark) {
   auto map = KeyFrameMap::create();
 
-  FrameId k = 1;
+  FrameId k = FrameId(1);
   Timestamp t = 0.0;
-  TrackletId l = 21;
-  ObjectId j = 7;
+  TrackletId l = TrackletId(21);
+  ObjectId j = ObjectId(7);
 
   map->updateObservations(cameraTrackMeasurement(k, t, l, j));
 
@@ -445,10 +446,10 @@ TEST(KeyFrameMap, RetroactiveObjectKeyFrameUpdatesLandmark) {
 TEST(KeyFrameMap, DynamicLandmarkIgnoresCameraKeyFrames) {
   auto map = KeyFrameMap::create();
 
-  FrameId k1 = 1, k2 = 2;
+  FrameId k1 = FrameId(1), k2 = FrameId(2);
   Timestamp t = 0.0;
-  TrackletId l = 22;
-  ObjectId j = 3;
+  TrackletId l = TrackletId(22);
+  ObjectId j = ObjectId(3);
 
   map->updateObservations(cameraTrackMeasurement(k1, t, l, j));
   map->updateObservations(cameraTrackMeasurement(k2, t, l, j));
@@ -463,10 +464,10 @@ TEST(KeyFrameMap, DynamicLandmarkIgnoresCameraKeyFrames) {
 TEST(KeyFrameMap, DynamicLandmarkSubsetInvariant) {
   auto map = KeyFrameMap::create();
 
-  FrameId k1 = 1, k2 = 2;
+  FrameId k1 = FrameId(1), k2 = FrameId(2);
   Timestamp t = 0.0;
-  TrackletId l = 23;
-  ObjectId j = 4;
+  TrackletId l = TrackletId(23);
+  ObjectId j = ObjectId(4);
 
   map->updateObservations(cameraTrackMeasurement(k1, t, l, j));
   map->updateObservations(cameraTrackMeasurement(k2, t, l, j));
@@ -492,10 +493,10 @@ TEST(KeyFrameMap, DynamicLandmarkSubsetInvariant) {
 TEST(KeyFrameMap, ObjectSeenFramesRespectObjectKeyFrames) {
   auto map = KeyFrameMap::create();
 
-  FrameId k1 = 1, k2 = 2;
+  FrameId k1 = FrameId(1), k2 = FrameId(2);
   Timestamp t = 0.0;
-  ObjectId j = 6;
-  TrackletId l = 30;
+  ObjectId j = ObjectId(6);
+  TrackletId l = TrackletId(30);
 
   map->updateObservations(cameraTrackMeasurement(k1, t, l, j));
   map->updateObservations(cameraTrackMeasurement(k2, t, l, j));
@@ -516,20 +517,24 @@ TEST(KeyFrameMap, ObjectSeenFramesRespectObjectKeyFrames) {
 TEST(KeyFrameMap, StaticAndDynamicFilteringAreIndependent) {
   auto map = KeyFrameMap::create();
 
-  FrameId k1 = 1, k2 = 2;
+  FrameId k1 = FrameId(1), k2 = FrameId(2);
   Timestamp t = 0.0;
 
-  map->updateObservations(cameraTrackMeasurement(k1, t, 1, background_label));
-  map->updateObservations(cameraTrackMeasurement(k2, t, 1, background_label));
+  map->updateObservations(
+      cameraTrackMeasurement(k1, t, TrackletId(1), background_label));
+  map->updateObservations(
+      cameraTrackMeasurement(k2, t, TrackletId(1), background_label));
 
-  map->updateObservations(cameraTrackMeasurement(k1, t, 2, 10));
-  map->updateObservations(cameraTrackMeasurement(k2, t, 2, 10));
+  map->updateObservations(
+      cameraTrackMeasurement(k1, t, TrackletId(2), ObjectId(10)));
+  map->updateObservations(
+      cameraTrackMeasurement(k2, t, TrackletId(2), ObjectId(10)));
 
   map->setCameraKeyFrame(k2);
-  map->setObjectKeyFrame(k1, 10);
+  map->setObjectKeyFrame(k1, ObjectId(10));
 
-  auto l_static = map->asLandmarkInterface()->getLandmark(1);
-  auto l_dyn = map->asLandmarkInterface()->getLandmark(2);
+  auto l_static = map->asLandmarkInterface()->getLandmark(TrackletId(1));
+  auto l_dyn = map->asLandmarkInterface()->getLandmark(TrackletId(2));
 
   EXPECT_EQ(l_static->getSeenFrameIds(), FrameIds({k2}));
   EXPECT_EQ(l_dyn->getSeenFrameIds(), FrameIds({k1}));
@@ -538,16 +543,18 @@ TEST(KeyFrameMap, StaticAndDynamicFilteringAreIndependent) {
 TEST(KeyFrameMap, ObjectKeyFramesArePerObject) {
   auto map = KeyFrameMap::create();
 
-  FrameId k = 1;
+  FrameId k = FrameId(1);
   Timestamp t = 0.0;
 
-  map->updateObservations(cameraTrackMeasurement(k, t, 1, 10));
-  map->updateObservations(cameraTrackMeasurement(k, t, 2, 20));
+  map->updateObservations(
+      cameraTrackMeasurement(k, t, TrackletId(1), ObjectId(10)));
+  map->updateObservations(
+      cameraTrackMeasurement(k, t, TrackletId(2), ObjectId(20)));
 
-  map->setObjectKeyFrame(k, 10);
+  map->setObjectKeyFrame(k, ObjectId(10));
 
-  auto l1 = map->asLandmarkInterface()->getLandmark(1);
-  auto l2 = map->asLandmarkInterface()->getLandmark(2);
+  auto l1 = map->asLandmarkInterface()->getLandmark(TrackletId(1));
+  auto l2 = map->asLandmarkInterface()->getLandmark(TrackletId(2));
 
   EXPECT_EQ(l1->getSeenFrameIds(), FrameIds({k}));
   EXPECT_EQ(l2->getSeenFrameIds().size(), 0);
@@ -560,15 +567,16 @@ TEST(KeyFrameMap, ObjectKeyFramesArePerObject) {
 TEST(KeyFrameMap, SettingCameraKeyFrameTwiceIsSafe) {
   auto map = KeyFrameMap::create();
 
-  FrameId k = 1;
+  FrameId k = FrameId(1);
   Timestamp t = 0.0;
 
-  map->updateObservations(cameraTrackMeasurement(k, t, 1, background_label));
+  map->updateObservations(
+      cameraTrackMeasurement(k, t, TrackletId(1), background_label));
 
   map->setCameraKeyFrame(k);
   map->setCameraKeyFrame(k);
 
-  auto lmk = map->asLandmarkInterface()->getLandmark(1);
+  auto lmk = map->asLandmarkInterface()->getLandmark(TrackletId(1));
 
   EXPECT_EQ(lmk->getSeenFrameIds().size(), 1);
 }
@@ -576,16 +584,16 @@ TEST(KeyFrameMap, SettingCameraKeyFrameTwiceIsSafe) {
 TEST(KeyFrameMap, SettingObjectKeyFrameTwiceIsSafe) {
   auto map = KeyFrameMap::create();
 
-  FrameId k = 1;
+  FrameId k = FrameId(1);
   Timestamp t = 0.0;
-  ObjectId j = 5;
+  ObjectId j = ObjectId(5);
 
-  map->updateObservations(cameraTrackMeasurement(k, t, 1, j));
+  map->updateObservations(cameraTrackMeasurement(k, t, TrackletId(1), j));
 
   map->setObjectKeyFrame(k, j);
   map->setObjectKeyFrame(k, j);
 
-  auto lmk = map->asLandmarkInterface()->getLandmark(1);
+  auto lmk = map->asLandmarkInterface()->getLandmark(TrackletId(1));
 
   EXPECT_EQ(lmk->getSeenFrameIds().size(), 1);
 }
@@ -593,12 +601,13 @@ TEST(KeyFrameMap, SettingObjectKeyFrameTwiceIsSafe) {
 TEST(KeyFrameMap, StaticLandmarkAddedAfterExistingKeyFrameAppears) {
   auto map = KeyFrameMap::create();
 
-  FrameId k = 1;
+  FrameId k = FrameId(1);
   Timestamp t = 0.0;
-  TrackletId l = 100;
+  TrackletId l = TrackletId(100);
 
   // First create frame via dummy measurement (different tracklet)
-  map->updateObservations(cameraTrackMeasurement(k, t, 999, background_label));
+  map->updateObservations(
+      cameraTrackMeasurement(k, t, TrackletId(999), background_label));
 
   // Promote to keyframe BEFORE landmark exists
   map->setCameraKeyFrame(k);
@@ -617,9 +626,9 @@ TEST(KeyFrameMap, StaticLandmarkAddedAfterExistingKeyFrameAppears) {
 TEST(KeyFrameMap, StaticLandmarkAddedToNonKeyFrameDoesNotAppear) {
   auto map = KeyFrameMap::create();
 
-  FrameId k = 1;
+  FrameId k = FrameId(1);
   Timestamp t = 0.0;
-  TrackletId l = 101;
+  TrackletId l = TrackletId(101);
 
   map->updateObservations(cameraTrackMeasurement(k, t, l, background_label));
 
@@ -631,14 +640,17 @@ TEST(KeyFrameMap, StaticLandmarkAddedToNonKeyFrameDoesNotAppear) {
 TEST(KeyFrameMap, StaticLandmarkMixedKeyframeInsertion) {
   auto map = KeyFrameMap::create();
 
-  FrameId k1 = 1, k2 = 2, k3 = 3;
+  FrameId k1 = FrameId(1), k2 = FrameId(2), k3 = FrameId(3);
   Timestamp t = 0.0;
-  TrackletId l = 102;
+  TrackletId l = TrackletId(102);
 
   // Create all frames first
-  map->updateObservations(cameraTrackMeasurement(k1, t, 999, background_label));
-  map->updateObservations(cameraTrackMeasurement(k2, t, 999, background_label));
-  map->updateObservations(cameraTrackMeasurement(k3, t, 999, background_label));
+  map->updateObservations(
+      cameraTrackMeasurement(k1, t, TrackletId(999), background_label));
+  map->updateObservations(
+      cameraTrackMeasurement(k2, t, TrackletId(999), background_label));
+  map->updateObservations(
+      cameraTrackMeasurement(k3, t, TrackletId(999), background_label));
 
   // Mark only k2 as keyframe
   map->setCameraKeyFrame(k2);
@@ -660,16 +672,17 @@ TEST(KeyFrameMap, StaticLandmarkOrderIndependenceStrong) {
   auto map1 = KeyFrameMap::create();
   auto map2 = KeyFrameMap::create();
 
-  FrameId k = 1;
+  FrameId k = FrameId(1);
   Timestamp t = 0.0;
-  TrackletId l = 103;
+  TrackletId l = TrackletId(103);
 
   // CASE 1: add then keyframe
   map1->updateObservations(cameraTrackMeasurement(k, t, l, background_label));
   map1->setCameraKeyFrame(k);
 
   // CASE 2: keyframe then add
-  map2->updateObservations(cameraTrackMeasurement(k, t, 999, background_label));
+  map2->updateObservations(
+      cameraTrackMeasurement(k, t, TrackletId(999), background_label));
   map2->setCameraKeyFrame(k);
   map2->updateObservations(cameraTrackMeasurement(k, t, l, background_label));
 
@@ -682,13 +695,13 @@ TEST(KeyFrameMap, StaticLandmarkOrderIndependenceStrong) {
 TEST(KeyFrameMap, DynamicLandmarkAddedAfterObjectKeyFrameAppears) {
   auto map = KeyFrameMap::create();
 
-  FrameId k = 1;
-  ObjectId j = 5;
+  FrameId k = FrameId(1);
+  ObjectId j = ObjectId(5);
   Timestamp t = 0.0;
-  TrackletId l = 200;
+  TrackletId l = TrackletId(200);
 
   // Create frame first
-  map->updateObservations(cameraTrackMeasurement(k, t, 999, j));
+  map->updateObservations(cameraTrackMeasurement(k, t, TrackletId(999), j));
 
   // Set object keyframe BEFORE adding landmark
   map->setObjectKeyFrame(k, j);
@@ -707,10 +720,10 @@ TEST(KeyFrameMap, DynamicLandmarkAddedAfterObjectKeyFrameAppears) {
 TEST(KeyFrameMap, DynamicLandmarkWithoutObjectKeyFrameDoesNotAppear) {
   auto map = KeyFrameMap::create();
 
-  FrameId k = 1;
-  ObjectId j = 6;
+  FrameId k = FrameId(1);
+  ObjectId j = ObjectId(6);
   Timestamp t = 0.0;
-  TrackletId l = 201;
+  TrackletId l = TrackletId(201);
 
   map->updateObservations(cameraTrackMeasurement(k, t, l, j));
 
@@ -722,10 +735,10 @@ TEST(KeyFrameMap, DynamicLandmarkWithoutObjectKeyFrameDoesNotAppear) {
 TEST(KeyFrameMap, DynamicLandmarkMixedObjectKeyframes) {
   auto map = KeyFrameMap::create();
 
-  FrameId k1 = 1, k2 = 2;
-  ObjectId j = 7;
+  FrameId k1 = FrameId(1), k2 = FrameId(2);
+  ObjectId j = ObjectId(7);
   Timestamp t = 0.0;
-  TrackletId l = 202;
+  TrackletId l = TrackletId(202);
 
   map->updateObservations(cameraTrackMeasurement(k1, t, l, j));
   map->updateObservations(cameraTrackMeasurement(k2, t, l, j));
@@ -1308,7 +1321,8 @@ struct ConsistentTrackletGenerator : public TestRNG {
       return it->second;
     }
 
-    ObjectId j = this->coinFlip() ? background_label : this->uniformInt(1, 3);
+    ObjectId j =
+        this->coinFlip() ? background_label : ObjectId(this->uniformInt(1, 3));
 
     tracklet_to_object[l] = j;
     return j;
@@ -1480,7 +1494,7 @@ struct ConsistentTrackletGenerator : public TestRNG {
 //     auto l1 = map->asLandmarkInterface()->getLandmark(1);
 //     auto l2 = map->asLandmarkInterface()->getLandmark(2);
 
-//     EXPECT_EQ(l1->getSeenFrameIds(), FrameIds({0}));
+//     EXPECT_EQ(l1->getSeenFrameIds(), FrameIds({FrameId(0)}));
 //     EXPECT_EQ(l2->getSeenFrameIds().size(), 0);
 //   }
 // }

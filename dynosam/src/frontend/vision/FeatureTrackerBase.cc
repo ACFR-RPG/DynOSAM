@@ -94,8 +94,10 @@ bool PyramidBuilder::build(const ImageContainer& container,
         << " does not exist in the container!";
   }
 
-  const auto& wrapper = container.at(img_key);
-  pyr.levels = wrapper.computeImagePyramid(win_size_, max_level_).levels;
+  // the cached pyramid lives in the RGB/mono image data (only rgb/rightrgb
+  // images are used here)
+  const auto& wrapper = container.at<ImageType::RGBMono>(img_key);
+  pyr.levels = wrapper->computeImagePyramid(win_size_, max_level_).levels;
 
   // bool needs_building = false;
   // // Ensure correct size (no reallocation if already correct)
@@ -318,7 +320,8 @@ cv::Mat FeatureTrackerBase::computeFeatureTracks(
           frame_km1.dynamic_features_.getByTrackletId(feature->trackletId());
       if (prev_feature) {
         const Keypoint& px_prev = prev_feature->keypoint();
-        const cv::Scalar colour = Color::uniqueId(feature->objectId()).bgra();
+        const cv::Scalar colour =
+            Color::uniqueObjectId(feature->objectId()).bgra();
         cv::arrowedLine(img_rgb, utils::gtsamPointToCv(px_prev),
                         utils::gtsamPointToCv(px_cur), colour, 1, 8, 0, 0.1);
         cv::circle(img_rgb, utils::gtsamPointToCv(px_cur), 2, colour, -1);
@@ -341,8 +344,8 @@ cv::Mat FeatureTrackerBase::computeFeatureTracks(
     objects_to_print.push_back(object_id);
 
     if (config.drawObjectBoundingBox()) {
-      const cv::Scalar colour = Color::uniqueId(object_id).bgra();
-      const std::string label = "object " + std::to_string(object_id);
+      const cv::Scalar colour = Color::uniqueObjectId(object_id).bgra();
+      const std::string label = "object " + dyno::to_string(object_id);
       utils::drawLabeledBoundingBox(img_rgb, label, colour, bb, bbox_thickness);
     }
   }

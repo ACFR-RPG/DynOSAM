@@ -66,7 +66,10 @@ size_t hashTriplet(const T1& p1, const T2& p2, const T3& p3) noexcept {
   //        (std::hash<T3>()(p3) << 1);
   static constexpr size_t sl = 17191;
   static constexpr size_t sl2 = sl * sl;
-  return static_cast<unsigned int>(p1 + p2 * sl + p3 * sl2);
+  // explicit size_t casts so strong ids (NamedId) hash as their numbers
+  return static_cast<unsigned int>(static_cast<size_t>(p1) +
+                                   static_cast<size_t>(p2) * sl +
+                                   static_cast<size_t>(p3) * sl2);
 }
 
 /**

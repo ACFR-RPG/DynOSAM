@@ -125,7 +125,7 @@ struct PointsGenerator {
    * @return TrackletId
    */
   static TrackletId getTracklet(bool increment = true) {
-    static TrackletId global_tracklet = 0;
+    static TrackletId global_tracklet = TrackletId(0);
 
     auto tracklet_id = global_tracklet;
 
@@ -185,12 +185,12 @@ class RangesWithEnd : public std::vector<Range::Ptr> {
 };
 
 struct ObjectBodyParams {
-  // FrameId enters_scenario = 0;
+  // FrameId enters_scenario = FrameId(0);
   // FrameId leaves_scenario = std::numeric_limits<FrameId>::max();
   RangesWithEnd ranges;
 
   ObjectBodyParams(
-      FrameId enters_scenario = 0,
+      FrameId enters_scenario = FrameId(0),
       FrameId leaves_scenario = std::numeric_limits<FrameId>::max()) {
     addRange(enters_scenario, leaves_scenario);
   }
@@ -241,7 +241,8 @@ class ConstantMotionBodyVisitor : public ScenarioBodyVisitor {
 
   // TODO: I have no idea if this is right for constant motion but whatevs...
   gtsam::Pose3 motionWorldFromInitial(FrameId frame_id) const {
-    return gtsam::Pose3::Expmap(frame_id * gtsam::Pose3::Logmap(motion_));
+    return gtsam::Pose3::Expmap(static_cast<double>(frame_id) *
+                                gtsam::Pose3::Logmap(motion_));
   }
 
  private:
@@ -367,7 +368,7 @@ class ConstantObjectPointsVisitor : public ObjectPointGeneratorVisitor {
       const ScenarioBodyVisitor::UniquePtr& body_visitor,
       FrameId frame_id) const override {
     if (!is_init) {
-      initalisePoints(body_visitor->pose(0));
+      initalisePoints(body_visitor->pose(FrameId(0)));
     }
 
     TrackedPoints points_world_t;  // points in world frame at time t
@@ -431,7 +432,7 @@ class SimpleStaticPointsGenerator : public StaticPointGeneratorVisitor {
       CHECK(diff > 0);
       generateNewPoints((size_t)diff);
 
-      size_t start_i = frame_id * ((size_t)diff);
+      size_t start_i = static_cast<size_t>(frame_id) * ((size_t)diff);
       CHECK_GT(start_i, 0);
 
       size_t end_i = start_i + num_points_per_frame_ - 1;
@@ -532,7 +533,7 @@ class OverlappingStaticPointsGenerator : public StaticPointGeneratorVisitor {
     const size_t num_initial_points = dist(gen_);
 
     // Adds points starting from frame 0, with random lifetime
-    addNewPoints(0, num_initial_points);
+    addNewPoints(FrameId(0), num_initial_points);
   }
 
   void updatePointSet(FrameId frame_id) const {
@@ -851,8 +852,8 @@ inline dyno_testing::RGBDScenario makeDefaultScenario() {
           std::make_unique<dyno_testing::ConstantObjectPointsVisitor>(
               num_points));
 
-  scenario.addObjectBody(1, object1);
-  scenario.addObjectBody(2, object2);
+  scenario.addObjectBody(ObjectId(1), object1);
+  scenario.addObjectBody(ObjectId(2), object2);
   return scenario;
 }
 

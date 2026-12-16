@@ -150,7 +150,7 @@ class ClusterSlamAllLoader {
     utils::loadMask(instance_masks_image_paths_.at(idx), mask);
     CHECK(!mask.empty());
 
-    associateDetectedBBWithObject(mask, idx, relabelled_mask);
+    associateDetectedBBWithObject(mask, FrameId(idx), relabelled_mask);
 
     return relabelled_mask;
   }
@@ -160,7 +160,7 @@ class ClusterSlamAllLoader {
   }
 
   const GroundTruthInputPacket& getGtPacket(size_t idx) const {
-    return ground_truth_packets_.at(idx);
+    return ground_truth_packets_.at(FrameId(idx));
   }
 
   const CameraParams& getLeftCameraParams() const {
@@ -377,7 +377,7 @@ class ClusterSlamAllLoader {
       }
 
       // check we've never processed this frame before
-      CHECK(!detected_landmarks.exists(frame));
+      CHECK(!detected_landmarks.exists(FrameId(frame)));
 
       LandmarksMap detected_lmks_this_frame;
 
@@ -399,7 +399,7 @@ class ClusterSlamAllLoader {
         detected_lmks_this_frame.insert2(landmark_id, Keypoint(u, v));
       }
 
-      detected_landmarks.insert2(frame, detected_lmks_this_frame);
+      detected_landmarks.insert2(FrameId(frame), detected_lmks_this_frame);
     }
 
     VLOG(20) << "Loaded " << detected_landmarks.size()
@@ -451,7 +451,8 @@ class ClusterSlamAllLoader {
   void associateDetectedBBWithObject(const cv::Mat& instance_mask,
                                      FrameId frame_id,
                                      cv::Mat& relabelled_mask) const {
-    const GroundTruthInputPacket& gt_packet = getGtPacket(frame_id);
+    const GroundTruthInputPacket& gt_packet =
+        getGtPacket(static_cast<size_t>(frame_id));
     ObjectIds object_ids = getObjectLabels(instance_mask);
     const size_t n = object_ids.size();
 
@@ -492,7 +493,8 @@ class ClusterSlamAllLoader {
       // get the binary mask just for this object, we will use this too find a
       // bounding box
       // and count how many kp's fall into this mask
-      const cv::Mat object_mask = relabelled_mask == object_id;
+      const cv::Mat object_mask =
+          relabelled_mask == static_cast<int>(object_id);
 
       cv::Rect bb;
       if (!findObjectBoundingBox(instance_mask, object_id, bb)) {
@@ -546,7 +548,7 @@ class ClusterSlamAllLoader {
       // //the i-th object is assignment to the j-th cluster
       // ObjectId instance_id = instance_ids.at(i);
       int assigned_custer = cluster_ids.at(j);
-      new_labels.push_back(assigned_custer);
+      new_labels.push_back(ObjectId(assigned_custer));
 
       // LOG(INFO) << "Relabelled " << instance_id << " to " <<
       // assigned_object_id;
@@ -584,15 +586,15 @@ class ClusterSlamAllLoader {
           processPoseFile(pose_file_path, ground_truth_packets);
 
       // check we've never processed this frame before
-      CHECK(!ground_truth_packets.exists(frame));
+      CHECK(!ground_truth_packets.exists(FrameId(frame)));
 
       if (frame > 0) {
         // check we have the previous frame!! (ie.e we process in order!)
-        CHECK(ground_truth_packets.exists(frame - 1));
+        CHECK(ground_truth_packets.exists(FrameId(frame - 1)));
       }
 
       GroundTruthInputPacket gt_packet;
-      gt_packet.frame_id_ = frame;
+      gt_packet.frame_id_ = FrameId(frame);
       gt_packet.timestamp_ = getTimestamp(frame);
       // Quoting the dataset home page:
       // For each trajectory file under pose/ directory, each line in each file
@@ -636,8 +638,8 @@ class ClusterSlamAllLoader {
           gt_packet.X_world_ = aligned_camera_pose;
         } else {
           ObjectPoseGT object_pose_gt;
-          object_pose_gt.frame_id_ = frame;
-          object_pose_gt.object_id_ = i;
+          object_pose_gt.frame_id_ = FrameId(frame);
+          object_pose_gt.object_id_ = ObjectId(i);
 
           Eigen::Matrix3d R_carla_to_opencv;
           R_carla_to_opencv << 1, 0, 0, 0, 0, 1, 0, -1, 0;
@@ -661,11 +663,11 @@ class ClusterSlamAllLoader {
 
       if (frame > 0) {
         const GroundTruthInputPacket& previous_gt_packet =
-            ground_truth_packets.at(frame - 1);
+            ground_truth_packets.at(FrameId(frame - 1));
         gt_packet.calculateAndSetMotions(previous_gt_packet);
       }
 
-      ground_truth_packets.insert2(frame, gt_packet);
+      ground_truth_packets.insert2(FrameId(frame), gt_packet);
     }
   }
   gtsam::Pose3Vector processPoseFile(
@@ -817,7 +819,7 @@ ClusterSlamDataLoader::ClusterSlamDataLoader(const fs::path& dataset_path)
     if (ground_truth_packet_callback_)
       ground_truth_packet_callback_(gt_object_pose_gt);
 
-    ImageContainer image_container(frame_id, timestamp);
+    ImageContainer image_container(FrameId(frame_id), timestamp);
     image_container.rgb(rgb)
         .depth(depth)
         .opticalFlow(optical_flow)

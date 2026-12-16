@@ -14,6 +14,7 @@
 #include "dynosam_common/utils/TimingStats.hpp"
 #include "dynosam_opt/FactorGraphTools.hpp"
 #include "dynosam_opt/NonlinearOptimizer.hpp"
+#include "dynosam_opt/Symbols.hpp"
 #include "dynosam_opt/factors/FixedStereoFactor.hpp"
 #include "dynosam_sensors/RGBDCamera.hpp"
 
@@ -441,7 +442,7 @@ size_t VioGraph::removeOutliers(ViFrame::Ptr frame,
       const auto cam_params = camera_->getParams();
       object_mask = cv::Mat(cam_params.imageSize(),
                             dyno::ImageType::MotionMask::OpenCVType,
-                            dyno::background_label);
+                            static_cast<int>(dyno::background_label));
     }
     return BoundsChecker(object_mask);
   };
@@ -514,10 +515,10 @@ void VioGraphEstimator::addOutsideObservations(
       observers.resize(max_observers);
     }
 
-    const gtsam::Symbol lmk_sym('l', tracklet_id);
+    const gtsam::Symbol lmk_sym = dyno::IdSymbol('l', tracklet_id);
     for (dyno::FrameId k : observers) {
       // Outside pose: a variable held at its current estimate
-      const gtsam::Symbol pose_sym('x', k);
+      const gtsam::Symbol pose_sym = dyno::IdSymbol('x', k);
       if (!values.exists(pose_sym)) {
         values.insert(pose_sym, getPose(k));
         graph.addPrior<gtsam::Pose3>(pose_sym, getPose(k), fixed_pose_noise);
@@ -587,8 +588,8 @@ ImuError::Ptr VioGraph::mergedImuError(dyno::FrameId frame_a,
 void VioGraphEstimator::addImuFactors(
     const std::vector<dyno::FrameId>& frames, gtsam::Values& values,
     gtsam::NonlinearFactorGraph& graph) const {
-  const auto v_sym = [](dyno::FrameId k) { return gtsam::Symbol('v', k); };
-  const auto b_sym = [](dyno::FrameId k) { return gtsam::Symbol('b', k); };
+  const auto v_sym = [](dyno::FrameId k) { return dyno::IdSymbol('v', k); };
+  const auto b_sym = [](dyno::FrameId k) { return dyno::IdSymbol('b', k); };
 
   // Weak priors holding a frame's velocity and bias near their estimates
   // (approximate marginalisation of the information that left the window)
@@ -652,8 +653,8 @@ void VioGraphEstimator::addImuFactors(
     }
 
     graph.emplace_shared<gtsam::CombinedImuFactor>(
-        gtsam::Symbol('x', frame_a), v_sym(frame_a),
-        gtsam::Symbol('x', frame_b), v_sym(frame_b), b_sym(frame_a),
+        dyno::IdSymbol('x', frame_a), v_sym(frame_a),
+        dyno::IdSymbol('x', frame_b), v_sym(frame_b), b_sym(frame_a),
         b_sym(frame_b), imu_error->getPim());
   }
 }
@@ -802,7 +803,7 @@ void VioGraphEstimator::optimize(dyno::FrameId frame_id,
   for (dyno::FrameId k0 : frames_to_use) {
     CHECK(poseExists(k0)) << k0;
 
-    const gtsam::Symbol pose_sym('x', k0);
+    const gtsam::Symbol pose_sym = dyno::IdSymbol('x', k0);
     // Each frame appears once in frames_to_use.
     // gtsam::Pose3 T_A_k0 = T_W_A_inv * getPose(k0)
     values.insert(pose_sym, getPose(k0));
@@ -827,7 +828,7 @@ void VioGraphEstimator::optimize(dyno::FrameId frame_id,
             measurement, model, pose_sym, lmk_W, K_stereo_);
       } else {
         // Insert each landmark variable only once.
-        const gtsam::Symbol lmk_sym('l', tracklet_id);
+        const gtsam::Symbol lmk_sym = dyno::IdSymbol('l', tracklet_id);
 
         if (!values.exists(lmk_sym)) {
           values.insert(lmk_sym, lmk_W);
@@ -856,7 +857,7 @@ void VioGraphEstimator::optimize(dyno::FrameId frame_id,
   const dyno::FrameId head_frame = frames_to_use.back();
   if (!frames_to_use.empty()) {
     CHECK(poseExists(anchor_frame)) << anchor_frame;
-    const gtsam::Symbol anchor_sym('x', anchor_frame);
+    const gtsam::Symbol anchor_sym = dyno::IdSymbol('x', anchor_frame);
 
     gtsam::Pose3 T_W_A = getPose(anchor_frame);
     // The anchor may have no selected observations, so ensure its value exists.
@@ -904,7 +905,7 @@ void VioGraphEstimator::optimize(dyno::FrameId frame_id,
   if (use_imu_factors) {
     for (dyno::FrameId k0 : frames_to_use) {
       state(k0).bias =
-          optimised_values.at<ImuError::Bias>(gtsam::Symbol('b', k0));
+          optimised_values.at<ImuError::Bias>(dyno::IdSymbol('b', k0));
     }
   }
 
@@ -921,7 +922,7 @@ void VioGraphEstimator::optimize(dyno::FrameId frame_id,
   }
 
   for (dyno::TrackletId id : tracklets_with_update) {
-    gtsam::Symbol lmk_sym('l', id);
+    gtsam::Symbol lmk_sym = dyno::IdSymbol('l', id);
     gtsam::Point3 lmk_W = optimised_values.at<gtsam::Point3>(lmk_sym);
     setLandmark(id, lmk_W);
   }
@@ -956,8 +957,8 @@ TrajectoryRecovery::Corrections VioGraphEstimator::windowCorrections(
   TrajectoryRecovery::Corrections corrections;
   for (dyno::FrameId k0 : window_frames) {
     corrections.poses[k0] =
-        optimised_values.at<gtsam::Pose3>(gtsam::Symbol('x', k0));
-    const gtsam::Symbol velocity_sym('v', k0);
+        optimised_values.at<gtsam::Pose3>(dyno::IdSymbol('x', k0));
+    const gtsam::Symbol velocity_sym = dyno::IdSymbol('v', k0);
     if (use_imu_factors && optimised_values.exists(velocity_sym)) {
       Velocity3 v_W = state(k0).velocity_W;
       v_W.linear = optimised_values.at<gtsam::Vector3>(velocity_sym);

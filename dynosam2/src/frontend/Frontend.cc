@@ -1252,7 +1252,8 @@ size_t Frontend::temporalVioTriangultion(VioGraphEstimator& estimator,
     for (dyno::FrameId k0 : matched_frames) {
       // check we havent already added this measurement
       if (!estimator.hasMeasurement(k0, match_info.id)) {
-        observations.push_back(dyno::KeypointIdentifier{k0, match_info.id, 0});
+        observations.push_back(dyno::KeypointIdentifier{
+            k0, match_info.id, dyno::background_label});
       }
     }
   }

@@ -84,7 +84,7 @@ class SlidingWindowOptimization {
 
  private:
   const Params params_;
-  FrameId current_frame_ = 0;
+  FrameId current_frame_ = FrameId(0);
 
   gtsam::NonlinearFactorGraph graph_;
   gtsam::Values values_;

@@ -89,7 +89,7 @@ std::set<ObjectId> parseObjectIds(const std::string& csv) {
   std::stringstream ss(csv);
   std::string item;
   while (std::getline(ss, item, ',')) {
-    if (!item.empty()) ids.insert(std::stoi(item));
+    if (!item.empty()) ids.insert(ObjectId(std::stoi(item)));
   }
   return ids;
 }
@@ -249,7 +249,7 @@ class Usyd4dAllLoader {
       CsvReader csv(file);
       auto it = csv.begin();
       for (++it; it != csv.end(); ++it) {
-        const ObjectId object_id = (*it).at<int>(1);
+        const ObjectId object_id((*it).at<int>(1));
         if (!wanted.empty() && !wanted.count(object_id)) continue;
         L_V[std::stoll((*it)[0])].emplace_back(object_id, poseFromRow(*it, 2));
       }
@@ -282,8 +282,9 @@ class Usyd4dAllLoader {
     imu_calibration_.n_gravity =
         X_V_0.rotation().unrotate(gtsam::Point3(0, 0, -kGravity));
 
-    for (FrameId frame_id = 0; frame_id < stamps_.size(); frame_id++) {
-      const StampNs stamp = stamps_.at(frame_id);
+    for (FrameId frame_id(0); frame_id < stamps_.size(); ++frame_id) {
+      // frame ids are indices into the stamps
+      const StampNs stamp = stamps_.at(static_cast<size_t>(frame_id));
       // camera: X_W_k = X_V_0^-1 * X_V_k
       const gtsam::Pose3& X_V_k = X_V.at(stamp);
       GroundTruthInputPacket gt_packet;
@@ -408,7 +409,7 @@ Usyd4dLoader::Usyd4dLoader(const fs::path& dataset_path)
       loader->imu_measurements_sent_ = true;
     }
 
-    ImageContainer image_container(frame_id, timestamp);
+    ImageContainer image_container(FrameId(frame_id), timestamp);
     image_container.rgb(rgb).depth(depth);
     if (!mask.empty()) image_container.objectMotionMask(mask);
 

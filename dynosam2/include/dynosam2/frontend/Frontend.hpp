@@ -48,6 +48,7 @@ std::ostream& operator<<(std::ostream& os,
 
 /// A match of a frame keypoint (by index) to a map landmark
 struct VioMapMatch {
+  //! Index of the matched keypoint in the current frame
   Index keypoint_index;
   dyno::TrackletId landmark_id;
   int hamming_distance;

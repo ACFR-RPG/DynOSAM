@@ -351,7 +351,7 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
 
   if (!vo_success) {
     throw dyno::DynosamException("Could not produce a VO Estimate for frame " +
-                                 std::to_string(frame_id));
+                                 dyno::to_string(frame_id));
   }
 
   VioGraphEstimator& estimator = estimator_.vioEstimator();

@@ -73,17 +73,14 @@ class DisplayPipeline : public SIMOPipelineModule<INPUT, EmptyPayload> {
 
   DisplayPipeline(const std::string& name, InputQueue* input_queue,
                   typename Display::Ptr display)
-      : Base(name, input_queue), display_(CHECK_NOTNULL(display)) {
-    empty_payload_ = std::make_shared<EmptyPayload>();
-  }
+      : Base(name, input_queue), display_(CHECK_NOTNULL(display)) {}
 
-  EmptyPayload::ConstPtr process(const InputConstPtr& input) override {
+  // terminal module: PipelineModule<INPUT, EmptyPayload>::process returns void
+  void process(const InputConstPtr& input) override {
     display_->spinOnce(CHECK_NOTNULL(input));
-    return empty_payload_;
   }
 
  private:
-  EmptyPayload::Ptr empty_payload_;
   typename Display::Ptr display_;
 };
 

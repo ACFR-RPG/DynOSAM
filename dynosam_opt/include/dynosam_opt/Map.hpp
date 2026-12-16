@@ -982,7 +982,7 @@ class LandmarkNodeBase {
       const std::string info =
           this->isStatic()
               ? "Static"
-              : std::string("Dynamic j=" + std::to_string(object_id_));
+              : std::string("Dynamic j=" + dyno::to_string(object_id_));
       DYNO_THROW_MSG(DynosamException)
           << "Unable to add new measurement to landmark node "
           << "i= " << tracklet_id_ << " k=" << frame_node->frameId() << " ("
@@ -1075,10 +1075,10 @@ class LandmarkNodeBase {
   const M& getMeasurement(SharedFrame frame_node) const {
     CHECK_NOTNULL(frame_node);
     if (!asDerived().seenAtFrame(frame_node->frameId())) {
-      throw DynosamException("Missing measurement in landmark node with i=" +
-                             std::to_string(tracklet_id_) +
-                             " j=" + std::to_string(object_id_) + " at frame " +
-                             std::to_string(frame_node->frameId()));
+      throw DynosamException(
+          "Missing measurement in landmark node with i=" +
+          dyno::to_string(tracklet_id_) + " j=" + dyno::to_string(object_id_) +
+          " at frame " + dyno::to_string(frame_node->frameId()));
     }
     return measurements_.at(frame_node);
   }

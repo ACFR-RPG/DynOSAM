@@ -20,7 +20,7 @@ FeatureBlockContainer::FeatureData createFeatureData(size_t n,
     data.previous_points[i] =
         cv::Point2f(static_cast<float>(i + 100), static_cast<float>(i + 110));
 
-    data.ids[i] = id_offset + static_cast<int>(i);
+    data.ids[i] = TrackletId(id_offset + static_cast<int>(i));
 
     data.inlier[i] = static_cast<uchar>(i % 2);
 
@@ -39,7 +39,7 @@ FeatureBlockContainer createFeatureSet(
   specs.reserve(object_ids.size());
 
   for (size_t i = 0; i < object_ids.size(); ++i) {
-    specs.push_back({object_ids[i], features_per_object[i]});
+    specs.push_back({ObjectId(object_ids[i]), features_per_object[i]});
   }
 
   return FeatureBlockContainer(specs);
@@ -47,7 +47,7 @@ FeatureBlockContainer createFeatureSet(
 
 void copyObjectData(FeatureBlockContainer& features, int object_id,
                     const FeatureBlockContainer::FeatureData& data) {
-  features.objectView(object_id).copyFrom(data);
+  features.objectView(ObjectId(object_id)).copyFrom(data);
 }
 
 // Used to prevent the compiler from completely eliminating benchmark loops.
@@ -78,19 +78,19 @@ double benchmarkNsPerFeature(Function&& function, size_t n, size_t iterations) {
 
 TEST(FeatureBlockContainerTest, ConstructsKnownObjects) {
   FeatureBlockContainer features({
-      {10, 3},
-      {20, 5},
-      {30, 2},
+      {ObjectId(10), 3},
+      {ObjectId(20), 5},
+      {ObjectId(30), 2},
   });
 
   EXPECT_EQ(features.objectCount(), 3);
   EXPECT_EQ(features.size(), 10);
 
-  EXPECT_TRUE(features.containsObject(10));
-  EXPECT_TRUE(features.containsObject(20));
-  EXPECT_TRUE(features.containsObject(30));
+  EXPECT_TRUE(features.containsObject(ObjectId(10)));
+  EXPECT_TRUE(features.containsObject(ObjectId(20)));
+  EXPECT_TRUE(features.containsObject(ObjectId(30)));
 
-  EXPECT_FALSE(features.containsObject(40));
+  EXPECT_FALSE(features.containsObject(ObjectId(40)));
 
   features.checkInvariants();
 }
@@ -106,37 +106,37 @@ TEST(FeatureBlockContainerTest, ConstructsEmptyFeatureSet) {
 
 TEST(FeatureBlockContainerTest, AllowsObjectsWithZeroFeatures) {
   FeatureBlockContainer features({
-      {10, 0},
-      {20, 5},
-      {30, 0},
+      {ObjectId(10), 0},
+      {ObjectId(20), 5},
+      {ObjectId(30), 0},
   });
 
   EXPECT_EQ(features.objectCount(), 3);
   EXPECT_EQ(features.size(), 5);
 
-  EXPECT_EQ(features.objectView(10).size(), 0);
-  EXPECT_EQ(features.objectView(20).size(), 5);
-  EXPECT_EQ(features.objectView(30).size(), 0);
+  EXPECT_EQ(features.objectView(ObjectId(10)).size(), 0);
+  EXPECT_EQ(features.objectView(ObjectId(20)).size(), 5);
+  EXPECT_EQ(features.objectView(ObjectId(30)).size(), 0);
 
   features.checkInvariants();
 }
 
 TEST(FeatureBlockContainerTest, RejectsDuplicateObjectIds) {
   EXPECT_THROW(FeatureBlockContainer({
-                   {10, 3},
-                   {20, 5},
-                   {10, 2},
+                   {ObjectId(10), 3},
+                   {ObjectId(20), 5},
+                   {ObjectId(10), 2},
                }),
                std::invalid_argument);
 }
 
 TEST(FeatureBlockContainerTest, RejectsUnknownObject) {
   FeatureBlockContainer features({
-      {10, 3},
-      {20, 5},
+      {ObjectId(10), 3},
+      {ObjectId(20), 5},
   });
 
-  EXPECT_THROW(features.objectView(99), std::out_of_range);
+  EXPECT_THROW(features.objectView(ObjectId(99)), std::out_of_range);
 }
 
 // =============================================================================
@@ -145,36 +145,36 @@ TEST(FeatureBlockContainerTest, RejectsUnknownObject) {
 
 TEST(FeatureBlockContainerTest, ObjectViewHasCorrectSize) {
   FeatureBlockContainer features({
-      {10, 3},
-      {20, 5},
-      {30, 2},
+      {ObjectId(10), 3},
+      {ObjectId(20), 5},
+      {ObjectId(30), 2},
   });
 
-  EXPECT_EQ(features.objectView(10).size(), 3);
-  EXPECT_EQ(features.objectView(20).size(), 5);
-  EXPECT_EQ(features.objectView(30).size(), 2);
+  EXPECT_EQ(features.objectView(ObjectId(10)).size(), 3);
+  EXPECT_EQ(features.objectView(ObjectId(20)).size(), 5);
+  EXPECT_EQ(features.objectView(ObjectId(30)).size(), 2);
 }
 
 TEST(FeatureBlockContainerTest, ObjectViewHasCorrectObjectId) {
   FeatureBlockContainer features({
-      {10, 3},
-      {20, 5},
-      {30, 2},
+      {ObjectId(10), 3},
+      {ObjectId(20), 5},
+      {ObjectId(30), 2},
   });
 
-  EXPECT_EQ(features.objectView(10).objectId(), 10);
-  EXPECT_EQ(features.objectView(20).objectId(), 20);
-  EXPECT_EQ(features.objectView(30).objectId(), 30);
+  EXPECT_EQ(features.objectView(ObjectId(10)).objectId(), 10);
+  EXPECT_EQ(features.objectView(ObjectId(20)).objectId(), 20);
+  EXPECT_EQ(features.objectView(ObjectId(30)).objectId(), 30);
 }
 
 TEST(FeatureBlockContainerTest, ObjectViewIsZeroCopy) {
   FeatureBlockContainer features({
-      {10, 3},
-      {20, 5},
-      {30, 2},
+      {ObjectId(10), 3},
+      {ObjectId(20), 5},
+      {ObjectId(30), 2},
   });
 
-  auto object = features.objectView(20);
+  auto object = features.objectView(ObjectId(20));
 
   // Object 10 occupies [0, 3)
   // Object 20 occupies [3, 8)
@@ -195,12 +195,12 @@ TEST(FeatureBlockContainerTest, ObjectViewIsZeroCopy) {
 
 TEST(FeatureBlockContainerTest, ConstObjectViewIsZeroCopy) {
   const FeatureBlockContainer features({
-      {10, 3},
-      {20, 5},
-      {30, 2},
+      {ObjectId(10), 3},
+      {ObjectId(20), 5},
+      {ObjectId(30), 2},
   });
 
-  auto object = features.objectView(20);
+  auto object = features.objectView(ObjectId(20));
 
   EXPECT_EQ(object.points(), features.points.data() + 3);
 
@@ -217,15 +217,15 @@ TEST(FeatureBlockContainerTest, ConstObjectViewIsZeroCopy) {
 
 TEST(FeatureBlockContainerTest, ObjectViewProvidesCorrectData) {
   FeatureBlockContainer features({
-      {10, 3},
-      {20, 5},
+      {ObjectId(10), 3},
+      {ObjectId(20), 5},
   });
 
   const FeatureBlockContainer::FeatureData data = createFeatureData(5, 100);
 
-  features.objectView(20).copyFrom(data);
+  features.objectView(ObjectId(20)).copyFrom(data);
 
-  const auto object = features.objectView(20);
+  const auto object = features.objectView(ObjectId(20));
 
   for (size_t i = 0; i < 5; ++i) {
     EXPECT_EQ(object.points()[i], data.points[i]);
@@ -244,13 +244,13 @@ TEST(FeatureBlockContainerTest, ObjectViewProvidesCorrectData) {
 
 TEST(FeatureBlockContainerTest, ObjectViewModificationUpdatesFeatureSet) {
   FeatureBlockContainer features({
-      {10, 3},
+      {ObjectId(10), 3},
   });
 
-  auto object = features.objectView(10);
+  auto object = features.objectView(ObjectId(10));
 
   object.points()[0] = cv::Point2f(123.0f, 456.0f);
-  object.ids()[1] = 42;
+  object.ids()[1] = TrackletId(42);
   object.inlier()[2] = 0;
 
   EXPECT_EQ(features.points[0], cv::Point2f(123.0f, 456.0f));
@@ -266,14 +266,14 @@ TEST(FeatureBlockContainerTest, ObjectViewModificationUpdatesFeatureSet) {
 
 TEST(FeatureBlockContainerTest, ObjectBlocksAreContiguous) {
   FeatureBlockContainer features({
-      {10, 3},
-      {20, 5},
-      {30, 2},
+      {ObjectId(10), 3},
+      {ObjectId(20), 5},
+      {ObjectId(30), 2},
   });
 
-  auto object10 = features.objectView(10);
-  auto object20 = features.objectView(20);
-  auto object30 = features.objectView(30);
+  auto object10 = features.objectView(ObjectId(10));
+  auto object20 = features.objectView(ObjectId(20));
+  auto object30 = features.objectView(ObjectId(30));
 
   EXPECT_EQ(object10.points() + object10.size(), object20.points());
 
@@ -282,9 +282,9 @@ TEST(FeatureBlockContainerTest, ObjectBlocksAreContiguous) {
 
 TEST(FeatureBlockContainerTest, ObjectBlocksContainCorrectObjectIds) {
   FeatureBlockContainer features({
-      {10, 3},
-      {20, 5},
-      {30, 2},
+      {ObjectId(10), 3},
+      {ObjectId(20), 5},
+      {ObjectId(30), 2},
   });
 
   for (size_t i = 0; i < 3; ++i) {
@@ -332,12 +332,12 @@ TEST(FeatureBlockContainerTest, CopyFeatureData) {
   const FeatureBlockContainer::FeatureData data = createFeatureData(5, 100);
 
   FeatureBlockContainer features({
-      {42, 5},
+      {ObjectId(42), 5},
   });
 
-  features.objectView(42).copyFrom(data);
+  features.objectView(ObjectId(42)).copyFrom(data);
 
-  const auto object = features.objectView(42);
+  const auto object = features.objectView(ObjectId(42));
 
   for (size_t i = 0; i < 5; ++i) {
     EXPECT_EQ(object.points()[i], data.points[i]);
@@ -355,12 +355,13 @@ TEST(FeatureBlockContainerTest, CopyFeatureData) {
 
 TEST(FeatureBlockContainerTest, CopyFeatureDataRejectsIncorrectSize) {
   FeatureBlockContainer features({
-      {42, 5},
+      {ObjectId(42), 5},
   });
 
   const FeatureBlockContainer::FeatureData data = createFeatureData(4);
 
-  EXPECT_THROW(features.objectView(42).copyFrom(data), std::invalid_argument);
+  EXPECT_THROW(features.objectView(ObjectId(42)).copyFrom(data),
+               std::invalid_argument);
 }
 
 TEST(FeatureBlockContainerTest, CopyFeatureDataDoesNotModifySource) {
@@ -369,10 +370,10 @@ TEST(FeatureBlockContainerTest, CopyFeatureDataDoesNotModifySource) {
   const FeatureBlockContainer::FeatureData original = data;
 
   FeatureBlockContainer features({
-      {42, 5},
+      {ObjectId(42), 5},
   });
 
-  features.objectView(42).copyFrom(data);
+  features.objectView(ObjectId(42)).copyFrom(data);
 
   for (size_t i = 0; i < 5; ++i) {
     EXPECT_EQ(data.points[i], original.points[i]);
@@ -387,10 +388,10 @@ TEST(FeatureBlockContainerTest, ObjectIdsAreGeneratedFromObjectSpecification) {
   const FeatureBlockContainer::FeatureData data = createFeatureData(5);
 
   FeatureBlockContainer features({
-      {42, 5},
+      {ObjectId(42), 5},
   });
 
-  features.objectView(42).copyFrom(data);
+  features.objectView(ObjectId(42)).copyFrom(data);
 
   for (size_t i = 0; i < 5; ++i) {
     EXPECT_EQ(features.object_ids[i], 42);
@@ -402,9 +403,9 @@ TEST(FeatureBlockContainer, MergeRejectsDuplicateFeatureIdsAcrossObjects) {
 
   FeatureBlockContainer second = createFeatureSet({2}, {2});
 
-  first.objectView(1).copyFrom(createFeatureData(2, 10));
+  first.objectView(ObjectId(1)).copyFrom(createFeatureData(2, 10));
 
-  second.objectView(2).copyFrom(createFeatureData(2, 11));
+  second.objectView(ObjectId(2)).copyFrom(createFeatureData(2, 11));
 
   // first:  object 1 -> IDs [10, 11]
   // second: object 2 -> IDs [11, 12]
@@ -426,14 +427,14 @@ TEST(FeatureBlockContainerTest, CopiesMultipleObjects) {
   const FeatureBlockContainer::FeatureData object3 = createFeatureData(2, 300);
 
   FeatureBlockContainer features({
-      {10, object1.size()},
-      {20, object2.size()},
-      {30, object3.size()},
+      {ObjectId(10), object1.size()},
+      {ObjectId(20), object2.size()},
+      {ObjectId(30), object3.size()},
   });
 
-  features.objectView(10).copyFrom(object1);
-  features.objectView(20).copyFrom(object2);
-  features.objectView(30).copyFrom(object3);
+  features.objectView(ObjectId(10)).copyFrom(object1);
+  features.objectView(ObjectId(20)).copyFrom(object2);
+  features.objectView(ObjectId(30)).copyFrom(object3);
 
   EXPECT_EQ(features.size(), 10);
 
@@ -492,46 +493,46 @@ TEST(FeatureBlockContainerTest, CopiesMultipleObjects) {
 
 TEST(FeatureBlockContainerTest, MergePreservesObjectOrder) {
   FeatureBlockContainer features({
-      {1, 2},
-      {2, 2},
-      {3, 2},
-      {4, 2},
+      {ObjectId(1), 2},
+      {ObjectId(2), 2},
+      {ObjectId(3), 2},
+      {ObjectId(4), 2},
   });
 
   FeatureBlockContainer new_features({
-      {1, 1},
-      {3, 1},
-      {5, 1},
+      {ObjectId(1), 1},
+      {ObjectId(3), 1},
+      {ObjectId(5), 1},
   });
 
   FeatureBlockContainer merged = features.merge(new_features);
 
-  EXPECT_TRUE(merged.containsObject(1));
-  EXPECT_TRUE(merged.containsObject(2));
-  EXPECT_TRUE(merged.containsObject(3));
-  EXPECT_TRUE(merged.containsObject(4));
-  EXPECT_TRUE(merged.containsObject(5));
+  EXPECT_TRUE(merged.containsObject(ObjectId(1)));
+  EXPECT_TRUE(merged.containsObject(ObjectId(2)));
+  EXPECT_TRUE(merged.containsObject(ObjectId(3)));
+  EXPECT_TRUE(merged.containsObject(ObjectId(4)));
+  EXPECT_TRUE(merged.containsObject(ObjectId(5)));
 
   // The public API intentionally does not expose physical metadata.
   // Verify ordering through the contiguous object blocks.
-  EXPECT_EQ(merged.objectView(1).objectId(), 1);
-  EXPECT_EQ(merged.objectView(2).objectId(), 2);
-  EXPECT_EQ(merged.objectView(3).objectId(), 3);
-  EXPECT_EQ(merged.objectView(4).objectId(), 4);
-  EXPECT_EQ(merged.objectView(5).objectId(), 5);
+  EXPECT_EQ(merged.objectView(ObjectId(1)).objectId(), 1);
+  EXPECT_EQ(merged.objectView(ObjectId(2)).objectId(), 2);
+  EXPECT_EQ(merged.objectView(ObjectId(3)).objectId(), 3);
+  EXPECT_EQ(merged.objectView(ObjectId(4)).objectId(), 4);
+  EXPECT_EQ(merged.objectView(ObjectId(5)).objectId(), 5);
 }
 
 TEST(FeatureBlockContainerTest, MergeProducesCorrectTotalSize) {
   FeatureBlockContainer features({
-      {1, 3},
-      {2, 5},
-      {3, 2},
+      {ObjectId(1), 3},
+      {ObjectId(2), 5},
+      {ObjectId(3), 2},
   });
 
   FeatureBlockContainer new_features({
-      {1, 4},
-      {2, 1},
-      {3, 6},
+      {ObjectId(1), 4},
+      {ObjectId(2), 1},
+      {ObjectId(3), 6},
   });
 
   FeatureBlockContainer merged = features.merge(new_features);
@@ -541,27 +542,27 @@ TEST(FeatureBlockContainerTest, MergeProducesCorrectTotalSize) {
 
 TEST(FeatureBlockContainerTest, MergePreservesExistingFeatures) {
   FeatureBlockContainer features({
-      {1, 3},
-      {2, 2},
+      {ObjectId(1), 3},
+      {ObjectId(2), 2},
   });
 
   const FeatureBlockContainer::FeatureData object1 = createFeatureData(3, 100);
 
   const FeatureBlockContainer::FeatureData object2 = createFeatureData(2, 200);
 
-  features.objectView(1).copyFrom(object1);
-  features.objectView(2).copyFrom(object2);
+  features.objectView(ObjectId(1)).copyFrom(object1);
+  features.objectView(ObjectId(2)).copyFrom(object2);
 
   FeatureBlockContainer new_features({
-      {1, 2},
-      {2, 3},
+      {ObjectId(1), 2},
+      {ObjectId(2), 3},
   });
 
   FeatureBlockContainer merged = features.merge(new_features);
 
-  const auto merged1 = merged.objectView(1);
+  const auto merged1 = merged.objectView(ObjectId(1));
 
-  const auto merged2 = merged.objectView(2);
+  const auto merged2 = merged.objectView(ObjectId(2));
 
   for (size_t i = 0; i < 3; ++i) {
     EXPECT_EQ(merged1.points()[i], object1.points[i]);
@@ -582,34 +583,34 @@ TEST(FeatureBlockContainerTest, MergePreservesExistingFeatures) {
 
 TEST(FeatureBlockContainerTest, MergeAppendsNewFeaturesToEachObject) {
   FeatureBlockContainer features({
-      {1, 2},
-      {2, 3},
+      {ObjectId(1), 2},
+      {ObjectId(2), 3},
   });
 
   const FeatureBlockContainer::FeatureData old1 = createFeatureData(2, 100);
 
   const FeatureBlockContainer::FeatureData old2 = createFeatureData(3, 200);
 
-  features.objectView(1).copyFrom(old1);
-  features.objectView(2).copyFrom(old2);
+  features.objectView(ObjectId(1)).copyFrom(old1);
+  features.objectView(ObjectId(2)).copyFrom(old2);
 
   FeatureBlockContainer new_features({
-      {1, 3},
-      {2, 2},
+      {ObjectId(1), 3},
+      {ObjectId(2), 2},
   });
 
   const FeatureBlockContainer::FeatureData new1 = createFeatureData(3, 300);
 
   const FeatureBlockContainer::FeatureData new2 = createFeatureData(2, 400);
 
-  new_features.objectView(1).copyFrom(new1);
-  new_features.objectView(2).copyFrom(new2);
+  new_features.objectView(ObjectId(1)).copyFrom(new1);
+  new_features.objectView(ObjectId(2)).copyFrom(new2);
 
   FeatureBlockContainer merged = features.merge(new_features);
 
-  const auto merged1 = merged.objectView(1);
+  const auto merged1 = merged.objectView(ObjectId(1));
 
-  const auto merged2 = merged.objectView(2);
+  const auto merged2 = merged.objectView(ObjectId(2));
 
   EXPECT_EQ(merged1.size(), 5);
   EXPECT_EQ(merged2.size(), 5);
@@ -643,74 +644,74 @@ TEST(FeatureBlockContainerTest, MergeAppendsNewFeaturesToEachObject) {
 
 TEST(FeatureBlockContainerTest, MergeHandlesObjectsWithNoNewFeatures) {
   FeatureBlockContainer features({
-      {1, 3},
-      {2, 4},
-      {3, 2},
+      {ObjectId(1), 3},
+      {ObjectId(2), 4},
+      {ObjectId(3), 2},
   });
 
   FeatureBlockContainer new_features({
-      {1, 2},
-      {3, 5},
+      {ObjectId(1), 2},
+      {ObjectId(3), 5},
   });
 
   FeatureBlockContainer merged = features.merge(new_features);
 
-  EXPECT_EQ(merged.objectView(1).size(), 5);
+  EXPECT_EQ(merged.objectView(ObjectId(1)).size(), 5);
 
-  EXPECT_EQ(merged.objectView(2).size(), 4);
+  EXPECT_EQ(merged.objectView(ObjectId(2)).size(), 4);
 
-  EXPECT_EQ(merged.objectView(3).size(), 7);
+  EXPECT_EQ(merged.objectView(ObjectId(3)).size(), 7);
 
   merged.checkInvariants();
 }
 
 TEST(FeatureBlockContainerTest, MergeHandlesObjectsWithNoExistingFeatures) {
   FeatureBlockContainer features({
-      {1, 3},
-      {2, 4},
+      {ObjectId(1), 3},
+      {ObjectId(2), 4},
   });
 
   FeatureBlockContainer new_features({
-      {1, 2},
-      {3, 5},
+      {ObjectId(1), 2},
+      {ObjectId(3), 5},
   });
 
   FeatureBlockContainer merged = features.merge(new_features);
 
-  EXPECT_EQ(merged.objectView(1).size(), 5);
+  EXPECT_EQ(merged.objectView(ObjectId(1)).size(), 5);
 
-  EXPECT_EQ(merged.objectView(2).size(), 4);
+  EXPECT_EQ(merged.objectView(ObjectId(2)).size(), 4);
 
-  EXPECT_EQ(merged.objectView(3).size(), 5);
+  EXPECT_EQ(merged.objectView(ObjectId(3)).size(), 5);
 
-  EXPECT_TRUE(merged.containsObject(3));
+  EXPECT_TRUE(merged.containsObject(ObjectId(3)));
 
   merged.checkInvariants();
 }
 
 TEST(FeatureBlockContainerTest, MergeAllowsMissingObjects) {
   FeatureBlockContainer features({
-      {1, 3},
-      {2, 4},
-      {3, 5},
-      {4, 2},
+      {ObjectId(1), 3},
+      {ObjectId(2), 4},
+      {ObjectId(3), 5},
+      {ObjectId(4), 2},
   });
 
   // Objects 2 and 4 do not require new features.
   FeatureBlockContainer new_features({
-      {1, 2},
-      {3, 3},
+      {ObjectId(1), 2},
+      {ObjectId(3), 3},
   });
 
   FeatureBlockContainer merged = features.merge(new_features);
 
-  EXPECT_EQ(merged.objectView(1).size(), 5);
+  EXPECT_EQ(merged.objectView(ObjectId(1)).size(), 5);
 
-  EXPECT_EQ(merged.objectView(2).size(), 4);
+  EXPECT_EQ(merged.objectView(ObjectId(2)).size(), 4);
 
-  EXPECT_EQ(merged.objectView(3).size(), 8);
+  EXPECT_EQ(merged.objectView(ObjectId(3)).size(), 8);
 
-  EXPECT_EQ(merged.objectView(4).size(), 2);
+  EXPECT_EQ(merged.objectView(ObjectId(4)).size(), 2);
 
   EXPECT_EQ(merged.objectCount(), 4);
 
@@ -719,62 +720,62 @@ TEST(FeatureBlockContainerTest, MergeAllowsMissingObjects) {
 
 TEST(FeatureBlockContainerTest, MergeAllowsAdditionalObjects) {
   FeatureBlockContainer features({
-      {1, 3},
-      {2, 4},
+      {ObjectId(1), 3},
+      {ObjectId(2), 4},
   });
-  features.objectView(1).copyFrom(createFeatureData(3, 0));
-  features.objectView(2).copyFrom(createFeatureData(4, 3));
+  features.objectView(ObjectId(1)).copyFrom(createFeatureData(3, 0));
+  features.objectView(ObjectId(2)).copyFrom(createFeatureData(4, 3));
 
   FeatureBlockContainer new_features({
-      {1, 2},
-      {3, 5},
-      {4, 2},
+      {ObjectId(1), 2},
+      {ObjectId(3), 5},
+      {ObjectId(4), 2},
   });
-  new_features.objectView(1).copyFrom(createFeatureData(2, 7));
-  new_features.objectView(3).copyFrom(createFeatureData(5, 9));
-  new_features.objectView(4).copyFrom(createFeatureData(2, 14));
+  new_features.objectView(ObjectId(1)).copyFrom(createFeatureData(2, 7));
+  new_features.objectView(ObjectId(3)).copyFrom(createFeatureData(5, 9));
+  new_features.objectView(ObjectId(4)).copyFrom(createFeatureData(2, 14));
 
   FeatureBlockContainer merged = features.merge(new_features);
 
   EXPECT_EQ(merged.objectCount(), 4);
 
-  EXPECT_EQ(merged.objectView(1).size(), 5);
+  EXPECT_EQ(merged.objectView(ObjectId(1)).size(), 5);
 
-  EXPECT_EQ(merged.objectView(2).size(), 4);
+  EXPECT_EQ(merged.objectView(ObjectId(2)).size(), 4);
 
-  EXPECT_EQ(merged.objectView(3).size(), 5);
+  EXPECT_EQ(merged.objectView(ObjectId(3)).size(), 5);
 
-  EXPECT_EQ(merged.objectView(4).size(), 2);
+  EXPECT_EQ(merged.objectView(ObjectId(4)).size(), 2);
 
   merged.checkInvariants();
 }
 
 TEST(FeatureBlockContainerTest, MergeAllowsDifferentObjectSets) {
   FeatureBlockContainer features({
-      {1, 3},
-      {2, 4},
-      {3, 2},
+      {ObjectId(1), 3},
+      {ObjectId(2), 4},
+      {ObjectId(3), 2},
   });
 
   FeatureBlockContainer new_features({
-      {3, 5},
-      {4, 6},
-      {5, 1},
+      {ObjectId(3), 5},
+      {ObjectId(4), 6},
+      {ObjectId(5), 1},
   });
 
   FeatureBlockContainer merged = features.merge(new_features);
 
   EXPECT_EQ(merged.objectCount(), 5);
 
-  EXPECT_EQ(merged.objectView(1).size(), 3);
+  EXPECT_EQ(merged.objectView(ObjectId(1)).size(), 3);
 
-  EXPECT_EQ(merged.objectView(2).size(), 4);
+  EXPECT_EQ(merged.objectView(ObjectId(2)).size(), 4);
 
-  EXPECT_EQ(merged.objectView(3).size(), 7);
+  EXPECT_EQ(merged.objectView(ObjectId(3)).size(), 7);
 
-  EXPECT_EQ(merged.objectView(4).size(), 6);
+  EXPECT_EQ(merged.objectView(ObjectId(4)).size(), 6);
 
-  EXPECT_EQ(merged.objectView(5).size(), 1);
+  EXPECT_EQ(merged.objectView(ObjectId(5)).size(), 1);
 
   merged.checkInvariants();
 }
@@ -855,9 +856,9 @@ TEST(FeatureBlockContainerTest, MergeAllowsDifferentObjectSets) {
 // }
 
 TEST(FeatureBlockContainerTest, ObjectViewPointsMatIsZeroCopy) {
-  FeatureBlockContainer features({{1, 3}, {2, 2}});
+  FeatureBlockContainer features({{ObjectId(1), 3}, {ObjectId(2), 2}});
 
-  auto object = features.objectView(1);
+  auto object = features.objectView(ObjectId(1));
 
   object.points()[0] = cv::Point2f(1.0f, 2.0f);
   object.points()[1] = cv::Point2f(3.0f, 4.0f);
@@ -886,14 +887,15 @@ TEST(FeatureBlockContainerTest, ObjectViewPointsMatIsZeroCopy) {
 }
 
 TEST(FeatureBlockContainerTest, ObjectViewPointsMatContainsOnlyObjectFeatures) {
-  FeatureBlockContainer features({{10, 3}, {20, 2}, {30, 4}});
+  FeatureBlockContainer features(
+      {{ObjectId(10), 3}, {ObjectId(20), 2}, {ObjectId(30), 4}});
 
   for (size_t i = 0; i < features.size(); ++i) {
     features.points[i] =
         cv::Point2f(static_cast<float>(i), static_cast<float>(i + 100));
   }
 
-  auto object = features.objectView(20);
+  auto object = features.objectView(ObjectId(20));
   cv::Mat points = object.pointsMat();
 
   ASSERT_EQ(points.rows, 2);
@@ -907,13 +909,13 @@ TEST(FeatureBlockContainerTest, ObjectViewPointsMatContainsOnlyObjectFeatures) {
 
 TEST(FeatureBlockContainerTest, MergeDoesNotModifyInputs) {
   FeatureBlockContainer features({
-      {1, 3},
-      {2, 2},
+      {ObjectId(1), 3},
+      {ObjectId(2), 2},
   });
 
   FeatureBlockContainer new_features({
-      {1, 2},
-      {3, 4},
+      {ObjectId(1), 2},
+      {ObjectId(3), 4},
   });
 
   const FeatureBlockContainer::FeatureData old1 = createFeatureData(3, 100);
@@ -924,11 +926,11 @@ TEST(FeatureBlockContainerTest, MergeDoesNotModifyInputs) {
 
   const FeatureBlockContainer::FeatureData new3 = createFeatureData(4, 400);
 
-  features.objectView(1).copyFrom(old1);
-  features.objectView(2).copyFrom(old2);
+  features.objectView(ObjectId(1)).copyFrom(old1);
+  features.objectView(ObjectId(2)).copyFrom(old2);
 
-  new_features.objectView(1).copyFrom(new1);
-  new_features.objectView(3).copyFrom(new3);
+  new_features.objectView(ObjectId(1)).copyFrom(new1);
+  new_features.objectView(ObjectId(3)).copyFrom(new3);
 
   const auto original_points = features.points;
   const auto original_previous_points = features.previous_points;
@@ -976,8 +978,8 @@ TEST(FeatureBlockContainerTest, ConstructsFromFeatureData) {
   ASSERT_EQ(features.objectCount(), 2u);
   ASSERT_EQ(features.size(), 5u);
 
-  const auto first = features.objectView(1);
-  const auto second = features.objectView(2);
+  const auto first = features.objectView(ObjectId(1));
+  const auto second = features.objectView(ObjectId(2));
 
   EXPECT_EQ(first.size(), 3u);
   EXPECT_EQ(second.size(), 2u);
@@ -996,8 +998,8 @@ TEST(FeatureBlockContainerTest, ConstructsFromFeatureDataCopiesEveryField) {
 
   FeatureBlockContainer features(terms);
 
-  const auto first = features.objectView(10);
-  const auto second = features.objectView(20);
+  const auto first = features.objectView(ObjectId(10));
+  const auto second = features.objectView(ObjectId(20));
 
   for (size_t i = 0; i < first.size(); ++i) {
     EXPECT_EQ(first.points()[i], object1.points[i]);
@@ -1028,9 +1030,9 @@ TEST(FeatureBlockContainerTest, ConstructsFromEmptyFeatureData) {
 
   EXPECT_EQ(features.objectCount(), 1u);
   EXPECT_EQ(features.size(), 0u);
-  EXPECT_TRUE(features.containsObject(42));
+  EXPECT_TRUE(features.containsObject(ObjectId(42)));
 
-  const auto object = features.objectView(42);
+  const auto object = features.objectView(ObjectId(42));
 
   EXPECT_EQ(object.objectId(), 42);
   EXPECT_EQ(object.size(), 0u);
@@ -1055,7 +1057,7 @@ TEST(FeatureBlockContainerTest, ConstructsFromFeatureDataDoesNotAliasSource) {
   FeatureBlockContainer::FeatureData data = createFeatureData(3, 100);
 
   const cv::Point2f original_point = data.points[0];
-  const int original_id = data.ids[0];
+  const TrackletId original_id = data.ids[0];
 
   std::vector<std::pair<ObjectId, FeatureBlockContainer::FeatureData>> terms;
   terms.emplace_back(1, data);
@@ -1063,9 +1065,9 @@ TEST(FeatureBlockContainerTest, ConstructsFromFeatureDataDoesNotAliasSource) {
   FeatureBlockContainer features(terms);
 
   data.points[0] = cv::Point2f(999.0f, 888.0f);
-  data.ids[0] = 9999;
+  data.ids[0] = TrackletId(9999);
 
-  const auto object = features.objectView(1);
+  const auto object = features.objectView(ObjectId(1));
 
   EXPECT_EQ(object.points()[0], original_point);
   EXPECT_EQ(object.ids()[0], original_id);
@@ -1082,19 +1084,19 @@ TEST(FeatureBlockContainerTest, ConstructsFromMap) {
   EXPECT_EQ(features.objectCount(), 2u);
   EXPECT_EQ(features.size(), 5u);
 
-  EXPECT_EQ(features.objectView(10).size(), 3u);
-  EXPECT_EQ(features.objectView(20).size(), 2u);
+  EXPECT_EQ(features.objectView(ObjectId(10)).size(), 3u);
+  EXPECT_EQ(features.objectView(ObjectId(20)).size(), 2u);
 }
 
 TEST(FeatureBlockContainerTest, MergeCopiesEverySoAFieldCorrectly) {
   FeatureBlockContainer features({
-      {1, 2},
-      {2, 3},
+      {ObjectId(1), 2},
+      {ObjectId(2), 3},
   });
 
   FeatureBlockContainer new_features({
-      {1, 2},
-      {2, 1},
+      {ObjectId(1), 2},
+      {ObjectId(2), 1},
   });
 
   const FeatureBlockContainer::FeatureData old1 = createFeatureData(2, 10);
@@ -1105,17 +1107,17 @@ TEST(FeatureBlockContainerTest, MergeCopiesEverySoAFieldCorrectly) {
 
   const FeatureBlockContainer::FeatureData new2 = createFeatureData(1, 40);
 
-  features.objectView(1).copyFrom(old1);
-  features.objectView(2).copyFrom(old2);
+  features.objectView(ObjectId(1)).copyFrom(old1);
+  features.objectView(ObjectId(2)).copyFrom(old2);
 
-  new_features.objectView(1).copyFrom(new1);
-  new_features.objectView(2).copyFrom(new2);
+  new_features.objectView(ObjectId(1)).copyFrom(new1);
+  new_features.objectView(ObjectId(2)).copyFrom(new2);
 
   FeatureBlockContainer merged = features.merge(new_features);
 
-  const auto object1 = merged.objectView(1);
+  const auto object1 = merged.objectView(ObjectId(1));
 
-  const auto object2 = merged.objectView(2);
+  const auto object2 = merged.objectView(ObjectId(2));
 
   // Object 1: old + new.
   for (size_t i = 0; i < old1.size(); ++i) {
@@ -1184,9 +1186,9 @@ TEST(FeatureBlockContainerTest, MergeCopiesEverySoAFieldCorrectly) {
 
 TEST(FeatureBlockContainerTest, reduceToInliers) {
   FeatureBlockContainer features({
-      {10, 4},
-      {20, 3},
-      {30, 2},
+      {ObjectId(10), 4},
+      {ObjectId(20), 3},
+      {ObjectId(30), 2},
   });
 
   // Give every feature unique identifiable data.
@@ -1287,9 +1289,9 @@ TEST(FeatureBlockContainerTest, reduceToInliers) {
 
 TEST(FeatureBlockContainerTest, reduceToInliersRemovesEmptyBlocks) {
   FeatureBlockContainer features({
-      {10, 3},
-      {20, 3},
-      {30, 3},
+      {ObjectId(10), 3},
+      {ObjectId(20), 3},
+      {ObjectId(30), 3},
   });
 
   features.inlier[0] = 1;
@@ -1332,8 +1334,8 @@ TEST(FeatureBlockContainerTest, reduceToInliersRemovesEmptyBlocks) {
 
 TEST(FeatureBlockContainerTest, reduceToInliersNoInliers) {
   FeatureBlockContainer features({
-      {10, 3},
-      {20, 2},
+      {ObjectId(10), 3},
+      {ObjectId(20), 2},
   });
 
   std::fill(features.inlier.begin(), features.inlier.end(),
@@ -1351,8 +1353,8 @@ TEST(FeatureBlockContainerTest, reduceToInliersNoInliers) {
 
 TEST(FeatureBlockContainerTest, reduceToInliersAllFeatures) {
   FeatureBlockContainer features({
-      {10, 3},
-      {20, 2},
+      {ObjectId(10), 3},
+      {ObjectId(20), 2},
   });
 
   for (auto& value : features.inlier) {
@@ -1381,9 +1383,9 @@ TEST(FeatureBlockContainerTest, reduceToInliersAllFeatures) {
 
 TEST(FeatureBlockContainerTest, FilterInliersInPlace) {
   FeatureBlockContainer features({
-      {10, 3},
-      {20, 4},
-      {30, 2},
+      {ObjectId(10), 3},
+      {ObjectId(20), 4},
+      {ObjectId(30), 2},
   });
 
   // Fill identifiable feature data.
@@ -1509,8 +1511,8 @@ TEST(FeatureBlockContainerTest, FilterInliersInPlace) {
 
 TEST(FeatureBlockContainerTest, FilterInliersInPlaceWithNoInliers) {
   FeatureBlockContainer features({
-      {10, 3},
-      {20, 2},
+      {ObjectId(10), 3},
+      {ObjectId(20), 2},
   });
 
   features.inlier = {
@@ -1548,7 +1550,7 @@ TEST(FeatureBlockContainerTest, ObjectViewMatchesSoAPerformance) {
   constexpr size_t ITERATIONS = 1000;
 
   FeatureBlockContainer features({
-      {1, N},
+      {ObjectId(1), N},
   });
 
   for (size_t i = 0; i < N; ++i) {
@@ -1556,7 +1558,7 @@ TEST(FeatureBlockContainerTest, ObjectViewMatchesSoAPerformance) {
         cv::Point2f(static_cast<float>(i), static_cast<float>(i + 1));
   }
 
-  const auto object = features.objectView(1);
+  const auto object = features.objectView(ObjectId(1));
 
   const double soa_ns = benchmarkNsPerFeature(
       [&]() {
@@ -1604,10 +1606,10 @@ TEST(FeatureBlockContainerTest, PerObjectIterationPerformance) {
   constexpr size_t ITERATIONS = 1000;
 
   FeatureBlockContainer features({
-      {1, FEATURES_PER_OBJECT},
-      {2, FEATURES_PER_OBJECT},
-      {3, FEATURES_PER_OBJECT},
-      {4, FEATURES_PER_OBJECT},
+      {ObjectId(1), FEATURES_PER_OBJECT},
+      {ObjectId(2), FEATURES_PER_OBJECT},
+      {ObjectId(3), FEATURES_PER_OBJECT},
+      {ObjectId(4), FEATURES_PER_OBJECT},
   });
 
   for (size_t i = 0; i < N; ++i) {
@@ -1643,7 +1645,7 @@ TEST(FeatureBlockContainerTest, PerObjectIterationPerformance) {
         float sum = 0.0f;
 
         for (int object_id = 1; object_id <= 4; ++object_id) {
-          const auto object = features.objectView(object_id);
+          const auto object = features.objectView(ObjectId(object_id));
 
           const cv::Point2f* points = object.points();
 

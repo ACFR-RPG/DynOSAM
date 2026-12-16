@@ -24,9 +24,9 @@ dyno::ImageContainer makeImages() {
   rng.fill(rgb, cv::RNG::UNIFORM, 0, 255);
   cv::GaussianBlur(rgb, rgb, cv::Size(3, 3), 0);
   cv::Mat mask(kRows, kCols, dyno::ImageType::MotionMask::OpenCVType,
-               cv::Scalar(dyno::background_label));
+               cv::Scalar(static_cast<int>(dyno::background_label)));
 
-  dyno::ImageContainer images(0, 0);
+  dyno::ImageContainer images(FrameId(0), 0);
   images.rgb(rgb);
   images.objectMotionMask(mask);
   return images;
@@ -34,14 +34,14 @@ dyno::ImageContainer makeImages() {
 
 /// Frame with the given keypoints (left pixel; ids 0..n-1)
 ViFrame::Ptr makeFrame(const std::vector<cv::Point2f>& keypoints) {
-  auto frame = std::make_shared<ViFrame>(0, 0);
+  auto frame = std::make_shared<ViFrame>(FrameId(0), 0);
   for (size_t i = 0; i < keypoints.size(); i++) {
     const auto& kp = keypoints[i];
-    frame->ids.push_back(i);
+    frame->ids.push_back(TrackletId(i));
     frame->measurements.emplace_back(kp.x, kp.x - 10.0, kp.y);
     frame->lmks_C.emplace_back(0, 0, 1);
     frame->age.push_back(1);
-    frame->local_indices[i] = i;
+    frame->local_indices[TrackletId(i)] = i;
   }
   return frame;
 }

@@ -52,6 +52,9 @@
 #include "internal/helpers.hpp"
 #include "internal/simulator.hpp"
 
+using dyno::FrameId;
+using dyno::ObjectId;
+
 void printSymbolicTreeHelper(const gtsam::ISAM2Clique::shared_ptr& clique,
                              const std::string indent = "") {
   // Print the current clique
@@ -482,7 +485,7 @@ TEST(RegularBackendModule, testParallelRGBDBackend) {
                            gtsam::Point3(0.2, 0, 0))),
           std::make_unique<dyno_testing::RandomOverlapObjectPointsVisitor>(
               num_points, obj1_overlap),
-          dyno_testing::ObjectBodyParams(0, 20));
+          dyno_testing::ObjectBodyParams(FrameId(0), FrameId(20)));
 
   dyno_testing::ObjectBody::Ptr object2 =
       std::make_shared<dyno_testing::ObjectBody>(
@@ -492,7 +495,7 @@ TEST(RegularBackendModule, testParallelRGBDBackend) {
               gtsam::Pose3(gtsam::Rot3::Identity(), gtsam::Point3(0.2, 0, 0))),
           std::make_unique<dyno_testing::RandomOverlapObjectPointsVisitor>(
               num_points, obj2_overlap),
-          dyno_testing::ObjectBodyParams(8, 15));
+          dyno_testing::ObjectBodyParams(FrameId(8), FrameId(15)));
 
   dyno_testing::ObjectBody::Ptr object3 =
       std::make_shared<dyno_testing::ObjectBody>(
@@ -504,10 +507,10 @@ TEST(RegularBackendModule, testParallelRGBDBackend) {
                            gtsam::Point3(0.2, 0.3, 0))),
           std::make_unique<dyno_testing::RandomOverlapObjectPointsVisitor>(
               num_points, obj3_overlap),
-          dyno_testing::ObjectBodyParams(1, 19));
+          dyno_testing::ObjectBodyParams(FrameId(1), FrameId(19)));
 
-  scenario.addObjectBody(1, object1);
-  scenario.addObjectBody(2, object2);
+  scenario.addObjectBody(ObjectId(1), object1);
+  scenario.addObjectBody(ObjectId(2), object2);
   //   scenario.addObjectBody(3, object3);
 
   dyno::BackendParams backend_params;
@@ -521,7 +524,7 @@ TEST(RegularBackendModule, testParallelRGBDBackend) {
       backend_params, dyno_testing::makeDefaultCameraPtr());
 
   for (size_t i = 0; i < 20; i++) {
-    auto [output_gt, output_noisy] = scenario.getOutput(i);
+    auto [output_gt, output_noisy] = scenario.getOutput(FrameId(i));
 
     backend.spinOnce(output_noisy);
     backend.logGraphs();
@@ -607,7 +610,7 @@ TEST(RegularBackendModule, testObjectCentricFormulations) {
                            gtsam::Point3(4.7, 2.3, 0))),
           std::make_unique<dyno_testing::RandomOverlapObjectPointsVisitor>(
               num_points, obj1_overlap),
-          dyno_testing::ObjectBodyParams(0, 16));
+          dyno_testing::ObjectBodyParams(FrameId(0), FrameId(16)));
 
   dyno_testing::ObjectBody::Ptr object2 =
       std::make_shared<dyno_testing::ObjectBody>(
@@ -618,7 +621,7 @@ TEST(RegularBackendModule, testObjectCentricFormulations) {
                            gtsam::Point3(3.2, 1.2, 4.1))),
           std::make_unique<dyno_testing::RandomOverlapObjectPointsVisitor>(
               num_points, obj2_overlap),
-          dyno_testing::ObjectBodyParams(0, 15));
+          dyno_testing::ObjectBodyParams(FrameId(0), FrameId(15)));
 
   dyno_testing::ObjectBody::Ptr object3 =
       std::make_shared<dyno_testing::ObjectBody>(
@@ -630,11 +633,11 @@ TEST(RegularBackendModule, testObjectCentricFormulations) {
                            gtsam::Point3(3.2, 2.3, 6.2))),
           std::make_unique<dyno_testing::RandomOverlapObjectPointsVisitor>(
               num_points, obj3_overlap),
-          dyno_testing::ObjectBodyParams(0, 19));
+          dyno_testing::ObjectBodyParams(FrameId(0), FrameId(19)));
 
-  scenario.addObjectBody(1, object1);
-  scenario.addObjectBody(2, object2);
-  scenario.addObjectBody(3, object3);
+  scenario.addObjectBody(ObjectId(1), object1);
+  scenario.addObjectBody(ObjectId(2), object2);
+  scenario.addObjectBody(ObjectId(3), object3);
 
   dyno::BackendParams backend_params;
   backend_params.use_robust_kernals_ = true;
@@ -739,7 +742,7 @@ TEST(RegularBackendModule, testObjectCentricFormulations) {
   //           dyno::RegularBackendModule::BackendType::HYBRID));
 
   for (size_t i = 0; i < 20; i++) {
-    auto [output_gt, output_noisy] = scenario.getOutput(i);
+    auto [output_gt, output_noisy] = scenario.getOutput(FrameId(i));
 
     tester.processAll(output_noisy);
   }
@@ -859,8 +862,8 @@ TEST(RegularBackendModule, testObjectCentric) {
           std::make_unique<dyno_testing::RandomOverlapObjectPointsVisitor>(
               num_points, obj2_overlap));
 
-  scenario.addObjectBody(1, object1);
-  scenario.addObjectBody(2, object2);
+  scenario.addObjectBody(ObjectId(1), object1);
+  scenario.addObjectBody(ObjectId(2), object2);
 
   dyno::BackendParams backend_params;
   backend_params.useLogger(false);
@@ -1035,8 +1038,8 @@ TEST(RegularBackendModule, testObjectCentric) {
           LOG(INFO) << "Finished test isam2 update";
 
           isam2.getFactorsUnsafe().saveGraph(
-              dyno::getOutputFilePath("isam_graph_" + std::to_string(frame_id) +
-                                      ".dot"),
+              dyno::getOutputFilePath("isam_graph_" +
+                                      dyno::to_string(frame_id) + ".dot"),
               dyno::DynosamKeyFormatter);
 
           //   if (marginalizableKeys.size() > 0) {
@@ -1055,7 +1058,7 @@ TEST(RegularBackendModule, testObjectCentric) {
 
           graph.saveGraph(
               dyno::getOutputFilePath("construct_simple_graph_fail_test_" +
-                                      std::to_string(frame_id) + ".dot"));
+                                      dyno::to_string(frame_id) + ".dot"));
         } catch (gtsam::ValuesKeyDoesNotExist& e) {
           LOG(INFO) << "Caught exception ValuesKeyDoesNotExist:"
                     << dyno::DynosamKeyFormatter(e.key());
@@ -1083,7 +1086,7 @@ TEST(RegularBackendModule, testObjectCentric) {
         dyno::factor_graph_tools::saveBayesTree(
             isam2,
             dyno::getOutputFilePath("oc_bayes_tree_" +
-                                    std::to_string(frame_id) + ".dot"),
+                                    dyno::to_string(frame_id) + ".dot"),
             dyno::DynosamKeyFormatter, coloured_affected_keys);
         //  dyno::factor_graph_tools::saveBayesTree(
         //     isam.bayesTree(),
@@ -1107,7 +1110,7 @@ TEST(RegularBackendModule, testObjectCentric) {
       });
 
   for (size_t i = 0; i < 15; i++) {
-    auto [output_gt, output_noisy] = scenario.getOutput(i);
+    auto [output_gt, output_noisy] = scenario.getOutput(FrameId(i));
 
     // std::stringstream ss;
     // ss << output_gt->T_world_camera_ << "\n";
@@ -1175,91 +1178,106 @@ TEST(RegularBackendModule, testCliques) {
 
   // static point seen at frames 0, 1 and 2
   graph.emplace_shared<gtsam::PoseToPointFactor<gtsam::Pose3, Landmark>>(
-      CameraPoseSymbol(0), StaticLandmarkSymbol(0), gtsam::Point3(1, 2, 3),
-      landmark_noise);
+      CameraPoseSymbol(FrameId(0)), StaticLandmarkSymbol(TrackletId(0)),
+      gtsam::Point3(1, 2, 3), landmark_noise);
   graph.emplace_shared<gtsam::PoseToPointFactor<gtsam::Pose3, Landmark>>(
-      CameraPoseSymbol(1), StaticLandmarkSymbol(0), gtsam::Point3(2, 2, 3),
-      landmark_noise);
+      CameraPoseSymbol(FrameId(1)), StaticLandmarkSymbol(TrackletId(0)),
+      gtsam::Point3(2, 2, 3), landmark_noise);
 
   graph.emplace_shared<gtsam::PoseToPointFactor<gtsam::Pose3, Landmark>>(
-      CameraPoseSymbol(2), StaticLandmarkSymbol(0), gtsam::Point3(3, 2, 3),
-      landmark_noise);
+      CameraPoseSymbol(FrameId(2)), StaticLandmarkSymbol(TrackletId(0)),
+      gtsam::Point3(3, 2, 3), landmark_noise);
 
   // motion between frames 0 and 1
   // add motion factor for the 3 tracklet with tracklet id = 1, 2, 3
   graph.emplace_shared<LandmarkMotionTernaryFactor>(
-      DynamicLandmarkSymbol(0, 1), DynamicLandmarkSymbol(1, 1),
-      ObjectMotionSymbol(1, 1), landmark_noise);
+      DynamicLandmarkSymbol(FrameId(0), TrackletId(1)),
+      DynamicLandmarkSymbol(FrameId(1), TrackletId(1)),
+      ObjectMotionSymbol(ObjectId(1), FrameId(1)), landmark_noise);
 
   // motion between frames 1 and 2
   graph.emplace_shared<LandmarkMotionTernaryFactor>(
-      DynamicLandmarkSymbol(1, 1), DynamicLandmarkSymbol(2, 1),
-      ObjectMotionSymbol(1, 2), landmark_noise);
+      DynamicLandmarkSymbol(FrameId(1), TrackletId(1)),
+      DynamicLandmarkSymbol(FrameId(2), TrackletId(1)),
+      ObjectMotionSymbol(ObjectId(1), FrameId(2)), landmark_noise);
 
   // tracklet 2
   graph.emplace_shared<LandmarkMotionTernaryFactor>(
-      DynamicLandmarkSymbol(0, 2), DynamicLandmarkSymbol(1, 2),
-      ObjectMotionSymbol(1, 1), landmark_noise);
+      DynamicLandmarkSymbol(FrameId(0), TrackletId(2)),
+      DynamicLandmarkSymbol(FrameId(1), TrackletId(2)),
+      ObjectMotionSymbol(ObjectId(1), FrameId(1)), landmark_noise);
   // motion between frames 1 and 2
   graph.emplace_shared<LandmarkMotionTernaryFactor>(
-      DynamicLandmarkSymbol(1, 2), DynamicLandmarkSymbol(2, 2),
-      ObjectMotionSymbol(1, 2), landmark_noise);
+      DynamicLandmarkSymbol(FrameId(1), TrackletId(2)),
+      DynamicLandmarkSymbol(FrameId(2), TrackletId(2)),
+      ObjectMotionSymbol(ObjectId(1), FrameId(2)), landmark_noise);
 
   // tracklet 3
   graph.emplace_shared<LandmarkMotionTernaryFactor>(
-      DynamicLandmarkSymbol(0, 3), DynamicLandmarkSymbol(1, 3),
-      ObjectMotionSymbol(1, 1), landmark_noise);
+      DynamicLandmarkSymbol(FrameId(0), TrackletId(3)),
+      DynamicLandmarkSymbol(FrameId(1), TrackletId(3)),
+      ObjectMotionSymbol(ObjectId(1), FrameId(1)), landmark_noise);
   // motion between frames 1 and 2
   graph.emplace_shared<LandmarkMotionTernaryFactor>(
-      DynamicLandmarkSymbol(1, 3), DynamicLandmarkSymbol(2, 3),
-      ObjectMotionSymbol(1, 2), landmark_noise);
+      DynamicLandmarkSymbol(FrameId(1), TrackletId(3)),
+      DynamicLandmarkSymbol(FrameId(2), TrackletId(3)),
+      ObjectMotionSymbol(ObjectId(1), FrameId(2)), landmark_noise);
 
   // tracklet 1
   // add dynamic point obs frame 0
   graph.emplace_shared<gtsam::PoseToPointFactor<gtsam::Pose3, Landmark>>(
-      CameraPoseSymbol(0), DynamicLandmarkSymbol(0, 1),
+      CameraPoseSymbol(FrameId(0)),
+      DynamicLandmarkSymbol(FrameId(0), TrackletId(1)),
       pose0.inverse() * dyn_point_1_world, landmark_noise);
 
   // add dynamic point obs frame 1
   graph.emplace_shared<gtsam::PoseToPointFactor<gtsam::Pose3, Landmark>>(
-      CameraPoseSymbol(1), DynamicLandmarkSymbol(1, 1),
+      CameraPoseSymbol(FrameId(1)),
+      DynamicLandmarkSymbol(FrameId(1), TrackletId(1)),
       pose1.inverse() * H_0_1 * dyn_point_1_world, landmark_noise);
 
   // add dynamic point obs frame 2
   graph.emplace_shared<gtsam::PoseToPointFactor<gtsam::Pose3, Landmark>>(
-      CameraPoseSymbol(2), DynamicLandmarkSymbol(2, 1),
+      CameraPoseSymbol(FrameId(2)),
+      DynamicLandmarkSymbol(FrameId(2), TrackletId(1)),
       pose2.inverse() * H_0_2 * dyn_point_1_world, landmark_noise);
 
   // tracklet 2
   // add dynamic point obs frame 0
   graph.emplace_shared<gtsam::PoseToPointFactor<gtsam::Pose3, Landmark>>(
-      CameraPoseSymbol(0), DynamicLandmarkSymbol(0, 2),
+      CameraPoseSymbol(FrameId(0)),
+      DynamicLandmarkSymbol(FrameId(0), TrackletId(2)),
       pose0.inverse() * dyn_point_2_world, landmark_noise);
 
   // add dynamic point obs frame 1
   graph.emplace_shared<gtsam::PoseToPointFactor<gtsam::Pose3, Landmark>>(
-      CameraPoseSymbol(1), DynamicLandmarkSymbol(1, 2),
+      CameraPoseSymbol(FrameId(1)),
+      DynamicLandmarkSymbol(FrameId(1), TrackletId(2)),
       pose1.inverse() * H_0_1 * dyn_point_2_world, landmark_noise);
 
   // add dynamic point obs frame 2
   graph.emplace_shared<gtsam::PoseToPointFactor<gtsam::Pose3, Landmark>>(
-      CameraPoseSymbol(2), DynamicLandmarkSymbol(2, 2),
+      CameraPoseSymbol(FrameId(2)),
+      DynamicLandmarkSymbol(FrameId(2), TrackletId(2)),
       pose2.inverse() * H_0_2 * dyn_point_2_world, landmark_noise);
 
   // tracklet 3
   // add dynamic point obs frame 0
   graph.emplace_shared<gtsam::PoseToPointFactor<gtsam::Pose3, Landmark>>(
-      CameraPoseSymbol(0), DynamicLandmarkSymbol(0, 3),
+      CameraPoseSymbol(FrameId(0)),
+      DynamicLandmarkSymbol(FrameId(0), TrackletId(3)),
       pose0.inverse() * dyn_point_3_world, landmark_noise);
 
   // add dynamic point obs frame 1
   graph.emplace_shared<gtsam::PoseToPointFactor<gtsam::Pose3, Landmark>>(
-      CameraPoseSymbol(1), DynamicLandmarkSymbol(1, 3),
+      CameraPoseSymbol(FrameId(1)),
+      DynamicLandmarkSymbol(FrameId(1), TrackletId(3)),
       pose1.inverse() * H_0_1 * dyn_point_3_world, landmark_noise);
 
   // add dynamic point obs frame 2
   graph.emplace_shared<gtsam::PoseToPointFactor<gtsam::Pose3, Landmark>>(
-      CameraPoseSymbol(2), DynamicLandmarkSymbol(2, 3),
+      CameraPoseSymbol(FrameId(2)),
+      DynamicLandmarkSymbol(FrameId(2), TrackletId(3)),
       pose2.inverse() * H_0_2 * dyn_point_3_world, landmark_noise);
 
   static gtsam::SharedNoiseModel pose_model(
@@ -1267,45 +1285,56 @@ TEST(RegularBackendModule, testCliques) {
 
   // add two poses
   graph.add(gtsam::BetweenFactor<gtsam::Pose3>(
-      CameraPoseSymbol(0), CameraPoseSymbol(1), pose0.between(pose1),
-      pose_model));
+      CameraPoseSymbol(FrameId(0)), CameraPoseSymbol(FrameId(1)),
+      pose0.between(pose1), pose_model));
   graph.add(gtsam::BetweenFactor<gtsam::Pose3>(
-      CameraPoseSymbol(1), CameraPoseSymbol(2), pose1.between(pose2),
-      pose_model));
+      CameraPoseSymbol(FrameId(1)), CameraPoseSymbol(FrameId(2)),
+      pose1.between(pose2), pose_model));
 
   // add prior on first pose
-  graph.addPrior(CameraPoseSymbol(0), pose0, pose_model);
+  graph.addPrior(CameraPoseSymbol(FrameId(0)), pose0, pose_model);
 
   // now add inital values
 
   // add static point
-  initial.insert(StaticLandmarkSymbol(0), gtsam::Point3(0, 1, 1));
+  initial.insert(StaticLandmarkSymbol(TrackletId(0)), gtsam::Point3(0, 1, 1));
 
   // add dynamic points
 
   // frame 0
-  initial.insert(DynamicLandmarkSymbol(0, 1), dyn_point_1_world);
-  initial.insert(DynamicLandmarkSymbol(0, 2), dyn_point_2_world);
-  initial.insert(DynamicLandmarkSymbol(0, 3), dyn_point_3_world);
+  initial.insert(DynamicLandmarkSymbol(FrameId(0), TrackletId(1)),
+                 dyn_point_1_world);
+  initial.insert(DynamicLandmarkSymbol(FrameId(0), TrackletId(2)),
+                 dyn_point_2_world);
+  initial.insert(DynamicLandmarkSymbol(FrameId(0), TrackletId(3)),
+                 dyn_point_3_world);
 
   // frame 1
-  initial.insert(DynamicLandmarkSymbol(1, 1), H_0_1 * dyn_point_1_world);
-  initial.insert(DynamicLandmarkSymbol(1, 2), H_0_1 * dyn_point_2_world);
-  initial.insert(DynamicLandmarkSymbol(1, 3), H_0_1 * dyn_point_3_world);
+  initial.insert(DynamicLandmarkSymbol(FrameId(1), TrackletId(1)),
+                 H_0_1 * dyn_point_1_world);
+  initial.insert(DynamicLandmarkSymbol(FrameId(1), TrackletId(2)),
+                 H_0_1 * dyn_point_2_world);
+  initial.insert(DynamicLandmarkSymbol(FrameId(1), TrackletId(3)),
+                 H_0_1 * dyn_point_3_world);
 
   // frame 2
-  initial.insert(DynamicLandmarkSymbol(2, 1), H_0_2 * dyn_point_1_world);
-  initial.insert(DynamicLandmarkSymbol(2, 2), H_0_2 * dyn_point_2_world);
-  initial.insert(DynamicLandmarkSymbol(2, 3), H_0_2 * dyn_point_3_world);
+  initial.insert(DynamicLandmarkSymbol(FrameId(2), TrackletId(1)),
+                 H_0_2 * dyn_point_1_world);
+  initial.insert(DynamicLandmarkSymbol(FrameId(2), TrackletId(2)),
+                 H_0_2 * dyn_point_2_world);
+  initial.insert(DynamicLandmarkSymbol(FrameId(2), TrackletId(3)),
+                 H_0_2 * dyn_point_3_world);
 
   // add two motions
-  initial.insert(ObjectMotionSymbol(1, 1), gtsam::Pose3::Identity());
-  initial.insert(ObjectMotionSymbol(1, 2), gtsam::Pose3::Identity());
+  initial.insert(ObjectMotionSymbol(ObjectId(1), FrameId(1)),
+                 gtsam::Pose3::Identity());
+  initial.insert(ObjectMotionSymbol(ObjectId(1), FrameId(2)),
+                 gtsam::Pose3::Identity());
 
   // add three poses
-  initial.insert(CameraPoseSymbol(0), pose0);
-  initial.insert(CameraPoseSymbol(1), pose1);
-  initial.insert(CameraPoseSymbol(2), pose2);
+  initial.insert(CameraPoseSymbol(FrameId(0)), pose0);
+  initial.insert(CameraPoseSymbol(FrameId(1)), pose1);
+  initial.insert(CameraPoseSymbol(FrameId(2)), pose2);
 
   dyno::NonlinearFactorGraphManager nlfgm(graph, initial);
   //   nlfgm.writeDynosamGraphFile(dyno::getOutputFilePath("test_graph.g2o"));
@@ -1373,46 +1402,56 @@ TEST(RegularBackendModule, testCliques) {
 
   // add dynamic obs
   new_graph.emplace_shared<LandmarkMotionTernaryFactor>(
-      DynamicLandmarkSymbol(2, 1), DynamicLandmarkSymbol(3, 1),
-      ObjectMotionSymbol(1, 3), landmark_noise);
+      DynamicLandmarkSymbol(FrameId(2), TrackletId(1)),
+      DynamicLandmarkSymbol(FrameId(3), TrackletId(1)),
+      ObjectMotionSymbol(ObjectId(1), FrameId(3)), landmark_noise);
 
   new_graph.emplace_shared<LandmarkMotionTernaryFactor>(
-      DynamicLandmarkSymbol(2, 2), DynamicLandmarkSymbol(3, 2),
-      ObjectMotionSymbol(1, 3), landmark_noise);
+      DynamicLandmarkSymbol(FrameId(2), TrackletId(2)),
+      DynamicLandmarkSymbol(FrameId(3), TrackletId(2)),
+      ObjectMotionSymbol(ObjectId(1), FrameId(3)), landmark_noise);
 
   new_graph.emplace_shared<LandmarkMotionTernaryFactor>(
-      DynamicLandmarkSymbol(2, 3), DynamicLandmarkSymbol(3, 3),
-      ObjectMotionSymbol(1, 3), landmark_noise);
+      DynamicLandmarkSymbol(FrameId(2), TrackletId(3)),
+      DynamicLandmarkSymbol(FrameId(3), TrackletId(3)),
+      ObjectMotionSymbol(ObjectId(1), FrameId(3)), landmark_noise);
 
   // add pose-point constraints
   new_graph.emplace_shared<gtsam::PoseToPointFactor<gtsam::Pose3, Landmark>>(
-      CameraPoseSymbol(3), DynamicLandmarkSymbol(3, 1),
+      CameraPoseSymbol(FrameId(3)),
+      DynamicLandmarkSymbol(FrameId(3), TrackletId(1)),
       pose3.inverse() * H_0_3 * dyn_point_1_world, landmark_noise);
   new_graph.emplace_shared<gtsam::PoseToPointFactor<gtsam::Pose3, Landmark>>(
-      CameraPoseSymbol(3), DynamicLandmarkSymbol(3, 2),
+      CameraPoseSymbol(FrameId(3)),
+      DynamicLandmarkSymbol(FrameId(3), TrackletId(2)),
       pose3.inverse() * H_0_3 * dyn_point_2_world, landmark_noise);
 
   new_graph.emplace_shared<gtsam::PoseToPointFactor<gtsam::Pose3, Landmark>>(
-      CameraPoseSymbol(3), DynamicLandmarkSymbol(3, 3),
+      CameraPoseSymbol(FrameId(3)),
+      DynamicLandmarkSymbol(FrameId(3), TrackletId(3)),
       pose3.inverse() * H_0_3 * dyn_point_3_world, landmark_noise);
 
   // add static obs
   new_graph.emplace_shared<gtsam::PoseToPointFactor<gtsam::Pose3, Landmark>>(
-      CameraPoseSymbol(3), StaticLandmarkSymbol(0), gtsam::Point3(4, 2, 3),
-      landmark_noise);
+      CameraPoseSymbol(FrameId(3)), StaticLandmarkSymbol(TrackletId(0)),
+      gtsam::Point3(4, 2, 3), landmark_noise);
 
   // add odom
   new_graph.add(gtsam::BetweenFactor<gtsam::Pose3>(
-      CameraPoseSymbol(2), CameraPoseSymbol(3), pose2.between(pose3),
-      pose_model));
+      CameraPoseSymbol(FrameId(2)), CameraPoseSymbol(FrameId(3)),
+      pose2.between(pose3), pose_model));
 
   // add initials
-  new_values.insert(DynamicLandmarkSymbol(3, 1), H_0_3 * dyn_point_1_world);
-  new_values.insert(DynamicLandmarkSymbol(3, 2), H_0_3 * dyn_point_2_world);
-  new_values.insert(DynamicLandmarkSymbol(3, 3), H_0_3 * dyn_point_3_world);
-  new_values.insert(ObjectMotionSymbol(1, 3), gtsam::Pose3::Identity());
+  new_values.insert(DynamicLandmarkSymbol(FrameId(3), TrackletId(1)),
+                    H_0_3 * dyn_point_1_world);
+  new_values.insert(DynamicLandmarkSymbol(FrameId(3), TrackletId(2)),
+                    H_0_3 * dyn_point_2_world);
+  new_values.insert(DynamicLandmarkSymbol(FrameId(3), TrackletId(3)),
+                    H_0_3 * dyn_point_3_world);
+  new_values.insert(ObjectMotionSymbol(ObjectId(1), FrameId(3)),
+                    gtsam::Pose3::Identity());
 
-  new_values.insert(CameraPoseSymbol(3), pose3);
+  new_values.insert(CameraPoseSymbol(FrameId(3)), pose3);
 
   {
     gtsam::NonlinearFactorGraph full_graph(graph);
@@ -1507,91 +1546,106 @@ TEST(RegularBackendModule, writeOutSimpleGraph) {
 
   // static point seen at frames 0, 1 and 2
   graph.emplace_shared<gtsam::PoseToPointFactor<gtsam::Pose3, Landmark>>(
-      CameraPoseSymbol(0), StaticLandmarkSymbol(0), gtsam::Point3(1, 2, 3),
-      landmark_noise);
+      CameraPoseSymbol(FrameId(0)), StaticLandmarkSymbol(TrackletId(0)),
+      gtsam::Point3(1, 2, 3), landmark_noise);
   graph.emplace_shared<gtsam::PoseToPointFactor<gtsam::Pose3, Landmark>>(
-      CameraPoseSymbol(1), StaticLandmarkSymbol(0), gtsam::Point3(2, 2, 3),
-      landmark_noise);
+      CameraPoseSymbol(FrameId(1)), StaticLandmarkSymbol(TrackletId(0)),
+      gtsam::Point3(2, 2, 3), landmark_noise);
 
   graph.emplace_shared<gtsam::PoseToPointFactor<gtsam::Pose3, Landmark>>(
-      CameraPoseSymbol(2), StaticLandmarkSymbol(0), gtsam::Point3(3, 2, 3),
-      landmark_noise);
+      CameraPoseSymbol(FrameId(2)), StaticLandmarkSymbol(TrackletId(0)),
+      gtsam::Point3(3, 2, 3), landmark_noise);
 
   // motion between frames 0 and 1
   // add motion factor for the 3 tracklet with tracklet id = 1, 2, 3
   graph.emplace_shared<LandmarkMotionTernaryFactor>(
-      DynamicLandmarkSymbol(0, 1), DynamicLandmarkSymbol(1, 1),
-      ObjectMotionSymbol(1, 1), landmark_noise);
+      DynamicLandmarkSymbol(FrameId(0), TrackletId(1)),
+      DynamicLandmarkSymbol(FrameId(1), TrackletId(1)),
+      ObjectMotionSymbol(ObjectId(1), FrameId(1)), landmark_noise);
 
   // motion between frames 1 and 2
   graph.emplace_shared<LandmarkMotionTernaryFactor>(
-      DynamicLandmarkSymbol(1, 1), DynamicLandmarkSymbol(2, 1),
-      ObjectMotionSymbol(1, 2), landmark_noise);
+      DynamicLandmarkSymbol(FrameId(1), TrackletId(1)),
+      DynamicLandmarkSymbol(FrameId(2), TrackletId(1)),
+      ObjectMotionSymbol(ObjectId(1), FrameId(2)), landmark_noise);
 
   // tracklet 2
   graph.emplace_shared<LandmarkMotionTernaryFactor>(
-      DynamicLandmarkSymbol(0, 2), DynamicLandmarkSymbol(1, 2),
-      ObjectMotionSymbol(1, 1), landmark_noise);
+      DynamicLandmarkSymbol(FrameId(0), TrackletId(2)),
+      DynamicLandmarkSymbol(FrameId(1), TrackletId(2)),
+      ObjectMotionSymbol(ObjectId(1), FrameId(1)), landmark_noise);
   // motion between frames 1 and 2
   graph.emplace_shared<LandmarkMotionTernaryFactor>(
-      DynamicLandmarkSymbol(1, 2), DynamicLandmarkSymbol(2, 2),
-      ObjectMotionSymbol(1, 2), landmark_noise);
+      DynamicLandmarkSymbol(FrameId(1), TrackletId(2)),
+      DynamicLandmarkSymbol(FrameId(2), TrackletId(2)),
+      ObjectMotionSymbol(ObjectId(1), FrameId(2)), landmark_noise);
 
   // tracklet 3
   graph.emplace_shared<LandmarkMotionTernaryFactor>(
-      DynamicLandmarkSymbol(0, 3), DynamicLandmarkSymbol(1, 3),
-      ObjectMotionSymbol(1, 1), landmark_noise);
+      DynamicLandmarkSymbol(FrameId(0), TrackletId(3)),
+      DynamicLandmarkSymbol(FrameId(1), TrackletId(3)),
+      ObjectMotionSymbol(ObjectId(1), FrameId(1)), landmark_noise);
   // motion between frames 1 and 2
   graph.emplace_shared<LandmarkMotionTernaryFactor>(
-      DynamicLandmarkSymbol(1, 3), DynamicLandmarkSymbol(2, 3),
-      ObjectMotionSymbol(1, 2), landmark_noise);
+      DynamicLandmarkSymbol(FrameId(1), TrackletId(3)),
+      DynamicLandmarkSymbol(FrameId(2), TrackletId(3)),
+      ObjectMotionSymbol(ObjectId(1), FrameId(2)), landmark_noise);
 
   // tracklet 1
   // add dynamic point obs frame 0
   graph.emplace_shared<gtsam::PoseToPointFactor<gtsam::Pose3, Landmark>>(
-      CameraPoseSymbol(0), DynamicLandmarkSymbol(0, 1),
+      CameraPoseSymbol(FrameId(0)),
+      DynamicLandmarkSymbol(FrameId(0), TrackletId(1)),
       pose0.inverse() * dyn_point_1_world, landmark_noise);
 
   // add dynamic point obs frame 1
   graph.emplace_shared<gtsam::PoseToPointFactor<gtsam::Pose3, Landmark>>(
-      CameraPoseSymbol(1), DynamicLandmarkSymbol(1, 1),
+      CameraPoseSymbol(FrameId(1)),
+      DynamicLandmarkSymbol(FrameId(1), TrackletId(1)),
       pose1.inverse() * H_0_1 * dyn_point_1_world, landmark_noise);
 
   // add dynamic point obs frame 2
   graph.emplace_shared<gtsam::PoseToPointFactor<gtsam::Pose3, Landmark>>(
-      CameraPoseSymbol(2), DynamicLandmarkSymbol(2, 1),
+      CameraPoseSymbol(FrameId(2)),
+      DynamicLandmarkSymbol(FrameId(2), TrackletId(1)),
       pose2.inverse() * H_0_2 * dyn_point_1_world, landmark_noise);
 
   // tracklet 2
   // add dynamic point obs frame 0
   graph.emplace_shared<gtsam::PoseToPointFactor<gtsam::Pose3, Landmark>>(
-      CameraPoseSymbol(0), DynamicLandmarkSymbol(0, 2),
+      CameraPoseSymbol(FrameId(0)),
+      DynamicLandmarkSymbol(FrameId(0), TrackletId(2)),
       pose0.inverse() * dyn_point_2_world, landmark_noise);
 
   // add dynamic point obs frame 1
   graph.emplace_shared<gtsam::PoseToPointFactor<gtsam::Pose3, Landmark>>(
-      CameraPoseSymbol(1), DynamicLandmarkSymbol(1, 2),
+      CameraPoseSymbol(FrameId(1)),
+      DynamicLandmarkSymbol(FrameId(1), TrackletId(2)),
       pose1.inverse() * H_0_1 * dyn_point_2_world, landmark_noise);
 
   // add dynamic point obs frame 2
   graph.emplace_shared<gtsam::PoseToPointFactor<gtsam::Pose3, Landmark>>(
-      CameraPoseSymbol(2), DynamicLandmarkSymbol(2, 2),
+      CameraPoseSymbol(FrameId(2)),
+      DynamicLandmarkSymbol(FrameId(2), TrackletId(2)),
       pose2.inverse() * H_0_2 * dyn_point_2_world, landmark_noise);
 
   // tracklet 3
   // add dynamic point obs frame 0
   graph.emplace_shared<gtsam::PoseToPointFactor<gtsam::Pose3, Landmark>>(
-      CameraPoseSymbol(0), DynamicLandmarkSymbol(0, 3),
+      CameraPoseSymbol(FrameId(0)),
+      DynamicLandmarkSymbol(FrameId(0), TrackletId(3)),
       pose0.inverse() * dyn_point_3_world, landmark_noise);
 
   // add dynamic point obs frame 1
   graph.emplace_shared<gtsam::PoseToPointFactor<gtsam::Pose3, Landmark>>(
-      CameraPoseSymbol(1), DynamicLandmarkSymbol(1, 3),
+      CameraPoseSymbol(FrameId(1)),
+      DynamicLandmarkSymbol(FrameId(1), TrackletId(3)),
       pose1.inverse() * H_0_1 * dyn_point_3_world, landmark_noise);
 
   // add dynamic point obs frame 2
   graph.emplace_shared<gtsam::PoseToPointFactor<gtsam::Pose3, Landmark>>(
-      CameraPoseSymbol(2), DynamicLandmarkSymbol(2, 3),
+      CameraPoseSymbol(FrameId(2)),
+      DynamicLandmarkSymbol(FrameId(2), TrackletId(3)),
       pose2.inverse() * H_0_2 * dyn_point_3_world, landmark_noise);
 
   static gtsam::SharedNoiseModel pose_model(
@@ -1599,45 +1653,56 @@ TEST(RegularBackendModule, writeOutSimpleGraph) {
 
   // add two poses
   graph.add(gtsam::BetweenFactor<gtsam::Pose3>(
-      CameraPoseSymbol(0), CameraPoseSymbol(1), pose0.between(pose1),
-      pose_model));
+      CameraPoseSymbol(FrameId(0)), CameraPoseSymbol(FrameId(1)),
+      pose0.between(pose1), pose_model));
   graph.add(gtsam::BetweenFactor<gtsam::Pose3>(
-      CameraPoseSymbol(1), CameraPoseSymbol(2), pose1.between(pose2),
-      pose_model));
+      CameraPoseSymbol(FrameId(1)), CameraPoseSymbol(FrameId(2)),
+      pose1.between(pose2), pose_model));
 
   // add prior on first pose
-  graph.addPrior(CameraPoseSymbol(0), pose0, pose_model);
+  graph.addPrior(CameraPoseSymbol(FrameId(0)), pose0, pose_model);
 
   // now add inital values
 
   // add static point
-  initial.insert(StaticLandmarkSymbol(0), gtsam::Point3(0, 1, 1));
+  initial.insert(StaticLandmarkSymbol(TrackletId(0)), gtsam::Point3(0, 1, 1));
 
   // add dynamic points
 
   // frame 0
-  initial.insert(DynamicLandmarkSymbol(0, 1), dyn_point_1_world);
-  initial.insert(DynamicLandmarkSymbol(0, 2), dyn_point_2_world);
-  initial.insert(DynamicLandmarkSymbol(0, 3), dyn_point_3_world);
+  initial.insert(DynamicLandmarkSymbol(FrameId(0), TrackletId(1)),
+                 dyn_point_1_world);
+  initial.insert(DynamicLandmarkSymbol(FrameId(0), TrackletId(2)),
+                 dyn_point_2_world);
+  initial.insert(DynamicLandmarkSymbol(FrameId(0), TrackletId(3)),
+                 dyn_point_3_world);
 
   // frame 1
-  initial.insert(DynamicLandmarkSymbol(1, 1), H_0_1 * dyn_point_1_world);
-  initial.insert(DynamicLandmarkSymbol(1, 2), H_0_1 * dyn_point_2_world);
-  initial.insert(DynamicLandmarkSymbol(1, 3), H_0_1 * dyn_point_3_world);
+  initial.insert(DynamicLandmarkSymbol(FrameId(1), TrackletId(1)),
+                 H_0_1 * dyn_point_1_world);
+  initial.insert(DynamicLandmarkSymbol(FrameId(1), TrackletId(2)),
+                 H_0_1 * dyn_point_2_world);
+  initial.insert(DynamicLandmarkSymbol(FrameId(1), TrackletId(3)),
+                 H_0_1 * dyn_point_3_world);
 
   // frame 2
-  initial.insert(DynamicLandmarkSymbol(2, 1), H_0_2 * dyn_point_1_world);
-  initial.insert(DynamicLandmarkSymbol(2, 2), H_0_2 * dyn_point_2_world);
-  initial.insert(DynamicLandmarkSymbol(2, 3), H_0_2 * dyn_point_3_world);
+  initial.insert(DynamicLandmarkSymbol(FrameId(2), TrackletId(1)),
+                 H_0_2 * dyn_point_1_world);
+  initial.insert(DynamicLandmarkSymbol(FrameId(2), TrackletId(2)),
+                 H_0_2 * dyn_point_2_world);
+  initial.insert(DynamicLandmarkSymbol(FrameId(2), TrackletId(3)),
+                 H_0_2 * dyn_point_3_world);
 
   // add two motions
-  initial.insert(ObjectMotionSymbol(1, 1), gtsam::Pose3::Identity());
-  initial.insert(ObjectMotionSymbol(1, 2), gtsam::Pose3::Identity());
+  initial.insert(ObjectMotionSymbol(ObjectId(1), FrameId(1)),
+                 gtsam::Pose3::Identity());
+  initial.insert(ObjectMotionSymbol(ObjectId(1), FrameId(2)),
+                 gtsam::Pose3::Identity());
 
   // add three poses
-  initial.insert(CameraPoseSymbol(0), pose0);
-  initial.insert(CameraPoseSymbol(1), pose1);
-  initial.insert(CameraPoseSymbol(2), pose2);
+  initial.insert(CameraPoseSymbol(FrameId(0)), pose0);
+  initial.insert(CameraPoseSymbol(FrameId(1)), pose1);
+  initial.insert(CameraPoseSymbol(FrameId(2)), pose2);
 
   dyno::NonlinearFactorGraphManager nlfgm(graph, initial);
   // nlfgm.writeDynosamGraphFile(dyno::getOutputFilePath("test_graph.g2o"));

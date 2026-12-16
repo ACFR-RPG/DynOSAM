@@ -128,7 +128,8 @@ gtsam::Pose3 HybridFormulationV1::computeInitialH(ObjectId object_id,
     CHECK_GT(previous_frame, s0);
     // 2. If within threshold apply constant motion model to get us to current
     // frame and use that as initalisation (?)
-    FrameId diff = current_frame_id - previous_frame;
+    // number of frames between the two (id - id is a plain number)
+    const size_t diff = current_frame_id - previous_frame;
 
     // TODO:hack!! This really depends on framerate etc...!!! just for now!!!!
     if (diff > 2) {

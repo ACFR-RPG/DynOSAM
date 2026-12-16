@@ -368,7 +368,7 @@ Pose3Measurement ParallelHybridBackendModule::nominalUpdateStaticEstimator(
   static_result.was_smoother_ok = true;
   static_result.frame_id = frame_k;
   static_result.timing = milliseconds;
-  result_map_.insert22(0, static_result.frame_id, static_result);
+  result_map_.insert22(background_label, static_result.frame_id, static_result);
 
   gtsam::Values optimised_values = static_estimator_.calculateEstimate();
   static_formulation_->updateTheta(optimised_values);
@@ -559,8 +559,8 @@ void ParallelHybridBackendModule::logGraphs() {
 
     smoother.getFactorsUnsafe().saveGraph(
         dyno::getOutputFilePath("parallel_object_sam_k" +
-                                std::to_string(frame_id_k) + "_j" +
-                                std::to_string(object_id) + ".dot"),
+                                dyno::to_string(frame_id_k) + "_j" +
+                                dyno::to_string(object_id) + ".dot"),
         dyno::DynosamKeyFormatter);
 
     if (!smoother.empty()) {
@@ -573,8 +573,8 @@ void ParallelHybridBackendModule::logGraphs() {
       dyno::factor_graph_tools::saveBayesTree(
           smoother,
           dyno::getOutputFilePath("parallel_object_sam_btree_k" +
-                                  std::to_string(frame_id_k) + "_j" +
-                                  std::to_string(object_id) + ".dot"),
+                                  dyno::to_string(frame_id_k) + "_j" +
+                                  dyno::to_string(object_id) + ".dot"),
           dyno::DynosamKeyFormatter, colour_map);
     }
   }
@@ -582,7 +582,7 @@ void ParallelHybridBackendModule::logGraphs() {
   // static
   static_estimator_.getFactors().saveGraph(
       dyno::getOutputFilePath("parallel_object_sam_k" +
-                              std::to_string(frame_id_k) + "_static.dot"),
+                              dyno::to_string(frame_id_k) + "_static.dot"),
       dyno::DynosamKeyFormatter);
 
   const auto& smoother = static_estimator_.getISAM2();
@@ -590,7 +590,7 @@ void ParallelHybridBackendModule::logGraphs() {
     dyno::factor_graph_tools::saveBayesTree(
         smoother,
         dyno::getOutputFilePath("parallel_object_sam_btree_k" +
-                                std::to_string(frame_id_k) + "_static.dot"),
+                                dyno::to_string(frame_id_k) + "_static.dot"),
         dyno::DynosamKeyFormatter);
   }
 }
@@ -599,14 +599,18 @@ void ParallelHybridBackendModule::updateTrackletMapping(
     const VisionImuPacket::ConstPtr input) {
   for (const auto& static_track : input->staticMeasurements()) {
     const TrackletId tracklet_id = static_track.trackletId();
-    const ObjectId object_id = static_track.trackletId();
+    // TYPES-MIGRATION: existing behaviour kept (tracklet id stored as the
+    // object id); fixed in the next commit
+    const ObjectId object_id(static_cast<int>(static_track.trackletId()));
 
     tracklet_id_to_object_.insert2(tracklet_id, object_id);
   }
 
   for (const auto& dynamic_track : input->objectMeasurements()) {
     const TrackletId tracklet_id = dynamic_track.trackletId();
-    const ObjectId object_id = dynamic_track.trackletId();
+    // TYPES-MIGRATION: existing behaviour kept (tracklet id stored as the
+    // object id); fixed in the next commit
+    const ObjectId object_id(static_cast<int>(dynamic_track.trackletId()));
 
     tracklet_id_to_object_.insert2(tracklet_id, object_id);
   }

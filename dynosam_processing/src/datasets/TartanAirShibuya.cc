@@ -121,7 +121,7 @@ class TartanAirShibuyaAllLoader {
   }
 
   const GroundTruthInputPacket& getGtPacket(size_t idx) const {
-    return ground_truth_packets_.at(idx);
+    return ground_truth_packets_.at(FrameId(idx));
   }
 
   const CameraParams& getLeftCameraParams() const { return camera_params_; }
@@ -198,7 +198,7 @@ class TartanAirShibuyaAllLoader {
     bool initial_frame_set = false;
 
     std::string line;
-    FrameId frame = 0;
+    FrameId frame = FrameId(0);
     while (std::getline(fin, line)) {
       if (line.empty() || line[0] == '#') continue;  // skip blank / comment
 
@@ -304,7 +304,7 @@ TartanAirShibuyaLoader::TartanAirShibuyaLoader(const fs::path& dataset_path)
     if (ground_truth_packet_callback_)
       ground_truth_packet_callback_(gt_object_pose_gt);
 
-    ImageContainer image_container(frame_id, timestamp);
+    ImageContainer image_container(FrameId(frame_id), timestamp);
     image_container.rgb(rgb)
         .depth(depth)
         .opticalFlow(optical_flow)

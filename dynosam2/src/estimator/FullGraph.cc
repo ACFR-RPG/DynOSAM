@@ -12,6 +12,7 @@
 #include "dynosam_common/utils/TimingStats.hpp"
 #include "dynosam_opt/FactorGraphTools.hpp"
 #include "dynosam_opt/IncrementalOptimization.hpp"
+#include "dynosam_opt/Symbols.hpp"
 #include "dynosam_sensors/RGBDCamera.hpp"
 
 namespace dyno2 {
@@ -69,8 +70,9 @@ void FullGraph::applyVioUpdate(const VioFullGraphUpdate& vio_update,
   }
   with_imu_ = vio_update.with_imu;
   const VioGraphState& keyframe_state = vio_update.keyframe_states.at(keyframe);
-  const gtsam::Symbol x_sym('x', keyframe), v_sym('v', keyframe),
-      b_sym('b', keyframe);
+  const gtsam::Symbol x_sym = dyno::IdSymbol('x', keyframe),
+                      v_sym = dyno::IdSymbol('v', keyframe),
+                      b_sym = dyno::IdSymbol('b', keyframe);
 
   // 2. Its state, from the VIO estimate: pose, and with IMU velocity and bias
   states_[keyframe].vio_state.emplace(keyframe_state);
@@ -116,8 +118,8 @@ void FullGraph::applyVioUpdate(const VioFullGraphUpdate& vio_update,
     CHECK_EQ(vio_update.imu->to(), keyframe);
     CHECK(stateExists(from));
     update.new_factors.emplace_shared<gtsam::CombinedImuFactor>(
-        gtsam::Symbol('x', from), gtsam::Symbol('v', from), x_sym, v_sym,
-        gtsam::Symbol('b', from), b_sym, vio_update.imu->getPim());
+        dyno::IdSymbol('x', from), dyno::IdSymbol('v', from), x_sym, v_sym,
+        dyno::IdSymbol('b', from), b_sym, vio_update.imu->getPim());
   }
 
   // 5. Measurement factors: only at keyframes in the full graph (this one or
@@ -135,9 +137,9 @@ void FullGraph::applyVioUpdate(const VioFullGraphUpdate& vio_update,
     auto [measurement, model] = observation.measurement;
     model = dyno::factor_graph_tools::robustifyCauchy(cauchy_k_, model);
     const dyno::TrackletId tid = kpi.trackletId();
-    const gtsam::Symbol lmk_sym('l', tid);
+    const gtsam::Symbol lmk_sym = dyno::IdSymbol('l', tid);
     update.new_factors.emplace_shared<GenericStereoFactor>(
-        measurement, model, gtsam::Symbol('x', fid), lmk_sym, K_stereo_);
+        measurement, model, dyno::IdSymbol('x', fid), lmk_sym, K_stereo_);
 
     // a landmark new to the full graph, with its initial value
     if (!this->landmarkExists(tid)) {
@@ -424,9 +426,10 @@ void FullGraph::optimizeImpl(
   // update all states
   const gtsam::Values values = isam_->calculateBestEstimate();
   for (auto [k0, vio_state] : vio_states_) {
-    vio_state->pose_W = values.at<gtsam::Pose3>(gtsam::Symbol('x', k0));
+    vio_state->pose_W = values.at<gtsam::Pose3>(dyno::IdSymbol('x', k0));
     // IMU path: velocity (linear) and bias are estimated too
-    const gtsam::Symbol v_sym('v', k0), b_sym('b', k0);
+    const gtsam::Symbol v_sym = dyno::IdSymbol('v', k0),
+                        b_sym = dyno::IdSymbol('b', k0);
     if (values.exists(v_sym)) {
       vio_state->velocity_W.linear = values.at<gtsam::Vector3>(v_sym);
       vio_state->bias = values.at<ImuError::Bias>(b_sym);
@@ -437,7 +440,7 @@ void FullGraph::optimizeImpl(
   sync_result_ = SyncResult();
   for (const dyno::TrackletId tid : vio_states_.lmks) {
     gtsam::Point3 m_W_refined =
-        values.at<gtsam::Point3>(gtsam::Symbol('l', tid));
+        values.at<gtsam::Point3>(dyno::IdSymbol('l', tid));
     // check false to indicate that this landmark is not new!
     // is, we 'assigned' not 'inserted
     CHECK(!this->setLandmark(tid, m_W_refined));

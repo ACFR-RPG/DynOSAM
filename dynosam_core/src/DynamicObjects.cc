@@ -46,8 +46,7 @@ cv::Mat ObjectDetectionResult::colouredMask() const {
     return input_image;
   }
   return utils::labelMaskToRGB(labelled_mask,
-                               background_label,  // from dynosam_common
-                               input_image);
+                               static_cast<int>(background_label), input_image);
 }
 
 ObjectIds ObjectDetectionResult::objectIds() const {

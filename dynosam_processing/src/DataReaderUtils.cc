@@ -136,7 +136,7 @@ void removeStaticObjectFromMask(const cv::Mat& instance_mask,
   const FrameId frame_id = gt_packet.frame_id_;
 
   // collect only moving labels
-  std::vector<int> moving_labels;
+  ObjectIds moving_labels;
   for (const ObjectPoseGT& object_pose_gt : gt_packet.object_poses_) {
     // LOG_IF(WARNING, !object_pose_gt.motion_info_)
     //     << "Object Pose GT (object " << object_pose_gt.object_id_ << ", frame
@@ -171,15 +171,15 @@ void removeStaticObjectFromMask(const cv::Mat& instance_mask,
   // iterate over each object and if not moving remove
   for (int i = 0; i < motion_mask.rows; i++) {
     for (int j = 0; j < motion_mask.cols; j++) {
-      int label = motion_mask.at<int>(i, j);
-      if (label == 0) {
+      const ObjectId label = motion_mask.at<ObjectId>(i, j);
+      if (label == background_label) {
         continue;
       }
 
       // check if label is in moving labels. if not, make zero!
       auto it = std::find(moving_labels.begin(), moving_labels.end(), label);
       if (it == moving_labels.end()) {
-        motion_mask.at<int>(i, j) = 0;
+        motion_mask.at<ObjectId>(i, j) = background_label;
       }
     }
   }

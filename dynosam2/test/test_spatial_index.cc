@@ -8,6 +8,8 @@
 
 #include "dynosam2/common/SpatialIndex.hpp"
 
+using dyno::FrameId;
+
 using namespace dyno2;
 using ::testing::UnorderedElementsAre;
 
@@ -32,11 +34,11 @@ std::vector<dyno::FrameId> queryIds(const KeyframeSpatialIndex& index,
 
 TEST(KeyframeSpatialIndex, FindsKeyframesWithinRadius) {
   KeyframeSpatialIndex index(5.0);
-  index.insert(1, cameraAt(0, 0, 0));
-  index.insert(2, cameraAt(3, 0, 0));
-  index.insert(3, cameraAt(4.9, 0, 0));
-  index.insert(4, cameraAt(5.1, 0, 0));
-  index.insert(5, cameraAt(0, 20, 0));
+  index.insert(FrameId(1), cameraAt(0, 0, 0));
+  index.insert(FrameId(2), cameraAt(3, 0, 0));
+  index.insert(FrameId(3), cameraAt(4.9, 0, 0));
+  index.insert(FrameId(4), cameraAt(5.1, 0, 0));
+  index.insert(FrameId(5), cameraAt(0, 20, 0));
   EXPECT_EQ(index.size(), 5u);
 
   EXPECT_THAT(queryIds(index, cameraAt(0, 0, 0), 5.0),
@@ -47,7 +49,7 @@ TEST(KeyframeSpatialIndex, FindsKeyframesWithinRadius) {
 
 TEST(KeyframeSpatialIndex, ReportsDistances) {
   KeyframeSpatialIndex index(5.0);
-  index.insert(1, cameraAt(3, 4, 0));
+  index.insert(FrameId(1), cameraAt(3, 4, 0));
   std::vector<KeyframeSpatialIndex::Hit> hits;
   index.query(cameraAt(0, 0, 0), 5.0, -1.0, hits);
   ASSERT_EQ(hits.size(), 1u);
@@ -57,12 +59,13 @@ TEST(KeyframeSpatialIndex, ReportsDistances) {
 TEST(KeyframeSpatialIndex, FiltersByViewingDirection) {
   KeyframeSpatialIndex index(5.0);
   // same place: looking the same way, 30 deg off, 90 deg off, backwards
-  index.insert(1, cameraAt(1, 0, 0));
-  index.insert(2, gtsam::Pose3(gtsam::Rot3::Ry(30.0 * M_PI / 180.0),
-                               gtsam::Point3(1, 0, 0)));
-  index.insert(
-      3, gtsam::Pose3(gtsam::Rot3::Ry(M_PI / 2.0), gtsam::Point3(1, 0, 0)));
-  index.insert(4, gtsam::Pose3(gtsam::Rot3::Ry(M_PI), gtsam::Point3(1, 0, 0)));
+  index.insert(FrameId(1), cameraAt(1, 0, 0));
+  index.insert(FrameId(2), gtsam::Pose3(gtsam::Rot3::Ry(30.0 * M_PI / 180.0),
+                                        gtsam::Point3(1, 0, 0)));
+  index.insert(FrameId(3), gtsam::Pose3(gtsam::Rot3::Ry(M_PI / 2.0),
+                                        gtsam::Point3(1, 0, 0)));
+  index.insert(FrameId(4),
+               gtsam::Pose3(gtsam::Rot3::Ry(M_PI), gtsam::Point3(1, 0, 0)));
 
   const double cos45 = std::cos(45.0 * M_PI / 180.0);
   EXPECT_THAT(queryIds(index, cameraAt(0, 0, 0), 5.0, cos45),
@@ -74,10 +77,10 @@ TEST(KeyframeSpatialIndex, FiltersByViewingDirection) {
 TEST(KeyframeSpatialIndex, CrossesVoxelBoundariesAndNegativeCoordinates) {
   KeyframeSpatialIndex index(5.0);
   // around the origin, where floor() changes sign on every axis
-  index.insert(1, cameraAt(-0.1, -0.1, -0.1));
-  index.insert(2, cameraAt(0.1, 0.1, 0.1));
-  index.insert(3, cameraAt(-4.0, 2.0, -1.0));
-  index.insert(4, cameraAt(-12.0, 0.0, 0.0));
+  index.insert(FrameId(1), cameraAt(-0.1, -0.1, -0.1));
+  index.insert(FrameId(2), cameraAt(0.1, 0.1, 0.1));
+  index.insert(FrameId(3), cameraAt(-4.0, 2.0, -1.0));
+  index.insert(FrameId(4), cameraAt(-12.0, 0.0, 0.0));
 
   EXPECT_THAT(queryIds(index, cameraAt(0, 0, 0), 5.0),
               UnorderedElementsAre(1, 2, 3));
@@ -87,24 +90,24 @@ TEST(KeyframeSpatialIndex, CrossesVoxelBoundariesAndNegativeCoordinates) {
 
 TEST(KeyframeSpatialIndex, UpdateMovesKeyframesBetweenVoxels) {
   KeyframeSpatialIndex index(5.0);
-  index.insert(1, cameraAt(0, 0, 0));
-  index.insert(2, cameraAt(1, 0, 0));
+  index.insert(FrameId(1), cameraAt(0, 0, 0));
+  index.insert(FrameId(2), cameraAt(1, 0, 0));
 
   // a correction within the voxel, then one into a far voxel
-  index.update(1, cameraAt(0.5, 0, 0));
+  index.update(FrameId(1), cameraAt(0.5, 0, 0));
   EXPECT_THAT(queryIds(index, cameraAt(0, 0, 0), 5.0),
               UnorderedElementsAre(1, 2));
-  index.update(1, cameraAt(100, 0, 0));
+  index.update(FrameId(1), cameraAt(100, 0, 0));
   EXPECT_THAT(queryIds(index, cameraAt(0, 0, 0), 5.0), UnorderedElementsAre(2));
   EXPECT_THAT(queryIds(index, cameraAt(100, 0, 0), 5.0),
               UnorderedElementsAre(1));
   EXPECT_EQ(index.size(), 2u);
 
   // re-inserting updates instead of duplicating; unknown ids are ignored
-  index.insert(1, cameraAt(0, 0, 0));
-  index.update(99, cameraAt(0, 0, 0));
+  index.insert(FrameId(1), cameraAt(0, 0, 0));
+  index.update(FrameId(99), cameraAt(0, 0, 0));
   EXPECT_EQ(index.size(), 2u);
-  EXPECT_FALSE(index.contains(99));
+  EXPECT_FALSE(index.contains(FrameId(99)));
   EXPECT_THAT(queryIds(index, cameraAt(0, 0, 0), 5.0),
               UnorderedElementsAre(1, 2));
 }
@@ -124,22 +127,24 @@ TEST(KeyframeSpatialIndex, MatchesBruteForceOnRandomTrajectory) {
         gtsam::Rot3::Ypr(angle(rng), angle(rng), angle(rng)),
         gtsam::Point3(position(rng), position(rng), position(rng) / 10.0));
   };
-  for (dyno::FrameId k = 0; k < 2000; k++) {
+  for (dyno::FrameId k = FrameId(0); k < 2000; k++) {
     poses.push_back(randomPose());
     index.insert(k, poses.back());
   }
-  for (dyno::FrameId k = 0; k < 2000; k += 3) {
-    poses[k] = randomPose();
-    index.update(k, poses[k]);
+  for (dyno::FrameId k = FrameId(0); k < 2000; k += 3) {
+    poses[static_cast<size_t>(k)] = randomPose();
+    index.update(k, poses[static_cast<size_t>(k)]);
   }
 
   for (int q = 0; q < 200; q++) {
     const gtsam::Pose3 X_W = randomPose();
     std::vector<dyno::FrameId> expected;
     const gtsam::Point3 z_W = X_W.rotation().matrix().col(2);
-    for (dyno::FrameId k = 0; k < poses.size(); k++) {
-      const gtsam::Point3 z_kf = poses[k].rotation().matrix().col(2);
-      if ((poses[k].translation() - X_W.translation()).norm() <= radius &&
+    for (dyno::FrameId k = FrameId(0); k < poses.size(); k++) {
+      const gtsam::Point3 z_kf =
+          poses[static_cast<size_t>(k)].rotation().matrix().col(2);
+      if ((poses[static_cast<size_t>(k)].translation() - X_W.translation())
+                  .norm() <= radius &&
           z_kf.dot(z_W) >= cos_max_angle) {
         expected.push_back(k);
       }

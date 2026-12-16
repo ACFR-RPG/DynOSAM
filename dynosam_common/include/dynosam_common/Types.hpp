@@ -45,6 +45,7 @@
 #include "dynosam_common/Cuda.hpp"
 #include "dynosam_common/Exceptions.hpp"
 #include "dynosam_common/Flags.hpp"  //for common glags DECLARATIONS
+#include "dynosam_common/NamedId.hpp"
 #include "dynosam_common/utils/Macros.hpp"
 #include "dynosam_common/utils/Numerical.hpp"
 
@@ -71,21 +72,27 @@ using Timestamp = double;
 using Timestamps = Eigen::Matrix<Timestamp, 1, Eigen::Dynamic>;
 constexpr static Timestamp InvalidTimestamp = 0;
 
+// Ids are strongly typed (NamedId): a FrameId, ObjectId and TrackletId cannot
+// be mixed with each other, and convert to and from their underlying number
+// only explicitly (FrameId(3), static_cast<size_t>(k)).
+
 /// @brief Discrete object id, j.
-using ObjectId = int;
+using ObjectId = NamedId<struct ObjectIdTag, int>;
 using ObjectIds = std::vector<ObjectId>;
 
 /// @brief Discrete time-step k.
-using FrameId = size_t;
+using FrameId = NamedId<struct FrameIdTag, std::size_t>;
 using FrameIds = std::vector<FrameId>;
 
 using Depth = double;
 using Depths = std::vector<double>;
 
-/// @brief Unique tracklet/landmark id, i.
-using TrackletId = long int;  // -1 for invalid landmarks. // int would be too
-                              // small if it is 16 bits!
+/// @brief Unique tracklet/landmark id, i. (long int: int could be only 16
+/// bits)
+using TrackletId = NamedId<struct TrackletIdTag, long int>;
 using TrackletIds = std::vector<TrackletId>;
+/// @brief Tracklet id of an invalid landmark/feature
+constexpr static TrackletId InvalidTrackletId{-1};
 
 using BearingVectors =
     std::vector<gtsam::Vector3, Eigen::aligned_allocator<gtsam::Vector3>>;
@@ -214,7 +221,7 @@ std::string type_name() {
 }
 
 //! Expected label for the background in a semantic or motion mask
-constexpr static ObjectId background_label = 0u;
+constexpr static ObjectId background_label{0};
 // TODO: really should use this class a lot more but was only recently
 // introduced (~April 2026)
 //  ie in the object frame generic map raher than using nested maps!
@@ -224,7 +231,8 @@ struct TemporalObjectId {
 
   TemporalObjectId() : frame_id(0), object_id(background_label) {}
 
-  explicit TemporalObjectId(FrameId fi = 0, ObjectId oi = background_label)
+  explicit TemporalObjectId(FrameId fi = FrameId(0),
+                            ObjectId oi = background_label)
       : frame_id(fi), object_id(oi) {}
 
   inline FrameId frameId() const noexcept { return frame_id; }
@@ -273,7 +281,9 @@ struct KeypointIdentifier {
   TrackletId id;
   ObjectId object;
 
-  explicit KeypointIdentifier(FrameId fi = 0, TrackletId ti = 0, ObjectId o = 0)
+  explicit KeypointIdentifier(FrameId fi = FrameId(0),
+                              TrackletId ti = TrackletId(0),
+                              ObjectId o = background_label)
       : frame(fi), id(ti), object(o) {}
 
   inline FrameId frameId() const noexcept { return frame; }
@@ -448,7 +458,7 @@ class MotionReferenceFrame : public HeavyReferenceFrameValue<E> {
       checkAndThrow(gtsam::traits<E>::Equals(
                         this->estimate(), gtsam::traits<E>::Identity(), 1e-4),
                     "MotionReferenceFrame from == to (" +
-                        std::to_string(this->from()) +
+                        dyno::to_string(this->from()) +
                         "), but estimate is not Identity!");
     }
 
@@ -485,7 +495,8 @@ class GenericValueTrack {
   // therefore meaingless NOTE:this is possibly dangerous if we are not careful
   // with casting (e.g. int to FrameId) since the overflow coulld land us at a
   // meaningless frame
-  static constexpr auto MeaninglessFrame = std::numeric_limits<FrameId>::max();
+  static constexpr FrameId MeaninglessFrame{
+      std::numeric_limits<std::size_t>::max()};
 
   // for IO
   GenericValueTrack() {}
@@ -945,11 +956,12 @@ inline std::string container_to_string(const Container& container,
 
 inline std::string info_string(FrameId frame_id, const ObjectIds& object_ids) {
   return "j={" + container_to_string(object_ids) +
-         "}, k=" + std::to_string(frame_id);
+         "}, k=" + dyno::to_string(frame_id);
 }
 
 inline std::string info_string(FrameId frame_id, ObjectId object_id) {
-  return "j= " + std::to_string(object_id) + ", k=" + std::to_string(frame_id);
+  return "j= " + dyno::to_string(object_id) +
+         ", k=" + dyno::to_string(frame_id);
 }
 
 // template<typename T>

@@ -140,7 +140,7 @@ bool Frame::isFeatureUsable(TrackletId tracklet_id) const {
   if (!feature) {
     throw std::runtime_error(
         "Failed to check feature usability - tracklet id " +
-        std::to_string(tracklet_id) + " does not exist");
+        dyno::to_string(tracklet_id) + " does not exist");
   }
 
   return feature->usable();
@@ -152,7 +152,8 @@ FeaturePtrs Frame::collectFeatures(TrackletIds tracklet_ids) const {
     Feature::Ptr feature = at(tracklet_id);
     if (!feature) {
       throw std::runtime_error("Failed to collectFeatures - tracklet id " +
-                               std::to_string(tracklet_id) + " does not exist");
+                               dyno::to_string(tracklet_id) +
+                               " does not exist");
     }
 
     features.push_back(feature);
@@ -165,7 +166,7 @@ Landmark Frame::backProjectToCamera(TrackletId tracklet_id) const {
   Feature::Ptr feature = at(tracklet_id);
   if (!feature) {
     throw std::runtime_error("Failed to backProjectToCamera - tracklet id " +
-                             std::to_string(tracklet_id) + " does not exist");
+                             dyno::to_string(tracklet_id) + " does not exist");
   }
 
   // if no depth, project to unitsphere?
@@ -180,7 +181,7 @@ Landmark Frame::backProjectToWorld(TrackletId tracklet_id) const {
   Feature::Ptr feature = at(tracklet_id);
   if (!feature) {
     throw std::runtime_error("Failed to backProjectToWorld - tracklet id " +
-                             std::to_string(tracklet_id) + " does not exist");
+                             dyno::to_string(tracklet_id) + " does not exist");
   }
 
   // if no depth, project to unitsphere?
@@ -242,7 +243,7 @@ PointCloudLabelRGB::Ptr Frame::projectToDenseCloud(
           colour = Color::black();
         } else {
           // depth_thresh = max_object_threshold_;
-          colour = Color::uniqueId(object_id);
+          colour = Color::uniqueObjectId(object_id);
         }
 
         // if (depth > depth_thresh || depth <= 0 || !std::isfinite(depth))

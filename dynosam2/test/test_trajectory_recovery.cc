@@ -8,6 +8,8 @@
 
 #include "dynosam2/estimator/TrajectoryRecovery.hpp"
 
+using dyno::FrameId;
+
 using namespace dyno2;
 using AbsRelPose = TrajectoryRecovery::AbsRelPose;
 using AbsRelPoseTrajectory = TrajectoryRecovery::AbsRelPoseTrajectory;
@@ -31,14 +33,15 @@ gtsam::Pose3 trajectoryPose(double t) {
 AbsRelPoseTrajectory makeTrajectory(dyno::FrameId first, dyno::FrameId last) {
   AbsRelPoseTrajectory trajectory;
   for (dyno::FrameId k = first; k <= last; k++) {
-    const double timestamp = k * kDt;
+    const double timestamp = static_cast<double>(k) * kDt;
     AbsRelPose frame;
     frame.X_W = trajectoryPose(timestamp);
     frame.v_W.linear = kLinearVelocity;
     if (k > 0) {
       // T_ij = X_i^-1 X_j, expressed in i
-      frame.relative.emplace(trajectoryPose((k - 1) * kDt).between(frame.X_W),
-                             dyno::ReferenceFrame::LOCAL, k - 1, k);
+      frame.relative.emplace(
+          trajectoryPose(static_cast<double>(k - 1) * kDt).between(frame.X_W),
+          dyno::ReferenceFrame::LOCAL, k - 1, k);
     }
     trajectory.insert(k, timestamp, frame);
   }
@@ -48,10 +51,11 @@ AbsRelPoseTrajectory makeTrajectory(dyno::FrameId first, dyno::FrameId last) {
 // frames 0..2 on a straight line along x (no rotation), at the given times
 AbsRelPoseTrajectory makeStraightTrajectory(const double (&timestamps)[3]) {
   AbsRelPoseTrajectory trajectory;
-  for (dyno::FrameId k = 0; k <= 2; k++) {
+  for (dyno::FrameId k = FrameId(0); k <= 2; k++) {
     AbsRelPose frame;
-    frame.X_W = gtsam::Pose3(gtsam::Rot3(), gtsam::Point3(k, 0, 0));
-    trajectory.insert(k, timestamps[k], frame);
+    frame.X_W = gtsam::Pose3(gtsam::Rot3(),
+                             gtsam::Point3(static_cast<double>(k), 0, 0));
+    trajectory.insert(k, timestamps[static_cast<size_t>(k)], frame);
   }
   return trajectory;
 }
@@ -73,10 +77,11 @@ const gtsam::Pose3 kCorrection(gtsam::Rot3::RzRyRx(0.02, -0.05, 0.03),
 // --- interpolation: poses ----------------------------------------------------
 
 TEST(InterpolationTrajectoryRecovery, CorrectedFramesKeepTheirPose) {
-  AbsRelPoseTrajectory trajectory = makeTrajectory(0, 6);
+  AbsRelPoseTrajectory trajectory = makeTrajectory(FrameId(0), FrameId(6));
   Corrections corrections;
-  correctRigidly(trajectory, corrections, kCorrection, {0, 3});
-  correctRigidly(trajectory, corrections, kCorrection.inverse(), {6});
+  correctRigidly(trajectory, corrections, kCorrection,
+                 {FrameId(0), FrameId(3)});
+  correctRigidly(trajectory, corrections, kCorrection.inverse(), {FrameId(6)});
 
   const auto result =
       InterpolationTrajectoryRecovery().recover(trajectory, corrections);
@@ -87,9 +92,10 @@ TEST(InterpolationTrajectoryRecovery, CorrectedFramesKeepTheirPose) {
 
 TEST(InterpolationTrajectoryRecovery, EqualCorrectionsMoveEveryFrameRigidly) {
   // with one correction everywhere both candidates are C * X_k
-  AbsRelPoseTrajectory trajectory = makeTrajectory(0, 8);
+  AbsRelPoseTrajectory trajectory = makeTrajectory(FrameId(0), FrameId(8));
   Corrections corrections;
-  correctRigidly(trajectory, corrections, kCorrection, {0, 4, 8});
+  correctRigidly(trajectory, corrections, kCorrection,
+                 {FrameId(0), FrameId(4), FrameId(8)});
 
   const auto result =
       InterpolationTrajectoryRecovery().recover(trajectory, corrections);
@@ -107,13 +113,13 @@ TEST(InterpolationTrajectoryRecovery, BlendsHalfwayAtTheMidpoint) {
       makeStraightTrajectory({0.0, kDt, 2 * kDt});
   Corrections corrections;
   const double theta = 0.2;
-  corrections.poses[0] = trajectory.at(0).X_W;
-  corrections.poses[2] =
+  corrections.poses[FrameId(0)] = trajectory.at(FrameId(0)).X_W;
+  corrections.poses[FrameId(2)] =
       gtsam::Pose3(gtsam::Rot3::Ry(theta), gtsam::Point3(2, 1, 0));
 
   const auto result =
       InterpolationTrajectoryRecovery().recover(trajectory, corrections);
-  const gtsam::Pose3& X_1 = result.at(1).pose;
+  const gtsam::Pose3& X_1 = result.at(FrameId(1)).pose;
 
   // A = X_1 (a not moved); B = X'_2 * (X_2^-1 X_1): one unit behind frame 2
   // along its rotated x axis
@@ -131,26 +137,26 @@ TEST(InterpolationTrajectoryRecovery, BlendWeightFollowsTimeNotFrameCount) {
   const AbsRelPoseTrajectory trajectory =
       makeStraightTrajectory({0.0, 0.9, 1.0});
   Corrections corrections;
-  corrections.poses[0] = trajectory.at(0).X_W;
-  corrections.poses[2] =
+  corrections.poses[FrameId(0)] = trajectory.at(FrameId(0)).X_W;
+  corrections.poses[FrameId(2)] =
       gtsam::Pose3(gtsam::Rot3(), gtsam::Point3(2, 1, 0));  // lift only
 
   const auto result =
       InterpolationTrajectoryRecovery().recover(trajectory, corrections);
-  EXPECT_NEAR(result.at(1).pose.translation().y(), 0.9, 1e-9);
+  EXPECT_NEAR(result.at(FrameId(1)).pose.translation().y(), 0.9, 1e-9);
 }
 
 TEST(InterpolationTrajectoryRecovery, FramesAfterLastCorrectedMoveRigidly) {
-  AbsRelPoseTrajectory trajectory = makeTrajectory(0, 6);
+  AbsRelPoseTrajectory trajectory = makeTrajectory(FrameId(0), FrameId(6));
   Corrections corrections;
-  corrections.poses[0] = trajectory.at(0).X_W;
-  correctRigidly(trajectory, corrections, kCorrection, {3});
+  corrections.poses[FrameId(0)] = trajectory.at(FrameId(0)).X_W;
+  correctRigidly(trajectory, corrections, kCorrection, {FrameId(3)});
 
   const auto result =
       InterpolationTrajectoryRecovery().recover(trajectory, corrections);
-  const gtsam::Pose3 C =
-      corrections.poses.at(3) * trajectory.at(3).X_W.inverse();
-  for (dyno::FrameId k = 4; k <= 6; k++) {
+  const gtsam::Pose3 C = corrections.poses.at(FrameId(3)) *
+                         trajectory.at(FrameId(3)).X_W.inverse();
+  for (dyno::FrameId k = FrameId(4); k <= 6; k++) {
     EXPECT_TRUE(result.at(k).pose.equals(C * trajectory.at(k).X_W, 1e-9)) << k;
   }
 }
@@ -158,11 +164,11 @@ TEST(InterpolationTrajectoryRecovery, FramesAfterLastCorrectedMoveRigidly) {
 TEST(InterpolationTrajectoryRecovery, DoesNotDependOnTheWorldOrigin) {
   // moving the whole problem by G (current and corrected) moves the result
   // by G
-  AbsRelPoseTrajectory trajectory = makeTrajectory(0, 6);
+  AbsRelPoseTrajectory trajectory = makeTrajectory(FrameId(0), FrameId(6));
   Corrections corrections;
-  corrections.poses[0] = trajectory.at(0).X_W;
-  correctRigidly(trajectory, corrections, kCorrection, {3});
-  correctRigidly(trajectory, corrections, kCorrection.inverse(), {6});
+  corrections.poses[FrameId(0)] = trajectory.at(FrameId(0)).X_W;
+  correctRigidly(trajectory, corrections, kCorrection, {FrameId(3)});
+  correctRigidly(trajectory, corrections, kCorrection.inverse(), {FrameId(6)});
 
   const gtsam::Pose3 G(gtsam::Rot3::RzRyRx(0.5, -1.0, 2.0),
                        gtsam::Point3(100, -50, 20));
@@ -184,15 +190,15 @@ TEST(InterpolationTrajectoryRecovery, DoesNotDependOnTheWorldOrigin) {
 
 TEST(InterpolationTrajectoryRecovery, ContinuousAtCorrectedFrames) {
   // a frame just after a corrected frame barely differs from its candidate
-  AbsRelPoseTrajectory trajectory = makeTrajectory(0, 1000);
+  AbsRelPoseTrajectory trajectory = makeTrajectory(FrameId(0), FrameId(1000));
   Corrections corrections;
-  corrections.poses[0] = trajectory.at(0).X_W;
-  correctRigidly(trajectory, corrections, kCorrection, {1000});
+  corrections.poses[FrameId(0)] = trajectory.at(FrameId(0)).X_W;
+  correctRigidly(trajectory, corrections, kCorrection, {FrameId(1000)});
 
   const auto result =
       InterpolationTrajectoryRecovery().recover(trajectory, corrections);
-  const gtsam::Pose3 A = trajectory.at(1).X_W;  // a = 0 is not moved
-  const gtsam::Pose3 delta = A.between(result.at(1).pose);
+  const gtsam::Pose3 A = trajectory.at(FrameId(1)).X_W;  // a = 0 is not moved
+  const gtsam::Pose3 delta = A.between(result.at(FrameId(1)).pose);
   EXPECT_LT(delta.translation().norm(), 1e-2);
   EXPECT_LT(gtsam::Rot3::Logmap(delta.rotation()).norm(), 1e-3);
 }
@@ -200,9 +206,9 @@ TEST(InterpolationTrajectoryRecovery, ContinuousAtCorrectedFrames) {
 // --- PGO: poses --------------------------------------------------------------
 
 TEST(PgoTrajectoryRecovery, ConsistentInputIsUnchanged) {
-  AbsRelPoseTrajectory trajectory = makeTrajectory(0, 6);
+  AbsRelPoseTrajectory trajectory = makeTrajectory(FrameId(0), FrameId(6));
   Corrections corrections;
-  for (const dyno::FrameId k : {0, 3, 6}) {
+  for (const dyno::FrameId k : {FrameId(0), FrameId(3), FrameId(6)}) {
     corrections.poses[k] = trajectory.at(k).X_W;
   }
 
@@ -216,9 +222,10 @@ TEST(PgoTrajectoryRecovery, ConsistentInputIsUnchanged) {
 
 TEST(PgoTrajectoryRecovery, EqualCorrectionsMoveEveryFrameRigidly) {
   // C * X_k satisfies every between factor and every prior
-  AbsRelPoseTrajectory trajectory = makeTrajectory(0, 6);
+  AbsRelPoseTrajectory trajectory = makeTrajectory(FrameId(0), FrameId(6));
   Corrections corrections;
-  correctRigidly(trajectory, corrections, kCorrection, {0, 3, 6});
+  correctRigidly(trajectory, corrections, kCorrection,
+                 {FrameId(0), FrameId(3), FrameId(6)});
 
   PgoTrajectoryRecovery::PgoParams pgo_params;
   pgo_params.max_iterations = 10;
@@ -232,13 +239,13 @@ TEST(PgoTrajectoryRecovery, EqualCorrectionsMoveEveryFrameRigidly) {
 }
 
 TEST(PgoTrajectoryRecovery, FramesAfterLastCorrectedAreChained) {
-  AbsRelPoseTrajectory trajectory = makeTrajectory(0, 6);
+  AbsRelPoseTrajectory trajectory = makeTrajectory(FrameId(0), FrameId(6));
   Corrections corrections;
-  corrections.poses[0] = trajectory.at(0).X_W;
-  correctRigidly(trajectory, corrections, kCorrection, {3});
+  corrections.poses[FrameId(0)] = trajectory.at(FrameId(0)).X_W;
+  correctRigidly(trajectory, corrections, kCorrection, {FrameId(3)});
 
   const auto result = PgoTrajectoryRecovery().recover(trajectory, corrections);
-  for (dyno::FrameId k = 4; k <= 6; k++) {
+  for (dyno::FrameId k = FrameId(4); k <= 6; k++) {
     const RelativePose3& relative = *trajectory.at(k).relative;
     EXPECT_TRUE(result.at(k).pose.equals(
         result.at(relative.from()).pose * relative.estimate(), 1e-9))
@@ -248,19 +255,19 @@ TEST(PgoTrajectoryRecovery, FramesAfterLastCorrectedAreChained) {
 
 TEST(PgoTrajectoryRecovery, SpreadsAConflictBetweenCorrectedFrames) {
   // corrections disagree: the frames in between end up between them
-  AbsRelPoseTrajectory trajectory = makeTrajectory(0, 4);
+  AbsRelPoseTrajectory trajectory = makeTrajectory(FrameId(0), FrameId(4));
   Corrections corrections;
-  corrections.poses[0] = trajectory.at(0).X_W;
-  corrections.poses[4] = gtsam::Pose3(
-      trajectory.at(4).X_W.rotation(),
-      trajectory.at(4).X_W.translation() + gtsam::Point3(0, 0.4, 0));
+  corrections.poses[FrameId(0)] = trajectory.at(FrameId(0)).X_W;
+  corrections.poses[FrameId(4)] = gtsam::Pose3(
+      trajectory.at(FrameId(4)).X_W.rotation(),
+      trajectory.at(FrameId(4)).X_W.translation() + gtsam::Point3(0, 0.4, 0));
 
   PgoTrajectoryRecovery::PgoParams pgo_params;
   pgo_params.max_iterations = 10;
   const auto result =
       PgoTrajectoryRecovery(pgo_params).recover(trajectory, corrections);
   double last_lift = 0.0;
-  for (dyno::FrameId k = 1; k <= 3; k++) {
+  for (dyno::FrameId k = FrameId(1); k <= 3; k++) {
     const double lift = result.at(k).pose.translation().y() -
                         trajectory.at(k).X_W.translation().y();
     EXPECT_GT(lift, last_lift) << k;
@@ -273,9 +280,10 @@ TEST(PgoTrajectoryRecovery, SpreadsAConflictBetweenCorrectedFrames) {
 
 TEST(TrajectoryRecoveryVelocity, FiniteDifferenceUsesTheFrameBefore) {
   // every frame after the first (which keeps its own velocity)
-  AbsRelPoseTrajectory trajectory = makeTrajectory(0, 5);
+  AbsRelPoseTrajectory trajectory = makeTrajectory(FrameId(0), FrameId(5));
   Corrections corrections;
-  correctRigidly(trajectory, corrections, gtsam::Pose3(), {0, 5});
+  correctRigidly(trajectory, corrections, gtsam::Pose3(),
+                 {FrameId(0), FrameId(5)});
 
   const auto result =
       InterpolationTrajectoryRecovery().recover(trajectory, corrections);
@@ -294,41 +302,46 @@ TEST(TrajectoryRecoveryVelocity, FiniteDifferenceUsesTheFrameBefore) {
 }
 
 TEST(TrajectoryRecoveryVelocity, FirstFrameKeepsItsVelocity) {
-  AbsRelPoseTrajectory trajectory = makeTrajectory(0, 3);
+  AbsRelPoseTrajectory trajectory = makeTrajectory(FrameId(0), FrameId(3));
   Corrections corrections;
-  trajectory.at(0).v_W.linear = gtsam::Vector3(9, 9, 9);
-  correctRigidly(trajectory, corrections, gtsam::Pose3(), {0, 3});
+  trajectory.at(FrameId(0)).v_W.linear = gtsam::Vector3(9, 9, 9);
+  correctRigidly(trajectory, corrections, gtsam::Pose3(),
+                 {FrameId(0), FrameId(3)});
 
   const auto result =
       InterpolationTrajectoryRecovery().recover(trajectory, corrections);
   EXPECT_TRUE(gtsam::assert_equal(gtsam::Vector3(9, 9, 9),
-                                  result.at(0).velocity.linear));
+                                  result.at(FrameId(0)).velocity.linear));
 }
 
 TEST(TrajectoryRecoveryVelocity, CorrectedVelocitiesAreKept) {
   for (const VelocityMethod method :
        {VelocityMethod::kFiniteDifference, VelocityMethod::kWnoa}) {
-    AbsRelPoseTrajectory trajectory = makeTrajectory(0, 6);
+    AbsRelPoseTrajectory trajectory = makeTrajectory(FrameId(0), FrameId(6));
     Corrections corrections;
-    correctRigidly(trajectory, corrections, gtsam::Pose3(), {0, 3, 6});
+    correctRigidly(trajectory, corrections, gtsam::Pose3(),
+                   {FrameId(0), FrameId(3), FrameId(6)});
     Velocity3 v;
     v.linear = gtsam::Vector3(0.5, 0.5, 0.5);
     v.angular = gtsam::Vector3(0.1, 0, 0);
-    corrections.velocities[3] = v;
+    corrections.velocities[FrameId(3)] = v;
 
     TrajectoryRecovery::Params params;
     params.velocity_method = method;
     const auto result = InterpolationTrajectoryRecovery(params).recover(
         trajectory, corrections);
-    EXPECT_TRUE(gtsam::assert_equal(v.linear, result.at(3).velocity.linear));
-    EXPECT_TRUE(gtsam::assert_equal(v.angular, result.at(3).velocity.angular));
+    EXPECT_TRUE(
+        gtsam::assert_equal(v.linear, result.at(FrameId(3)).velocity.linear));
+    EXPECT_TRUE(
+        gtsam::assert_equal(v.angular, result.at(FrameId(3)).velocity.angular));
   }
 }
 
 TEST(TrajectoryRecoveryVelocity, WnoaIsExactOnConstantVelocity) {
-  AbsRelPoseTrajectory trajectory = makeTrajectory(0, 10);
+  AbsRelPoseTrajectory trajectory = makeTrajectory(FrameId(0), FrameId(10));
   Corrections corrections;
-  correctRigidly(trajectory, corrections, gtsam::Pose3(), {0, 5, 10});
+  correctRigidly(trajectory, corrections, gtsam::Pose3(),
+                 {FrameId(0), FrameId(5), FrameId(10)});
 
   TrajectoryRecovery::Params params;
   params.velocity_method = VelocityMethod::kWnoa;
@@ -345,10 +358,11 @@ TEST(TrajectoryRecoveryVelocity, WnoaIsExactOnConstantVelocity) {
 
 TEST(TrajectoryRecoveryVelocity, WnoaDoesNotChangePoses) {
   // the two-stage design: the velocity method never moves the poses
-  AbsRelPoseTrajectory trajectory = makeTrajectory(0, 10);
+  AbsRelPoseTrajectory trajectory = makeTrajectory(FrameId(0), FrameId(10));
   Corrections corrections;
-  corrections.poses[0] = trajectory.at(0).X_W;
-  correctRigidly(trajectory, corrections, kCorrection, {5, 10});
+  corrections.poses[FrameId(0)] = trajectory.at(FrameId(0)).X_W;
+  correctRigidly(trajectory, corrections, kCorrection,
+                 {FrameId(5), FrameId(10)});
 
   TrajectoryRecovery::Params wnoa;
   wnoa.velocity_method = VelocityMethod::kWnoa;
@@ -365,7 +379,7 @@ TEST(TrajectoryRecoveryVelocity, WnoaDoesNotChangePoses) {
 
 TEST(TrajectoryRecoveryVelocity, WnoaIsSmootherThanFiniteDifference) {
   // noisy positions: frame-to-frame velocity changes are smaller with WNOA
-  AbsRelPoseTrajectory trajectory = makeTrajectory(0, 50);
+  AbsRelPoseTrajectory trajectory = makeTrajectory(FrameId(0), FrameId(50));
   Corrections corrections;
   std::mt19937 rng(7);
   std::normal_distribution<double> noise(0.0, 0.01);
@@ -377,7 +391,8 @@ TEST(TrajectoryRecoveryVelocity, WnoaIsSmootherThanFiniteDifference) {
                      frame.X_W.translation() +
                          gtsam::Point3(noise(rng), noise(rng), noise(rng)));
   }
-  correctRigidly(trajectory, corrections, gtsam::Pose3(), {0, 50});
+  correctRigidly(trajectory, corrections, gtsam::Pose3(),
+                 {FrameId(0), FrameId(50)});
 
   auto roughness = [](const TrajectoryRecovery::Result& result) {
     double sum = 0.0;
@@ -407,38 +422,42 @@ TEST(TrajectoryRecoveryVelocity, WnoaIsSmootherThanFiniteDifference) {
 // ------------------------------------------------------------
 
 TEST(TrajectoryRecoveryDeathTest, FirstFrameMustBeCorrected) {
-  AbsRelPoseTrajectory trajectory = makeTrajectory(0, 3);
+  AbsRelPoseTrajectory trajectory = makeTrajectory(FrameId(0), FrameId(3));
   Corrections corrections;
-  correctRigidly(trajectory, corrections, gtsam::Pose3(), {2});
+  correctRigidly(trajectory, corrections, gtsam::Pose3(), {FrameId(2)});
   EXPECT_DEATH(
       InterpolationTrajectoryRecovery().recover(trajectory, corrections),
       "is not corrected");
 }
 
 TEST(TrajectoryRecoveryDeathTest, RelativePoseMustBeLocalAndIntoItsFrame) {
-  AbsRelPoseTrajectory trajectory = makeTrajectory(0, 3);
+  AbsRelPoseTrajectory trajectory = makeTrajectory(FrameId(0), FrameId(3));
   Corrections corrections;
-  correctRigidly(trajectory, corrections, gtsam::Pose3(), {0, 3});
+  correctRigidly(trajectory, corrections, gtsam::Pose3(),
+                 {FrameId(0), FrameId(3)});
 
   AbsRelPoseTrajectory wrong_frame = trajectory;
-  wrong_frame.at(2).relative.emplace(gtsam::Pose3(),
-                                     dyno::ReferenceFrame::GLOBAL, 1, 2);
+  wrong_frame.at(FrameId(2))
+      .relative.emplace(gtsam::Pose3(), dyno::ReferenceFrame::GLOBAL,
+                        FrameId(1), FrameId(2));
   EXPECT_DEATH(
       InterpolationTrajectoryRecovery().recover(wrong_frame, corrections),
       "LOCAL");
 
   AbsRelPoseTrajectory wrong_to = trajectory;
-  wrong_to.at(2).relative.emplace(gtsam::Pose3(), dyno::ReferenceFrame::LOCAL,
-                                  1, 3);
+  wrong_to.at(FrameId(2))
+      .relative.emplace(gtsam::Pose3(), dyno::ReferenceFrame::LOCAL, FrameId(1),
+                        FrameId(3));
   EXPECT_DEATH(InterpolationTrajectoryRecovery().recover(wrong_to, corrections),
                "is into frame");
 }
 
 TEST(TrajectoryRecoveryDeathTest, TimestampsMustIncrease) {
-  AbsRelPoseTrajectory trajectory = makeTrajectory(0, 3);
+  AbsRelPoseTrajectory trajectory = makeTrajectory(FrameId(0), FrameId(3));
   Corrections corrections;
-  trajectory.get(2).timestamp = trajectory.timeAt(1);
-  correctRigidly(trajectory, corrections, gtsam::Pose3(), {0, 3});
+  trajectory.get(FrameId(2)).timestamp = trajectory.timeAt(FrameId(1));
+  correctRigidly(trajectory, corrections, gtsam::Pose3(),
+                 {FrameId(0), FrameId(3)});
   EXPECT_DEATH(
       InterpolationTrajectoryRecovery().recover(trajectory, corrections),
       "Timestamps must increase");

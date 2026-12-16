@@ -39,30 +39,37 @@
 using namespace dyno;
 
 TEST(VisionTools, determineOutlierIdsBasic) {
-  TrackletIds tracklets = {1, 2, 3, 4, 5};
-  TrackletIds inliers = {1, 2};
+  TrackletIds tracklets = {TrackletId(1), TrackletId(2), TrackletId(3),
+                           TrackletId(4), TrackletId(5)};
+  TrackletIds inliers = {TrackletId(1), TrackletId(2)};
 
-  TrackletIds expected_outliers = {3, 4, 5};
+  TrackletIds expected_outliers = {TrackletId(3), TrackletId(4), TrackletId(5)};
   TrackletIds outliers;
   determineOutlierIds(inliers, tracklets, outliers);
   EXPECT_EQ(expected_outliers, outliers);
 }
 
 TEST(VisionTools, determineOutlierIdsUnorderd) {
-  TrackletIds tracklets = {12, 45, 1, 85, 3, 100};
-  TrackletIds inliers = {3, 1, 100};
+  TrackletIds tracklets = {TrackletId(12), TrackletId(45), TrackletId(1),
+                           TrackletId(85), TrackletId(3),  TrackletId(100)};
+  TrackletIds inliers = {TrackletId(3), TrackletId(1), TrackletId(100)};
 
-  TrackletIds expected_outliers = {12, 45, 85};
+  TrackletIds expected_outliers = {TrackletId(12), TrackletId(45),
+                                   TrackletId(85)};
   TrackletIds outliers;
   determineOutlierIds(inliers, tracklets, outliers);
   EXPECT_EQ(expected_outliers, outliers);
 }
 
 TEST(VisionTools, determineOutlierIdsNoSubset) {
-  TrackletIds tracklets = {12, 45, 1, 85, 3, 100};
-  TrackletIds inliers = {12, 45, 1, 85, 3, 100};
+  TrackletIds tracklets = {TrackletId(12), TrackletId(45), TrackletId(1),
+                           TrackletId(85), TrackletId(3),  TrackletId(100)};
+  TrackletIds inliers = {TrackletId(12), TrackletId(45), TrackletId(1),
+                         TrackletId(85), TrackletId(3),  TrackletId(100)};
 
-  TrackletIds outliers = {4, 5, 6};  // also add a test that outliers is cleared
+  TrackletIds outliers = {
+      TrackletId(4), TrackletId(5),
+      TrackletId(6)};  // also add a test that outliers is cleared
   determineOutlierIds(inliers, tracklets, outliers);
   EXPECT_TRUE(outliers.empty());
 }
@@ -184,7 +191,7 @@ bool findObjectContoursAndBoundingBoxes(
 
   for (size_t i = 0; i < object_ids.size(); ++i) {
     CHECK_LE(object_ids[i], 255);
-    object_to_index[object_ids[i]] = static_cast<int>(i);
+    object_to_index[static_cast<size_t>(object_ids[i])] = static_cast<int>(i);
   }
 
   // --------------------------------------------------------------------------
@@ -210,16 +217,20 @@ bool findObjectContoursAndBoundingBoxes(
     for (int x = 0; x < mask.cols; ++x) {
       const uint8_t object_id = row[x];
 
-      const int object_index = object_to_index[object_id];
+      const int object_index = object_to_index[static_cast<size_t>(object_id)];
 
       if (object_index < 0) {
         continue;
       }
 
-      min_x[object_id] = std::min(min_x[object_id], x);
-      min_y[object_id] = std::min(min_y[object_id], y);
-      max_x[object_id] = std::max(max_x[object_id], x);
-      max_y[object_id] = std::max(max_y[object_id], y);
+      min_x[static_cast<size_t>(object_id)] =
+          std::min(min_x[static_cast<size_t>(object_id)], x);
+      min_y[static_cast<size_t>(object_id)] =
+          std::min(min_y[static_cast<size_t>(object_id)], y);
+      max_x[static_cast<size_t>(object_id)] =
+          std::max(max_x[static_cast<size_t>(object_id)], x);
+      max_y[static_cast<size_t>(object_id)] =
+          std::max(max_y[static_cast<size_t>(object_id)], y);
     }
   }
 
@@ -236,16 +247,20 @@ bool findObjectContoursAndBoundingBoxes(
 
     for (int x = 0; x < mask.cols; ++x) {
       const uint8_t object_id = row[x];
-      const int object_index = object_to_index[object_id];
+      const int object_index = object_to_index[static_cast<size_t>(object_id)];
 
       if (object_index < 0) {
         continue;
       }
 
-      min_x[object_id] = std::min(min_x[object_id], x);
-      min_y[object_id] = std::min(min_y[object_id], y);
-      max_x[object_id] = std::max(max_x[object_id], x);
-      max_y[object_id] = std::max(max_y[object_id], y);
+      min_x[static_cast<size_t>(object_id)] =
+          std::min(min_x[static_cast<size_t>(object_id)], x);
+      min_y[static_cast<size_t>(object_id)] =
+          std::min(min_y[static_cast<size_t>(object_id)], y);
+      max_x[static_cast<size_t>(object_id)] =
+          std::max(max_x[static_cast<size_t>(object_id)], x);
+      max_y[static_cast<size_t>(object_id)] =
+          std::max(max_y[static_cast<size_t>(object_id)], y);
 
       // bbox update
     }
@@ -274,7 +289,7 @@ bool findObjectContoursAndBoundingBoxes(
 
     CHECK_LE(object_id, 255);
 
-    if (max_x[object_id] < 0) {
+    if (max_x[static_cast<size_t>(object_id)] < 0) {
       std::cout << "Object " << static_cast<int>(object_id)
                 << " | not present in mask\n";
       continue;
@@ -284,12 +299,14 @@ bool findObjectContoursAndBoundingBoxes(
     // Expand vertically by two pixels because the original implementation
     // applies a 1x5 dilation before findContours().
     // ------------------------------------------------------------------------
-    const int x0 = min_x[object_id];
-    const int x1 = max_x[object_id] + 1;
+    const int x0 = min_x[static_cast<size_t>(object_id)];
+    const int x1 = max_x[static_cast<size_t>(object_id)] + 1;
 
-    const int y0 = std::max(0, min_y[object_id] - contour_padding);
+    const int y0 =
+        std::max(0, min_y[static_cast<size_t>(object_id)] - contour_padding);
 
-    const int y1 = std::min(mask.rows, max_y[object_id] + 1 + contour_padding);
+    const int y1 = std::min(
+        mask.rows, max_y[static_cast<size_t>(object_id)] + 1 + contour_padding);
 
     const cv::Rect roi(x0, y0, x1 - x0, y1 - y0);
 
@@ -300,7 +317,8 @@ bool findObjectContoursAndBoundingBoxes(
 
     cv::Mat object_mask;
 
-    cv::compare(mask(roi), object_id, object_mask, cv::CMP_EQ);
+    cv::compare(mask(roi), static_cast<int>(object_id), object_mask,
+                cv::CMP_EQ);
 
     const auto compare_end = std::chrono::steady_clock::now();
 
@@ -488,7 +506,7 @@ TEST(ObjectContours, CustomContoursAndBoundingBoxes) {
   ObjectIds object_ids;
 
   for (uint8_t object_id = 1; object_id <= num_objects; ++object_id) {
-    object_ids.push_back(object_id);
+    object_ids.push_back(ObjectId(object_id));
   }
 
   // ---------------------------------------------------------------------------
@@ -520,7 +538,7 @@ TEST(ObjectContours, CustomContoursAndBoundingBoxes) {
 
   for (size_t object_index = 0; object_index < object_ids.size();
        ++object_index) {
-    const uint8_t object_id = object_ids[object_index];
+    const uint8_t object_id = static_cast<uint8_t>(object_ids[object_index]);
 
     int min_x = mask.cols;
     int min_y = mask.rows;
@@ -567,7 +585,7 @@ TEST(ObjectContours, CustomContoursAndBoundingBoxes) {
 
   for (size_t object_index = 0; object_index < object_ids.size();
        ++object_index) {
-    const uint8_t object_id = object_ids[object_index];
+    const uint8_t object_id = static_cast<uint8_t>(object_ids[object_index]);
 
     const cv::Rect bbox = reference_bounding_boxes[object_index];
 
@@ -582,7 +600,8 @@ TEST(ObjectContours, CustomContoursAndBoundingBoxes) {
 
     cv::Mat object_mask;
 
-    cv::compare(mask(roi), object_id, object_mask, cv::CMP_EQ);
+    cv::compare(mask(roi), static_cast<int>(object_id), object_mask,
+                cv::CMP_EQ);
 
     cv::Mat dilated_object_mask;
 
@@ -609,7 +628,7 @@ TEST(ObjectContours, CustomContoursAndBoundingBoxes) {
 
   for (size_t object_index = 0; object_index < object_ids.size();
        ++object_index) {
-    const uint8_t object_id = object_ids[object_index];
+    const uint8_t object_id = static_cast<uint8_t>(object_ids[object_index]);
 
     // ASSERT_EQ(
     //     custom_bounding_boxes[object_index],
@@ -652,7 +671,8 @@ TEST(ObjectContours, CustomContoursAndBoundingBoxes) {
 
   cv::Mat thicc_boarder = cv::Mat::zeros(mask.size(), CV_8UC1);
 
-  for (const uint8_t object_id : object_ids) {
+  for (const ObjectId j : object_ids) {
+    const uint8_t object_id = static_cast<uint8_t>(j);
     cv::Mat object_mask;
 
     cv::compare(mask, object_id, object_mask, cv::CMP_EQ);
@@ -703,13 +723,17 @@ TEST(ObjectContours, CustomContoursAndBoundingBoxes) {
         continue;
       }
 
-      min_x[object_id] = std::min(min_x[object_id], x);
+      min_x[static_cast<size_t>(object_id)] =
+          std::min(min_x[static_cast<size_t>(object_id)], x);
 
-      min_y[object_id] = std::min(min_y[object_id], y);
+      min_y[static_cast<size_t>(object_id)] =
+          std::min(min_y[static_cast<size_t>(object_id)], y);
 
-      max_x[object_id] = std::max(max_x[object_id], x);
+      max_x[static_cast<size_t>(object_id)] =
+          std::max(max_x[static_cast<size_t>(object_id)], x);
 
-      max_y[object_id] = std::max(max_y[object_id], y);
+      max_y[static_cast<size_t>(object_id)] =
+          std::max(max_y[static_cast<size_t>(object_id)], y);
     }
   }
 
@@ -717,9 +741,9 @@ TEST(ObjectContours, CustomContoursAndBoundingBoxes) {
 
   for (size_t object_index = 0; object_index < object_ids.size();
        ++object_index) {
-    const uint8_t object_id = object_ids[object_index];
+    const uint8_t object_id = static_cast<uint8_t>(object_ids[object_index]);
 
-    if (max_x[object_id] < 0) {
+    if (max_x[static_cast<size_t>(object_id)] < 0) {
       // The object disappeared completely after erosion.
       reference_inner_bounding_boxes[object_index] = cv::Rect();
 
@@ -727,9 +751,12 @@ TEST(ObjectContours, CustomContoursAndBoundingBoxes) {
     }
 
     reference_inner_bounding_boxes[object_index] =
-        cv::Rect(min_x[object_id], min_y[object_id],
-                 max_x[object_id] - min_x[object_id] + 1,
-                 max_y[object_id] - min_y[object_id] + 1);
+        cv::Rect(min_x[static_cast<size_t>(object_id)],
+                 min_y[static_cast<size_t>(object_id)],
+                 max_x[static_cast<size_t>(object_id)] -
+                     min_x[static_cast<size_t>(object_id)] + 1,
+                 max_y[static_cast<size_t>(object_id)] -
+                     min_y[static_cast<size_t>(object_id)] + 1);
   }
 
   // ---------------------------------------------------------------------------
@@ -738,7 +765,7 @@ TEST(ObjectContours, CustomContoursAndBoundingBoxes) {
 
   for (size_t object_index = 0; object_index < object_ids.size();
        ++object_index) {
-    const uint8_t object_id = object_ids[object_index];
+    const uint8_t object_id = static_cast<uint8_t>(object_ids[object_index]);
 
     const cv::Rect& bbox = reference_inner_bounding_boxes[object_index];
 
@@ -780,7 +807,7 @@ TEST(ObjectContours, CustomContoursAndBoundingBoxes) {
 
   for (size_t object_index = 0; object_index < object_ids.size();
        ++object_index) {
-    const uint8_t object_id = object_ids[object_index];
+    const uint8_t object_id = static_cast<uint8_t>(object_ids[object_index]);
 
     const cv::Scalar colour = colours[object_index];
 
@@ -832,7 +859,7 @@ TEST(ObjectContours, CustomContoursAndBoundingBoxes) {
 
   for (size_t object_index = 0; object_index < object_ids.size();
        ++object_index) {
-    const uint8_t object_id = object_ids[object_index];
+    const uint8_t object_id = static_cast<uint8_t>(object_ids[object_index]);
 
     const cv::Scalar colour = colours[object_index];
 
@@ -908,7 +935,7 @@ TEST(ObjectBoundingBoxes, Profile) {
     const int radius_y = rng.uniform(20, 70);
     const int num_parts = rng.uniform(2, 6);
 
-    object_ids.push_back(object_id);
+    object_ids.push_back(ObjectId(object_id));
 
     for (int i = 0; i < num_parts; ++i) {
       const cv::Point offset(rng.uniform(-radius_x / 2, radius_x / 2),

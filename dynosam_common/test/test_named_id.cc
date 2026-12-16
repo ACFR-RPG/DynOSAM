@@ -78,6 +78,23 @@ TEST(NamedId, ConversionToAndFromTIsExplicit) {
   SUCCEED();
 }
 
+TEST(NamedId, ExplicitCastToAnyArithmeticType) {
+  // explicit cast to any arithmetic type, as static_cast from T
+  static_assert(std::is_constructible_v<double, FrameIdT>);
+  static_assert(std::is_constructible_v<int, FrameIdT>);
+  static_assert(std::is_constructible_v<std::uint64_t, ObjectIdT>);
+  static_assert(!std::is_convertible_v<FrameIdT, double>);
+  static_assert(!std::is_convertible_v<ObjectIdT, std::uint64_t>);
+  // ...but not to bool (no "if (id)") and not to another NamedId
+  static_assert(!std::is_constructible_v<bool, FrameIdT>);
+  static_assert(!std::is_constructible_v<ObjectIdT, FrameIdT>);
+  static_assert(!std::is_constructible_v<FrameIdT, MeterT>);
+  EXPECT_DOUBLE_EQ(static_cast<double>(FrameIdT(7)), 7.0);
+  EXPECT_EQ(static_cast<int>(FrameIdT(7)), 7);
+  EXPECT_EQ(static_cast<std::uint64_t>(ObjectIdT(3)), 3u);
+  EXPECT_EQ(static_cast<int>(MeterT(2.7)), 2);  // as static_cast<int>(2.7)
+}
+
 TEST(NamedId, AssignableFromSameType) {
   static_assert(std::is_copy_assignable_v<FrameIdT>);
   static_assert(std::is_move_assignable_v<FrameIdT>);
@@ -163,6 +180,37 @@ TEST(NamedId, ArithmeticWithRawValueKeepsType) {
   EXPECT_EQ(k * 3, FrameIdT(30));
   EXPECT_EQ(3 * k, FrameIdT(30));
   EXPECT_EQ(k / 2, FrameIdT(5));
+}
+
+TEST(NamedId, NumericLimitsForwardToUnderlyingType) {
+  // without the specialisation these would compile and return 0
+  static_assert(std::numeric_limits<FrameIdT>::is_specialized);
+  static_assert(std::numeric_limits<FrameIdT>::max() ==
+                FrameIdT(std::numeric_limits<std::size_t>::max()));
+  static_assert(std::numeric_limits<ObjectIdT>::min() ==
+                ObjectIdT(std::numeric_limits<int>::min()));
+  static_assert(
+      std::is_same_v<decltype(std::numeric_limits<FrameIdT>::max()), FrameIdT>);
+  static_assert(!std::numeric_limits<FrameIdT>::is_signed);
+  static_assert(std::numeric_limits<ObjectIdT>::is_signed);
+  SUCCEED();
+}
+
+TEST(NamedId, NoFloatingPointArithmeticOnIntegerIds) {
+  // k * 0.1 would truncate 0.1 to 0: does not compile, cast the id instead
+  static_assert(!can_add<FrameIdT, double>::value);
+  static_assert(!can_compare_lt<FrameIdT, double>::value);
+  static_assert(!can_compare_eq<double, ObjectIdT>::value);
+  // integer numbers of other types are fine (converted to T, as before)
+  static_assert(can_add<FrameIdT, int>::value);
+  static_assert(can_compare_lt<FrameIdT, long>::value);
+  // floating point ids take any number
+  static_assert(can_add<MeterT, int>::value);
+  static_assert(can_add<MeterT, float>::value);
+  // bool is not a number here
+  static_assert(!can_add<FrameIdT, bool>::value);
+  EXPECT_DOUBLE_EQ(static_cast<double>(FrameIdT(3)) * 0.1, 0.30000000000000004);
+  EXPECT_DOUBLE_EQ(static_cast<double>(MeterT(3.0) * 2), 6.0);
 }
 
 TEST(NamedId, CompoundAssignment) {

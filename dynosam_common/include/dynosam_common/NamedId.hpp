@@ -11,7 +11,9 @@
 
 #include <cstddef>
 #include <functional>
+#include <limits>
 #include <ostream>
+#include <string>
 #include <type_traits>
 
 namespace dyno {
@@ -27,12 +29,14 @@ namespace dyno {
  *
  *   using FrameId = NamedId<struct FrameIdTag, std::size_t>;
  *
- * Conversion to and from the underlying type is explicit in both directions:
+ * Conversion to and from numbers is explicit in both directions:
  *
  *   FrameId k(3);                        // from T: explicit constructor
- *   std::size_t i = static_cast<std::size_t>(k);  // to T: explicit cast
+ *   std::size_t i = static_cast<std::size_t>(k);  // out: explicit cast to
+ *   double d = static_cast<double>(k);             // any arithmetic type
+ *                                                  // (not bool)
  *
- * Arithmetic with the same NamedId or with a raw T keeps the NamedId type
+ * Arithmetic with the same NamedId or with a raw number keeps the NamedId type
  * (k + 1 and k - 1 are FrameIds), except the difference of two NamedIds,
  * which is a raw T (k - j is a number of frames, not a frame). Comparisons with
  * the same NamedId or with a raw T are allowed (k < 4); comparisons with
@@ -52,6 +56,17 @@ template <typename Tag, typename T>
 class NamedId {
   static_assert(std::is_arithmetic_v<T>,
                 "NamedId: the underlying type must be arithmetic");
+
+  /// Raw numbers accepted in arithmetic and comparisons: any arithmetic type
+  /// except bool, and no floating point when T is an integer (k * 0.1 would
+  /// silently truncate 0.1 to 0: cast the id instead,
+  /// static_cast<double>(k) * 0.1)
+  template <typename U>
+  static constexpr bool kIsRawNumber =
+      std::is_arithmetic_v<U> && !std::is_same_v<U, bool> &&
+      !(std::is_floating_point_v<U> && std::is_integral_v<T>);
+  template <typename U>
+  using EnableRaw = std::enable_if_t<kIsRawNumber<U>>;
 
  public:
   using value_type = T;
@@ -73,8 +88,15 @@ class NamedId {
                             !std::is_same_v<std::decay_t<U>, NamedId>>>
   NamedId& operator=(U&&) = delete;
 
-  /// @brief The underlying value, by value
-  constexpr explicit operator T() const noexcept { return value_; }
+  /// @brief The value as any arithmetic type, by value; explicit only
+  /// (static_cast<double>(k) is static_cast<double>(static_cast<T>(k))).
+  /// Not bool: ids have no "truthiness" (frame 0 and the background object
+  /// are real values), so if (k) does not compile
+  template <typename U, typename = std::enable_if_t<std::is_arithmetic_v<U> &&
+                                                    !std::is_same_v<U, bool>>>
+  constexpr explicit operator U() const noexcept {
+    return static_cast<U>(value_);
+  }
 
   // ---- arithmetic with the same NamedId ----
   constexpr NamedId operator+(NamedId other) const noexcept {
@@ -97,25 +119,32 @@ class NamedId {
     return *this;
   }
 
-  // ---- arithmetic with a raw T (the result keeps the NamedId type) ----
-  constexpr NamedId operator+(T value) const noexcept {
-    return NamedId(value_ + value);
+  // ---- arithmetic with a raw number (the result keeps the NamedId type) --
+  // The number is converted to T first, as when T itself was used
+  template <typename U, typename = EnableRaw<U>>
+  constexpr NamedId operator+(U value) const noexcept {
+    return NamedId(value_ + static_cast<T>(value));
   }
-  constexpr NamedId operator-(T value) const noexcept {
-    return NamedId(value_ - value);
+  template <typename U, typename = EnableRaw<U>>
+  constexpr NamedId operator-(U value) const noexcept {
+    return NamedId(value_ - static_cast<T>(value));
   }
-  constexpr NamedId operator*(T value) const noexcept {
-    return NamedId(value_ * value);
+  template <typename U, typename = EnableRaw<U>>
+  constexpr NamedId operator*(U value) const noexcept {
+    return NamedId(value_ * static_cast<T>(value));
   }
-  constexpr NamedId operator/(T value) const noexcept {
-    return NamedId(value_ / value);
+  template <typename U, typename = EnableRaw<U>>
+  constexpr NamedId operator/(U value) const noexcept {
+    return NamedId(value_ / static_cast<T>(value));
   }
-  constexpr NamedId& operator+=(T value) noexcept {
-    value_ += value;
+  template <typename U, typename = EnableRaw<U>>
+  constexpr NamedId& operator+=(U value) noexcept {
+    value_ += static_cast<T>(value);
     return *this;
   }
-  constexpr NamedId& operator-=(T value) noexcept {
-    value_ -= value;
+  template <typename U, typename = EnableRaw<U>>
+  constexpr NamedId& operator-=(U value) noexcept {
+    value_ -= static_cast<T>(value);
     return *this;
   }
 
@@ -159,36 +188,66 @@ class NamedId {
     return value_ >= other.value_;
   }
 
-  // ---- comparison with a raw T (both orders) ----
-  friend constexpr bool operator==(NamedId a, T b) noexcept {
-    return a.value_ == b;
+  // ---- comparison with a raw number (both orders, converted to T) ----
+  template <typename U, typename = EnableRaw<U>>
+  friend constexpr bool operator==(NamedId a, U b) noexcept {
+    return a.value_ == static_cast<T>(b);
   }
-  friend constexpr bool operator!=(NamedId a, T b) noexcept {
-    return a.value_ != b;
+  template <typename U, typename = EnableRaw<U>>
+  friend constexpr bool operator!=(NamedId a, U b) noexcept {
+    return a.value_ != static_cast<T>(b);
   }
-  friend constexpr bool operator<(NamedId a, T b) noexcept {
-    return a.value_ < b;
+  template <typename U, typename = EnableRaw<U>>
+  friend constexpr bool operator<(NamedId a, U b) noexcept {
+    return a.value_ < static_cast<T>(b);
   }
-  friend constexpr bool operator<=(NamedId a, T b) noexcept {
-    return a.value_ <= b;
+  template <typename U, typename = EnableRaw<U>>
+  friend constexpr bool operator<=(NamedId a, U b) noexcept {
+    return a.value_ <= static_cast<T>(b);
   }
-  friend constexpr bool operator>(NamedId a, T b) noexcept {
-    return a.value_ > b;
+  template <typename U, typename = EnableRaw<U>>
+  friend constexpr bool operator>(NamedId a, U b) noexcept {
+    return a.value_ > static_cast<T>(b);
   }
-  friend constexpr bool operator>=(NamedId a, T b) noexcept {
-    return a.value_ >= b;
+  template <typename U, typename = EnableRaw<U>>
+  friend constexpr bool operator>=(NamedId a, U b) noexcept {
+    return a.value_ >= static_cast<T>(b);
   }
-  friend constexpr bool operator==(T a, NamedId b) noexcept { return b == a; }
-  friend constexpr bool operator!=(T a, NamedId b) noexcept { return b != a; }
-  friend constexpr bool operator<(T a, NamedId b) noexcept { return b > a; }
-  friend constexpr bool operator<=(T a, NamedId b) noexcept { return b >= a; }
-  friend constexpr bool operator>(T a, NamedId b) noexcept { return b < a; }
-  friend constexpr bool operator>=(T a, NamedId b) noexcept { return b <= a; }
+  template <typename U, typename = EnableRaw<U>>
+  friend constexpr bool operator==(U a, NamedId b) noexcept {
+    return b == a;
+  }
+  template <typename U, typename = EnableRaw<U>>
+  friend constexpr bool operator!=(U a, NamedId b) noexcept {
+    return b != a;
+  }
+  template <typename U, typename = EnableRaw<U>>
+  friend constexpr bool operator<(U a, NamedId b) noexcept {
+    return b > a;
+  }
+  template <typename U, typename = EnableRaw<U>>
+  friend constexpr bool operator<=(U a, NamedId b) noexcept {
+    return b >= a;
+  }
+  template <typename U, typename = EnableRaw<U>>
+  friend constexpr bool operator>(U a, NamedId b) noexcept {
+    return b < a;
+  }
+  template <typename U, typename = EnableRaw<U>>
+  friend constexpr bool operator>=(U a, NamedId b) noexcept {
+    return b <= a;
+  }
 
-  /// @brief raw T + NamedId (NamedId + T is a member)
-  friend constexpr NamedId operator+(T a, NamedId b) noexcept { return b + a; }
-  /// @brief raw T * NamedId
-  friend constexpr NamedId operator*(T a, NamedId b) noexcept { return b * a; }
+  /// @brief raw number + NamedId (NamedId + number is a member)
+  template <typename U, typename = EnableRaw<U>>
+  friend constexpr NamedId operator+(U a, NamedId b) noexcept {
+    return b + a;
+  }
+  /// @brief raw number * NamedId
+  template <typename U, typename = EnableRaw<U>>
+  friend constexpr NamedId operator*(U a, NamedId b) noexcept {
+    return b * a;
+  }
 
   /// @brief Streams the underlying value only
   friend std::ostream& operator<<(std::ostream& os, NamedId id) {
@@ -205,6 +264,21 @@ class NamedId {
   T value_{};
 };
 
+/// @brief True for any NamedId type
+template <typename U>
+struct is_named_id : std::false_type {};
+template <typename Tag, typename T>
+struct is_named_id<NamedId<Tag, T>> : std::true_type {};
+template <typename U>
+inline constexpr bool is_named_id_v = is_named_id<U>::value;
+
+/// @brief dyno::to_string overload: the underlying value as std::to_string
+/// prints it (std::to_string cannot be overloaded for our types)
+template <typename Tag, typename T>
+std::string to_string(NamedId<Tag, T> id) {
+  return std::to_string(static_cast<T>(id));
+}
+
 }  // namespace dyno
 
 namespace std {
@@ -213,6 +287,30 @@ template <typename Tag, typename T>
 struct hash<dyno::NamedId<Tag, T>> {
   size_t operator()(dyno::NamedId<Tag, T> id) const noexcept {
     return hash<T>{}(static_cast<T>(id));
+  }
+};
+
+/// std::numeric_limits forwarded to the underlying type, as the id type.
+/// Without this, numeric_limits<FrameId>::max() would compile and silently
+/// return FrameId() (0), the primary template's value for class types
+template <typename Tag, typename T>
+class numeric_limits<dyno::NamedId<Tag, T>> : public numeric_limits<T> {
+  using Id = dyno::NamedId<Tag, T>;
+
+ public:
+  static constexpr Id min() noexcept { return Id(numeric_limits<T>::min()); }
+  static constexpr Id max() noexcept { return Id(numeric_limits<T>::max()); }
+  static constexpr Id lowest() noexcept {
+    return Id(numeric_limits<T>::lowest());
+  }
+  static constexpr Id epsilon() noexcept {
+    return Id(numeric_limits<T>::epsilon());
+  }
+  static constexpr Id quiet_NaN() noexcept {
+    return Id(numeric_limits<T>::quiet_NaN());
+  }
+  static constexpr Id infinity() noexcept {
+    return Id(numeric_limits<T>::infinity());
   }
 };
 }  // namespace std

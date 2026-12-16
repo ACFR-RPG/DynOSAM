@@ -92,7 +92,7 @@ class PoseChangeVIFrontendFAST : public VIFrontend {
   /// @param frame_id
   /// @param object_id
   /// @return
-  FrameFast& allocateFrame(FrameId frame_id, ObjectId object_id = 0) {
+  FrameFast& allocateFrame(FrameId frame_id, ObjectId object_id = ObjectId(0)) {
     if (object_id == background_label) {
       return static_cast<FrameFast&>(vi_frames_[frame_id]);
     } else {

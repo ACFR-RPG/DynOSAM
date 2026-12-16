@@ -112,7 +112,7 @@ class ProjectAriaAllLoader {
 
     // relabel masks from 1 to N
     static gtsam::FastMap<ObjectId, ObjectId> relabelled;
-    static ObjectId current_max_label = 1u;
+    static ObjectId current_max_label = ObjectId(1);
 
     cv::Mat mask;
     utils::loadMask(instance_masks_image_paths_.at(idx), mask);
@@ -361,7 +361,7 @@ ProjectARIADataLoader::ProjectARIADataLoader(const fs::path& dataset_path)
                       cv::Mat instance_mask, std::optional<cv::Mat> right_rgb
                       /**GroundTruthInputPacket gt_object_pose_gt**/) -> bool {
     // CHECK_EQ(timestamp, gt_object_pose_gt.timestamp_);
-    ImageContainer image_container(frame_id, timestamp);
+    ImageContainer image_container(FrameId(frame_id), timestamp);
     image_container.rgb(rgb)
         .depth(depth)
         .opticalFlow(optical_flow)

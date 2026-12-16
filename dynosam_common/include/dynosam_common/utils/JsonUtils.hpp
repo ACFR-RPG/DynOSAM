@@ -70,6 +70,18 @@ namespace nlohmann {
  *
  * @tparam T
  */
+/// @brief dyno::NamedId (FrameId, ObjectId, TrackletId...) as its plain
+/// underlying number, so files are unchanged by the strong id types
+template <typename Tag, typename T>
+struct adl_serializer<dyno::NamedId<Tag, T>> {
+  static void to_json(json& j, const dyno::NamedId<Tag, T>& id) {
+    j = static_cast<T>(id);
+  }
+  static void from_json(const json& j, dyno::NamedId<Tag, T>& id) {
+    id = dyno::NamedId<Tag, T>(j.template get<T>());
+  }
+};
+
 template <typename T>
 struct adl_serializer<std::optional<T>> {
   static void to_json(json& j, const std::optional<T>& opt) {
@@ -244,7 +256,9 @@ struct StringMapConverter : public StringMapConverterBase<KEY, VALUE> {
       const Stdmap_with_allocator_KEY& typed_map) {
     Stdmap_with_allocator_STRING string_map;
     for (const auto& [key, value] : typed_map) {
-      string_map[std::to_string(key)] = value;
+      // std::to_string for numbers, dyno::to_string for strong ids (NamedId)
+      using std::to_string;
+      string_map[to_string(key)] = value;
     }
     return string_map;
   }
@@ -255,7 +269,11 @@ struct StringMapConverter : public StringMapConverterBase<KEY, VALUE> {
     for (const auto& [string_key, value] : string_map) {
       KEY key;
 
-      if constexpr (std::is_integral_v<KEY>) {
+      if constexpr (dyno::is_named_id_v<KEY>) {
+        // strong ids are written as their number
+        key =
+            KEY(static_cast<typename KEY::value_type>(std::stoll(string_key)));
+      } else if constexpr (std::is_integral_v<KEY>) {
         key = static_cast<KEY>(std::stoll(string_key));
       } else if constexpr (std::is_floating_point_v<KEY>) {
         key = static_cast<KEY>(std::stod(string_key));

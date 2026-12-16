@@ -96,7 +96,7 @@ std::pair<bool, const uint8_t*> ViFrame::getDescriptorByIndex(Index idx) const {
 bool DoFrame::getBinaryObjectMask(cv::Mat& mask) const {
   cv::Mat object_mask;
   if (getObjectMask(object_mask)) {
-    mask = object_mask == getObjectId();
+    mask = object_mask == static_cast<int>(getObjectId());
     return true;
   }
   return false;

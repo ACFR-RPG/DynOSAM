@@ -18,9 +18,9 @@ void VIFrontendLogger::logTrackingLengthHistogram(const Frame::Ptr frame) {
   // properly construct nested maps
   json per_object_hist;
   for (const auto& [object_id, hist] : histograms) {
-    per_object_hist[std::to_string(object_id)] = hist;
+    per_object_hist[dyno::to_string(object_id)] = hist;
   }
-  tracklet_length_json_[std::to_string(frame->getFrameId())] = per_object_hist;
+  tracklet_length_json_[dyno::to_string(frame->getFrameId())] = per_object_hist;
 }
 
 VIFrontendLogger::~VIFrontendLogger() {

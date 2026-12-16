@@ -97,7 +97,7 @@ HybridObjectMotionSRIF::HybridObjectMotionSRIF(
 
 HybridObjectMotionSRIF::~HybridObjectMotionSRIF() {
   const std::string file_out =
-      "hybrid_srif_j_" + std::to_string(object_id_) + ".csv";
+      "hybrid_srif_j_" + dyno::to_string(object_id_) + ".csv";
   OfstreamWrapper::WriteOutCsvWriter(logger_, file_out);
 }
 

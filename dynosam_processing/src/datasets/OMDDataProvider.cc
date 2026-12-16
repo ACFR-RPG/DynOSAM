@@ -656,7 +656,7 @@ namespace dyno {
 //         //assumes we get one for every frame!!!!?
 //         gtsam::Pose3 initial_pose = gtsam::Pose3::Identity();
 //         bool set_initial_pose = false;
-//         FrameId previous_frame = 0;
+//         FrameId previous_frame = FrameId(0);
 //         for(auto& [frame_id, gt_packet] : ground_truth_packets) {
 //             vicon_timestamps.push_back(gt_packet.timestamp_);
 
@@ -1190,8 +1190,8 @@ class OMDOldAllLoader {
             ObjPose_tmp[6] >> ObjPose_tmp[7];
 
         ObjectPoseGT object_pose;
-        object_pose.frame_id_ = static_cast<size_t>(ObjPose_tmp[0]);
-        object_pose.object_id_ = static_cast<size_t>(ObjPose_tmp[1]);
+        object_pose.frame_id_ = FrameId(static_cast<size_t>(ObjPose_tmp[0]));
+        object_pose.object_id_ = ObjectId(static_cast<size_t>(ObjPose_tmp[1]));
 
         const auto frame_id = object_pose.frame_id_;
 
@@ -1280,7 +1280,7 @@ class OMDOldAllLoader {
     // organise gt poses into vector of arrays
     std::vector<std::vector<size_t>> vObjPoseID(rgb_file_names_.size());
     for (size_t i = 0; i < vObjPoseGT_.size(); ++i) {
-      size_t f_id = vObjPoseGT_[i].frame_id_;
+      const size_t f_id = static_cast<size_t>(vObjPoseGT_[i].frame_id_);
       if (f_id >= rgb_file_names_.size()) {
         break;
       }
@@ -1293,7 +1293,7 @@ class OMDOldAllLoader {
       Timestamp timestamp = timestamps_[frame_id];
       GroundTruthInputPacket gt_packet;
       gt_packet.timestamp_ = timestamp;
-      gt_packet.frame_id_ = frame_id;
+      gt_packet.frame_id_ = FrameId(frame_id);
 
       auto original_camera_pose = vPoseGT_[frame_id];
       auto aligned_camera_pose = initial_pose.inverse() * original_camera_pose;
@@ -1446,7 +1446,7 @@ OMDDataLoader::OMDDataLoader(const fs::path& dataset_path)
     //         ImageWrapper<ImageType::MotionMask>(instance_mask));
     // CHECK(image_container);
 
-    ImageContainer image_container(frame_id, timestamp);
+    ImageContainer image_container(FrameId(frame_id), timestamp);
     image_container.rgb(rgb)
         .depth(depth)
         .opticalFlow(optical_flow)

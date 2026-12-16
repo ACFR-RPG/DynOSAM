@@ -393,20 +393,21 @@ void DynamicSlamVisualizerRos::publishObjects(
 
       // Full trajectory path.
       std_msgs::msg::ColorRGBA colour_msg;
-      const dyno::Color object_colour = dyno::Color::uniqueId(object_id);
+      const dyno::Color object_colour = dyno::Color::uniqueObjectId(object_id);
       dyno::convert(object_colour, colour_msg);
 
       multi_object_odom_paths.paths.emplace_back();
       ObjectOdometryPath& path_per_segment =
           multi_object_odom_paths.paths.back();
       path_per_segment.colour = colour_msg;
-      path_per_segment.object_id = object_id;
+      path_per_segment.object_id =
+          static_cast<decltype(path_per_segment.object_id)>(object_id);
       path_per_segment.path_segment = 0;
       path_per_segment.header = multi_object_odom_paths.header;
 
       // dummy way of calculating object odom now -> just fill pose!
       const auto frame_link = reference_frames_.odom_frame;
-      const auto child_link = "object_" + std::to_string(object_id) + "_link";
+      const auto child_link = "object_" + dyno::to_string(object_id) + "_link";
 
       static constexpr int kShowLastNKeyframes = 10;
       static constexpr double kArrowScale = 0.4;
@@ -436,8 +437,10 @@ void DynamicSlamVisualizerRos::publishObjects(
         dyno::ros::convertWithHeader(L_W_k, object_odom.odom, timestamp_k,
                                      frame_link, child_link);
 
-        object_odom.object_id = object_id;
-        object_odom.sequence = frame_id_k;
+        object_odom.object_id =
+            static_cast<decltype(object_odom.object_id)>(object_id);
+        object_odom.sequence =
+            static_cast<decltype(object_odom.sequence)>(frame_id_k);
 
         // fill object keyframes;
         dyno::DoKeyframeType keyframe_status;
@@ -489,7 +492,7 @@ void DynamicSlamVisualizerRos::publishMap(
     const dyno::ObjectId object_id = tracking_state.object_id;
 
     object_tracked.push_back(object_id);
-    colours[object_id] = dyno::Color::uniqueId(object_id);
+    colours[object_id] = dyno::Color::uniqueObjectId(object_id);
   }
   colours[dyno::background_label] = dyno::Color(0, 0, 0);
 

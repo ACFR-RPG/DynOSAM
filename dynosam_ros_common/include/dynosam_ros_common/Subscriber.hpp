@@ -180,7 +180,8 @@ class Subscriber : public DataReader {
   rclcpp::Subscription<ImuAdaptedType>::SharedPtr imu_sub_;
   std::mutex time_mutex_;  ///< Lock when accessing time
 
-  std::atomic<FrameId> driving_frame_id_{0};
+  //! Next frame id (as its number: std::atomic has no arithmetic for NamedId)
+  std::atomic<FrameId::value_type> driving_frame_id_{0};
 
   std::mutex images_received_mutex_;  ///< Lock when accessing buffer.
   std::vector<std::map<uint64_t, ImageMsgPtr>>

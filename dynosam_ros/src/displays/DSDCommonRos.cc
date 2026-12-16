@@ -208,11 +208,12 @@ void DynoStatePublisher::publishObjects(
 
     // Full trajectory path.
     std_msgs::msg::ColorRGBA colour_msg;
-    convert(Color::uniqueId(object_id), colour_msg);
+    convert(Color::uniqueObjectId(object_id), colour_msg);
 
     ObjectOdometryPath path_per_segment;
     path_per_segment.colour = colour_msg;
-    path_per_segment.object_id = object_id;
+    path_per_segment.object_id =
+        static_cast<decltype(path_per_segment.object_id)>(object_id);
     path_per_segment.path_segment = 0;
     path_per_segment.header = multi_object_odom_paths.header;
 
@@ -394,7 +395,7 @@ ObjectOdometry DynoStatePublisher::constructObjectOdometry(
 
   const auto reference_frames = sensor_rig_->getReferenceFrames();
   const auto frame_link = reference_frames.odom_frame;
-  const auto child_link = "object_" + std::to_string(object_id) + "_link";
+  const auto child_link = "object_" + dyno::to_string(object_id) + "_link";
 
   ObjectOdometry object_odom;
   ros::convertWithHeader(L_W_k, object_odom.odom, timestamp_k, frame_link,
@@ -419,8 +420,10 @@ ObjectOdometry DynoStatePublisher::constructObjectOdometry(
     dyno::convert(body_velocity, object_odom.odom.twist.twist);
   }
 
-  object_odom.object_id = object_id;
-  object_odom.sequence = frame_id_k;
+  object_odom.object_id =
+      static_cast<decltype(object_odom.object_id)>(object_id);
+  object_odom.sequence =
+      static_cast<decltype(object_odom.sequence)>(frame_id_k);
 
   return object_odom;
 }

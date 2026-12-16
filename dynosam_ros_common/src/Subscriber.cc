@@ -246,9 +246,8 @@ bool Subscriber::addImages(Timestamp timestamp,
   sensor_system_->calibrateDetphRig(depth_rig0, depth_rig1,
                                     depth_rig0_processed, depth_rig1_processed);
 
-  auto image_container =
-      std::make_shared<ImageContainer>(driving_frame_id_, timestamp);
-  driving_frame_id_++;
+  auto image_container = std::make_shared<ImageContainer>(
+      FrameId(driving_frame_id_.fetch_add(1)), timestamp);
 
   // for now only support rgb+depth/stereo
   // TODO: it would be MUCH better to map the image stream names to the names

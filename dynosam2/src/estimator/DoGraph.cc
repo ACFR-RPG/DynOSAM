@@ -11,6 +11,7 @@
 #include "dynosam_common/utils/TimingStats.hpp"
 #include "dynosam_opt/FactorGraphTools.hpp"
 #include "dynosam_opt/NonlinearOptimizer.hpp"
+#include "dynosam_opt/Symbols.hpp"
 #include "dynosam_opt/factors/HybridFormulationFactors.hpp"
 #include "dynosam_sensors/Camera.hpp"
 #include "dynosam_sensors/RGBDCamera.hpp"
@@ -608,7 +609,7 @@ void DoGraphEstimator::optimize(dyno::FrameId frame_id,
   size_t frames_used{0};
   for (dyno::FrameId frame_id : frames_to_use) {
     CHECK(stateExists(frame_id)) << frame_id;
-    const gtsam::Symbol motion_sym('H', frame_id);
+    const gtsam::Symbol motion_sym = dyno::IdSymbol('H', frame_id);
 
     const gtsam::Pose3& X_W_k = X_W_k_poses.at(frame_id);
     // Each frame appears once in frames_to_try.
@@ -629,7 +630,7 @@ void DoGraphEstimator::optimize(dyno::FrameId frame_id,
       model = dyno::factor_graph_tools::robustifyCauchy(cauchy_k_, model);
 
       // Insert each landmark variable only once.
-      const gtsam::Symbol lmk_sym('l', tracklet_id);
+      const gtsam::Symbol lmk_sym = dyno::IdSymbol('l', tracklet_id);
       if (!values.exists(lmk_sym)) {
         values.insert(lmk_sym, lmk_L);
         tracklets_with_update.push_back(tracklet_id);
@@ -646,14 +647,14 @@ void DoGraphEstimator::optimize(dyno::FrameId frame_id,
 
   LOG(INFO) << "Motions effected: " << dyno::container_to_string(frames_to_use);
   // add prior on base frame
-  const gtsam::Symbol base_motion_sym('H', base);
+  const gtsam::Symbol base_motion_sym = dyno::IdSymbol('H', base);
   graph.addPrior<gtsam::Pose3>(
       base_motion_sym, gtsam::Pose3::Identity(),
       gtsam::noiseModel::Isotropic::Sigma(6u, 0.00001));
 
-  const gtsam::Symbol head_sym('H', head);
-  const gtsam::Symbol head_m1_sym('H', head - 1);
-  const gtsam::Symbol head_m2_sym('H', head - 2);
+  const gtsam::Symbol head_sym = dyno::IdSymbol('H', head);
+  const gtsam::Symbol head_m1_sym = dyno::IdSymbol('H', head - 1);
+  const gtsam::Symbol head_m2_sym = dyno::IdSymbol('H', head - 2);
 
   if (values.exists(head_sym) && values.exists(head_m1_sym) &&
       values.exists(head_m2_sym)) {
@@ -704,7 +705,7 @@ void DoGraphEstimator::optimize(dyno::FrameId frame_id,
     const gtsam::Pose3 H_W_KF_k_old = state.H_W_KF_k;
 
     const gtsam::Pose3 H_W_B_k_refined =
-        optimised_values.at<gtsam::Pose3>(gtsam::Symbol('H', k0));
+        optimised_values.at<gtsam::Pose3>(dyno::IdSymbol('H', k0));
     const gtsam::Pose3 L_W_k_refined = H_W_B_k_refined * L_W_B;
     const gtsam::Pose3 H_W_A_k_refined = H_W_B_k_refined * H_W_A_B.estimate();
 
@@ -718,7 +719,7 @@ void DoGraphEstimator::optimize(dyno::FrameId frame_id,
 
   for (dyno::TrackletId id : tracklets_with_update) {
     gtsam::Point3 lmk =
-        optimised_values.at<gtsam::Point3>(gtsam::Symbol('l', id));
+        optimised_values.at<gtsam::Point3>(dyno::IdSymbol('l', id));
     setLandmark(id, lmk);
   }
 }

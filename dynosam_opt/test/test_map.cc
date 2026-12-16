@@ -133,23 +133,23 @@ TEST(Map, basicAddOnlyStatic) {
   TrackletIds expected_tracklets;
   // 10 measurements with unique tracklets at frame 0
   for (size_t i = 0; i < 10; i++) {
-    measurements.push_back(
-        dyno_testing::makeStatusKeypointMeasurement(i, background_label, 0));
-    expected_tracklets.push_back(i);
+    measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+        TrackletId(i), background_label, FrameId(0)));
+    expected_tracklets.push_back(TrackletId(i));
   }
 
   Map2d::Ptr map = Map2d::create();
 
   map->updateObservations(measurements);
 
-  EXPECT_TRUE(map->frameExists(0));
-  EXPECT_FALSE(map->frameExists(1));
+  EXPECT_TRUE(map->frameExists(FrameId(0)));
+  EXPECT_FALSE(map->frameExists(FrameId(1)));
 
-  EXPECT_TRUE(map->landmarkExists(0));
-  EXPECT_TRUE(map->landmarkExists(9));
-  EXPECT_FALSE(map->landmarkExists(10));
+  EXPECT_TRUE(map->landmarkExists(TrackletId(0)));
+  EXPECT_TRUE(map->landmarkExists(TrackletId(9)));
+  EXPECT_FALSE(map->landmarkExists(TrackletId(10)));
 
-  EXPECT_EQ(dyno_testing::sorted(map->staticTrackletsByFrame(0)),
+  EXPECT_EQ(dyno_testing::sorted(map->staticTrackletsByFrame(FrameId(0))),
             dyno_testing::sorted(expected_tracklets));
 
   // expected tracklets in frame 0
@@ -159,11 +159,11 @@ TEST(Map, basicAddOnlyStatic) {
   // add another 5 points at frame 1
   measurements.clear();
   for (size_t i = 0; i < 5; i++) {
-    measurements.push_back(
-        dyno_testing::makeStatusKeypointMeasurement(i, background_label, 1));
+    measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+        TrackletId(i), background_label, FrameId(1)));
 
-    expected_tracklets.push_back(i);
-    expected_tracklets_f1.push_back(i);
+    expected_tracklets.push_back(TrackletId(i));
+    expected_tracklets_f1.push_back(TrackletId(i));
   }
 
   // apply update
@@ -172,22 +172,22 @@ TEST(Map, basicAddOnlyStatic) {
   // TODO: these are currently failing becuase tracklets are not expected to be
   // ordered!
 
-  EXPECT_EQ(dyno_testing::sorted(map->staticTrackletsByFrame(0)),
+  EXPECT_EQ(dyno_testing::sorted(map->staticTrackletsByFrame(FrameId(0))),
             dyno_testing::sorted(expected_tracklets_f0));
-  EXPECT_EQ(dyno_testing::sorted(map->staticTrackletsByFrame(1)),
+  EXPECT_EQ(dyno_testing::sorted(map->staticTrackletsByFrame(FrameId(1))),
             dyno_testing::sorted(expected_tracklets_f1));
 
   // check for frames in some landmarks
   // should be seen in frames 0 and 1
-  auto lmk1 = map->getLandmark(0);
+  auto lmk1 = map->getLandmark(TrackletId(0));
   std::vector<FrameId> lmk_1_seen_frames = lmk1->getSeenFrameIds();
-  std::vector<FrameId> lmk_1_seen_frames_expected = {0, 1};
+  std::vector<FrameId> lmk_1_seen_frames_expected = {FrameId(0), FrameId(1)};
   EXPECT_EQ(lmk_1_seen_frames, lmk_1_seen_frames_expected);
 
   // should be seen in frames 0
-  auto lmk6 = map->getLandmark(6);
+  auto lmk6 = map->getLandmark(TrackletId(6));
   std::vector<FrameId> lmk_6_seen_frames = lmk6->getSeenFrameIds();
-  std::vector<FrameId> lmk_6_seen_frames_expected = {0};
+  std::vector<FrameId> lmk_6_seen_frames_expected = {FrameId(0)};
   EXPECT_EQ(lmk_6_seen_frames, lmk_6_seen_frames_expected);
 
   // check that the frames here are the ones in the map
@@ -205,19 +205,24 @@ TEST(Map, setStaticOrdering) {
 
   StatusKeypointVector measurements;
   // frame 0
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(1, 0, 0));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(1), ObjectId(0), FrameId(0)));
   // frame 2
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(1, 0, 2));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(1), ObjectId(0), FrameId(2)));
   // frame 1
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(1, 0, 1));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(1), ObjectId(0), FrameId(1)));
   // frame 3
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(1, 0, 3));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(1), ObjectId(0), FrameId(3)));
   map->updateObservations(measurements);
 
-  auto lmk = map->getLandmark(1);
+  auto lmk = map->getLandmark(TrackletId(1));
   EXPECT_TRUE(lmk != nullptr);
 
-  FrameIds expected_frame_ids = {0, 1, 2, 3};
+  FrameIds expected_frame_ids = {FrameId(0), FrameId(1), FrameId(2),
+                                 FrameId(3)};
   EXPECT_EQ(lmk->getSeenFrameIds(), expected_frame_ids);
 
   EXPECT_EQ(lmk->getSeenFrameIds().front(), 0u);
@@ -229,36 +234,41 @@ TEST(Map, basicObjectAdd) {
   StatusKeypointVector measurements;
   // add two dynamic points on object 1 and frames 0 and 1
   // tracklet 0, object 1 frame 0
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 0));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(1), FrameId(0)));
   // tracklet 0, object 1 frame 1
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 1));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(1), FrameId(1)));
 
   map->updateObservations(measurements);
   EXPECT_EQ(map->numObjectsSeen(), 1u);
-  EXPECT_TRUE(map->objectExists(1));
+  EXPECT_TRUE(map->objectExists(ObjectId(1)));
 
-  auto object1 = map->getObject(1);
+  auto object1 = map->getObject(ObjectId(1));
   // object 1 should have 1 point seen at frames 0 and 1
-  EXPECT_EQ(object1->trackletIds(), TrackletIds{0});
+  EXPECT_EQ(object1->trackletIds(), TrackletIds{TrackletId(0)});
   EXPECT_EQ(object1->landmarks().size(), 1u);
 
   // now check that the frames also have these measurements
-  auto frame_0 = map->getFrame(0);
-  auto frame_1 = map->getFrame(1);
+  auto frame_0 = map->getFrame(FrameId(0));
+  auto frame_1 = map->getFrame(FrameId(1));
   EXPECT_TRUE(frame_0 != nullptr);
   EXPECT_TRUE(frame_1 != nullptr);
 
-  EXPECT_EQ(frame_0->dynamicLandmarks().collectKeys(), TrackletIds{0});
-  EXPECT_EQ(frame_1->dynamicLandmarks().collectKeys(), TrackletIds{0});
+  EXPECT_EQ(frame_0->dynamicLandmarks().collectKeys(),
+            TrackletIds{TrackletId(0)});
+  EXPECT_EQ(frame_1->dynamicLandmarks().collectKeys(),
+            TrackletIds{TrackletId(0)});
 
   // sanity check that there are no static points
   EXPECT_EQ(frame_0->staticLandmarks().size(), 0u);
   EXPECT_EQ(frame_1->staticLandmarks().size(), 0u);
 
   // check object id and seen frames
-  auto lmk_0 = map->getLandmark(0);
-  EXPECT_EQ(lmk_0->objectId(), 1);                        // object Id 1;
-  EXPECT_EQ(lmk_0->getSeenFrameIds(), FrameIds({0, 1}));  // seen frames
+  auto lmk_0 = map->getLandmark(TrackletId(0));
+  EXPECT_EQ(lmk_0->objectId(), 1);  // object Id 1;
+  EXPECT_EQ(lmk_0->getSeenFrameIds(),
+            FrameIds({FrameId(0), FrameId(1)}));  // seen frames
 
   // finally check that the landmark referred to by the frames are the same one
   // as getLandmark(0) this also implicitly tests FastMapNodeSet::find(index)
@@ -266,8 +276,8 @@ TEST(Map, basicObjectAdd) {
   auto frame_1_dynamic_lmks = frame_1->dynamicLandmarks();
 
   // look from the lmk with id 0
-  auto lmk_itr_frame_0 = frame_0_dynamic_lmks.find(0);
-  auto lmk_itr_frame_1 = frame_1_dynamic_lmks.find(0);
+  auto lmk_itr_frame_0 = frame_0_dynamic_lmks.find(TrackletId(0));
+  auto lmk_itr_frame_1 = frame_1_dynamic_lmks.find(TrackletId(0));
   // should not be at the end as we have this landmark
   EXPECT_FALSE(lmk_itr_frame_0 == frame_0_dynamic_lmks.end());
   EXPECT_FALSE(lmk_itr_frame_1 == frame_1_dynamic_lmks.end());
@@ -280,12 +290,12 @@ TEST(Map, basicObjectAdd) {
 TEST(Map, framesSeenDuplicates) {
   Map2d::Ptr map = Map2d::create();
   Map2d::SharedLandmarkNodeT landmark_node =
-      std::make_shared<Map2d::LandmarkNodeT>(0, 0);
+      std::make_shared<Map2d::LandmarkNodeT>(TrackletId(0), ObjectId(0));
 
   EXPECT_EQ(landmark_node->numObservations(), 0);
 
   Map2d::SharedFrameNodeT frame_node =
-      std::make_shared<Map2d::FrameNodeT>(0, 0.0);
+      std::make_shared<Map2d::FrameNodeT>(FrameId(0), 0.0);
 
   landmark_node->add(frame_node, Keypoint());
 
@@ -305,82 +315,89 @@ TEST(Map, objectSeenFrames) {
   // add 2 objects
   // object 1 seen at frames 0 and 1
   // tracklet 0, object 1 frame 0
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 0));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(1), FrameId(0)));
   // tracklet 0, object 1 frame 1
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 1));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(1), FrameId(1)));
   // tracklet 0 has two observations
 
   // object 2 seen at frames 1 and 2
   // tracklet 1, object 2 frame 1
   // tracklet 1 has 1 observations
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(1, 2, 1));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(1), ObjectId(2), FrameId(1)));
   // tracklet 2, object 2 frame 2
   // tracklet 2 has 1 observations
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(2, 2, 2));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(2), ObjectId(2), FrameId(2)));
 
   // object 3 seen at frames 0, 1, 2
   // tracklet 3, object 3 frame 0
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(3, 3, 0));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(3), ObjectId(3), FrameId(0)));
   // tracklet 3, object 3 frame 1
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(3, 3, 1));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(3), ObjectId(3), FrameId(1)));
   // tracklet 3, object 3 frame 2
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(3, 3, 2));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(3), ObjectId(3), FrameId(2)));
   // tracklet 3 has 3 observations
 
   map->updateObservations(measurements);
   EXPECT_EQ(map->numObjectsSeen(), 3u);
 
-  auto object1 = map->getObject(1);
-  auto object2 = map->getObject(2);
-  auto object3 = map->getObject(3);
+  auto object1 = map->getObject(ObjectId(1));
+  auto object2 = map->getObject(ObjectId(2));
+  auto object3 = map->getObject(ObjectId(3));
 
   using SharedFrameSet = Map2d::SharedFrameSet;
   using SharedObjectSet = Map2d::SharedObjectSet;
 
   SharedFrameSet expected_frame_set_object1;
-  expected_frame_set_object1.insert(CHECK_NOTNULL(map->getFrame(0)));
-  expected_frame_set_object1.insert(CHECK_NOTNULL(map->getFrame(1)));
+  expected_frame_set_object1.insert(CHECK_NOTNULL(map->getFrame(FrameId(0))));
+  expected_frame_set_object1.insert(CHECK_NOTNULL(map->getFrame(FrameId(1))));
 
   SharedFrameSet expected_frame_set_object2;
-  expected_frame_set_object2.insert(CHECK_NOTNULL(map->getFrame(1)));
-  expected_frame_set_object2.insert(CHECK_NOTNULL(map->getFrame(2)));
+  expected_frame_set_object2.insert(CHECK_NOTNULL(map->getFrame(FrameId(1))));
+  expected_frame_set_object2.insert(CHECK_NOTNULL(map->getFrame(FrameId(2))));
 
   SharedFrameSet expected_frame_set_object3;
-  expected_frame_set_object3.insert(CHECK_NOTNULL(map->getFrame(0)));
-  expected_frame_set_object3.insert(CHECK_NOTNULL(map->getFrame(1)));
-  expected_frame_set_object3.insert(CHECK_NOTNULL(map->getFrame(2)));
+  expected_frame_set_object3.insert(CHECK_NOTNULL(map->getFrame(FrameId(0))));
+  expected_frame_set_object3.insert(CHECK_NOTNULL(map->getFrame(FrameId(1))));
+  expected_frame_set_object3.insert(CHECK_NOTNULL(map->getFrame(FrameId(2))));
 
   EXPECT_EQ(object1->getSeenFrames(), expected_frame_set_object1);
   EXPECT_EQ(object2->getSeenFrames(), expected_frame_set_object2);
   EXPECT_EQ(object3->getSeenFrames(), expected_frame_set_object3);
 
   // frame 0 has seen object 1 and 3 -the reverse of the above testt
-  EXPECT_EQ(map->getFrame(0)->objectsSeen(),
+  EXPECT_EQ(map->getFrame(FrameId(0))->objectsSeen(),
             SharedObjectSet({object1, object3}));
   // frame 1 has seen object 1, 2 and 3
-  EXPECT_EQ(map->getFrame(1)->objectsSeen(),
+  EXPECT_EQ(map->getFrame(FrameId(1))->objectsSeen(),
             SharedObjectSet({object1, object2, object3}));
   // frame 2 has seen object 2 and 3
-  EXPECT_EQ(map->getFrame(2)->objectsSeen(),
+  EXPECT_EQ(map->getFrame(FrameId(2))->objectsSeen(),
             SharedObjectSet({object2, object3}));
 
   // check object observation functions
-  auto frame0 = map->getFrame(0);
-  auto frame1 = map->getFrame(1);
-  auto frame2 = map->getFrame(2);
+  auto frame0 = map->getFrame(FrameId(0));
+  auto frame1 = map->getFrame(FrameId(1));
+  auto frame2 = map->getFrame(FrameId(2));
   // check object observed frame 0
-  EXPECT_TRUE(frame0->objectObserved(1));
-  EXPECT_TRUE(frame0->objectObserved(3));
-  EXPECT_FALSE(frame0->objectObserved(2));
+  EXPECT_TRUE(frame0->objectObserved(ObjectId(1)));
+  EXPECT_TRUE(frame0->objectObserved(ObjectId(3)));
+  EXPECT_FALSE(frame0->objectObserved(ObjectId(2)));
 
   // check object observed frame 1 (all)
-  EXPECT_TRUE(frame1->objectObserved(1));
-  EXPECT_TRUE(frame1->objectObserved(3));
-  EXPECT_TRUE(frame1->objectObserved(2));
+  EXPECT_TRUE(frame1->objectObserved(ObjectId(1)));
+  EXPECT_TRUE(frame1->objectObserved(ObjectId(3)));
+  EXPECT_TRUE(frame1->objectObserved(ObjectId(2)));
   // check object observed frame 2
-  EXPECT_TRUE(frame2->objectObserved(2));
-  EXPECT_TRUE(frame2->objectObserved(3));
-  EXPECT_FALSE(frame2->objectObserved(1));
+  EXPECT_TRUE(frame2->objectObserved(ObjectId(2)));
+  EXPECT_TRUE(frame2->objectObserved(ObjectId(3)));
+  EXPECT_FALSE(frame2->objectObserved(ObjectId(1)));
 
   // check observed in previous (in frame 0, there is no previous so all
   // false!!)
@@ -418,59 +435,78 @@ TEST(Map, landmarksSeenAtFrame) {
   // add 2 objects
   // object 1 seen at frames 0 and 1
   // tracklet 0, object 1 frame 0
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 0));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(1), FrameId(0)));
   // tracklet 0, object 1 frame 1
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 1));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(1), FrameId(1)));
 
   // object 2 seen at frames 1 and 2
   // tracklet 1, object 2 frame 1
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(1, 2, 1));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(1), ObjectId(2), FrameId(1)));
   // tracklet 2, object 2 frame 1
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(2, 2, 1));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(2), ObjectId(2), FrameId(1)));
 
   // object 3 seen at frames 0, 1, 2
   // tracklet 3, object 3 frame 0
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(3, 3, 0));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(3), ObjectId(3), FrameId(0)));
   // tracklet 3, object 3 frame 1
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(3, 3, 1));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(3), ObjectId(3), FrameId(1)));
   // tracklet 3, object 3 frame 1
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(4, 3, 1));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(4), ObjectId(3), FrameId(1)));
   // tracklet 3 has 3 observations
 
   map->updateObservations(measurements);
   EXPECT_EQ(map->numObjectsSeen(), 3u);
 
-  auto object1 = map->getObject(1);
-  auto object2 = map->getObject(2);
-  auto object3 = map->getObject(3);
+  auto object1 = map->getObject(ObjectId(1));
+  auto object2 = map->getObject(ObjectId(2));
+  auto object3 = map->getObject(ObjectId(3));
 
   using SharedFrameSet = Map2d::SharedFrameSet;
   using SharedObjectSet = Map2d::SharedObjectSet;
   using SharedLandmarkSet = Map2d::SharedLandmarkSet;
 
   SharedLandmarkSet expected_lmk_set_object1_frame0;
-  expected_lmk_set_object1_frame0.insert(CHECK_NOTNULL(map->getLandmark(0)));
+  expected_lmk_set_object1_frame0.insert(
+      CHECK_NOTNULL(map->getLandmark(TrackletId(0))));
 
   SharedLandmarkSet expected_lmk_set_object1_frame1;
-  expected_lmk_set_object1_frame1.insert(CHECK_NOTNULL(map->getLandmark(0)));
+  expected_lmk_set_object1_frame1.insert(
+      CHECK_NOTNULL(map->getLandmark(TrackletId(0))));
 
   SharedLandmarkSet expected_lmk_set_object2_frame1;
-  expected_lmk_set_object2_frame1.insert(CHECK_NOTNULL(map->getLandmark(1)));
-  expected_lmk_set_object2_frame1.insert(CHECK_NOTNULL(map->getLandmark(2)));
+  expected_lmk_set_object2_frame1.insert(
+      CHECK_NOTNULL(map->getLandmark(TrackletId(1))));
+  expected_lmk_set_object2_frame1.insert(
+      CHECK_NOTNULL(map->getLandmark(TrackletId(2))));
 
   SharedLandmarkSet expected_lmk_set_object3_frame0;
-  expected_lmk_set_object3_frame0.insert(CHECK_NOTNULL(map->getLandmark(3)));
+  expected_lmk_set_object3_frame0.insert(
+      CHECK_NOTNULL(map->getLandmark(TrackletId(3))));
 
   SharedLandmarkSet expected_lmk_set_object3_frame1;
-  expected_lmk_set_object3_frame1.insert(CHECK_NOTNULL(map->getLandmark(3)));
-  expected_lmk_set_object3_frame1.insert(CHECK_NOTNULL(map->getLandmark(4)));
+  expected_lmk_set_object3_frame1.insert(
+      CHECK_NOTNULL(map->getLandmark(TrackletId(3))));
+  expected_lmk_set_object3_frame1.insert(
+      CHECK_NOTNULL(map->getLandmark(TrackletId(4))));
 
-  EXPECT_EQ(object1->landmarksSeenAtFrame(0), expected_lmk_set_object1_frame0);
-  EXPECT_EQ(object1->landmarksSeenAtFrame(1), expected_lmk_set_object1_frame1);
-  EXPECT_EQ(object1->landmarksSeenAtFrame(2), SharedLandmarkSet{});
-  EXPECT_EQ(object2->landmarksSeenAtFrame(1), expected_lmk_set_object2_frame1);
-  EXPECT_EQ(object3->landmarksSeenAtFrame(0), expected_lmk_set_object3_frame0);
-  EXPECT_EQ(object3->landmarksSeenAtFrame(1), expected_lmk_set_object3_frame1);
+  EXPECT_EQ(object1->landmarksSeenAtFrame(FrameId(0)),
+            expected_lmk_set_object1_frame0);
+  EXPECT_EQ(object1->landmarksSeenAtFrame(FrameId(1)),
+            expected_lmk_set_object1_frame1);
+  EXPECT_EQ(object1->landmarksSeenAtFrame(FrameId(2)), SharedLandmarkSet{});
+  EXPECT_EQ(object2->landmarksSeenAtFrame(FrameId(1)),
+            expected_lmk_set_object2_frame1);
+  EXPECT_EQ(object3->landmarksSeenAtFrame(FrameId(0)),
+            expected_lmk_set_object3_frame0);
+  EXPECT_EQ(object3->landmarksSeenAtFrame(FrameId(1)),
+            expected_lmk_set_object3_frame1);
 }
 
 // Even if derived classes override logic, they must still obey ordering +
@@ -480,19 +516,22 @@ TEST(Map, seenFramesAreSortedAndUniqueContract) {
   StatusKeypointVector measurements;
 
   // deliberately unordered + duplicates
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 2));
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 0));
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 1));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(1), FrameId(2)));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(1), FrameId(0)));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(1), FrameId(1)));
   // measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 2,
   // 1));
 
   map->updateObservations(measurements);
 
-  auto lmk = map->getLandmark(0);
+  auto lmk = map->getLandmark(TrackletId(0));
   auto frames = lmk->getSeenFrameIds();
 
   // must be sorted + unique regardless of implementation
-  EXPECT_EQ(frames, FrameIds({0, 1, 2}));
+  EXPECT_EQ(frames, FrameIds({FrameId(0), FrameId(1), FrameId(2)}));
 }
 
 // If an object reports it has seen a frame → that frame must report the object.
@@ -500,12 +539,14 @@ TEST(Map, frameObjectSymmetryContract) {
   Map2d::Ptr map = Map2d::create();
   StatusKeypointVector measurements;
 
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 0));
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(1, 1, 1));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(1), FrameId(0)));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(1), ObjectId(1), FrameId(1)));
 
   map->updateObservations(measurements);
 
-  auto object = map->getObject(1);
+  auto object = map->getObject(ObjectId(1));
 
   for (const auto& frame : object->getSeenFrames()) {
     EXPECT_TRUE(frame->objectObserved(object->getId()));
@@ -517,17 +558,19 @@ TEST(Map, landmarkFrameBidirectionalConsistency) {
   Map2d::Ptr map = Map2d::create();
   StatusKeypointVector measurements;
 
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 0));
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 1));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(1), FrameId(0)));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(1), FrameId(1)));
 
   map->updateObservations(measurements);
 
-  auto lmk = map->getLandmark(0);
+  auto lmk = map->getLandmark(TrackletId(0));
 
   for (FrameId fid : lmk->getSeenFrameIds()) {
     auto frame = map->getFrame(fid);
 
-    auto it = frame->dynamicLandmarks().find(0);
+    auto it = frame->dynamicLandmarks().find(TrackletId(0));
     EXPECT_FALSE(it == frame->dynamicLandmarks().end());
     EXPECT_EQ(*it, lmk);
   }
@@ -560,17 +603,18 @@ TEST(Map, derivedFrameOverridesObservationLogic) {
   auto map = std::make_shared<FilteredFrameMap>();
 
   StatusKeypointVector measurements;
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 2, 0));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(2), FrameId(0)));
 
   map->updateObservations(measurements);
 
-  std::shared_ptr<FilteredFrameNode> frame0 = map->getFrame(0);
+  std::shared_ptr<FilteredFrameNode> frame0 = map->getFrame(FrameId(0));
 
   // base map still thinks object exists
-  EXPECT_TRUE(map->objectExists(2));
+  EXPECT_TRUE(map->objectExists(ObjectId(2)));
 
   // but frame override should hide it
-  EXPECT_FALSE(frame0->objectObserved(2));
+  EXPECT_FALSE(frame0->objectObserved(ObjectId(2)));
 }
 
 // // Simulate an object that only considers frames with ≥2 landmarks:
@@ -625,7 +669,7 @@ TEST(Map, derivedFrameOverridesObservationLogic) {
 
 //   auto obj = map->getObject(1);
 
-//   EXPECT_EQ(obj->trackletIds(), TrackletIds({0}));
+//   EXPECT_EQ(obj->trackletIds(), TrackletIds({TrackletId(0)}));
 //   EXPECT_EQ(obj->getSeenFrames().size(), 1);
 // }
 
@@ -634,16 +678,19 @@ TEST(Map, objectSeenFramesDuplicateFrameFromMultipleLandmarks) {
   StatusKeypointVector measurements;
 
   // Same object, same frame, different tracklets
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 0));
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(1, 1, 0));
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(2, 1, 0));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(1), FrameId(0)));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(1), ObjectId(1), FrameId(0)));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(2), ObjectId(1), FrameId(0)));
 
   map->updateObservations(measurements);
 
-  auto object = map->getObject(1);
+  auto object = map->getObject(ObjectId(1));
 
   // Should ONLY have frame 0 once
-  EXPECT_EQ(object->getSeenFrameIds(), FrameIds({0}));
+  EXPECT_EQ(object->getSeenFrameIds(), FrameIds({FrameId(0)}));
 }
 
 TEST(Map, landmarksSeenAtFrameMultiFrameConsistency) {
@@ -651,27 +698,32 @@ TEST(Map, landmarksSeenAtFrameMultiFrameConsistency) {
   StatusKeypointVector measurements;
 
   // Tracklet 0 seen in 0,1
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 0));
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 1));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(1), FrameId(0)));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(1), FrameId(1)));
 
   // Tracklet 1 seen only in 1
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(1, 1, 1));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(1), ObjectId(1), FrameId(1)));
 
   map->updateObservations(measurements);
 
-  auto object = map->getObject(1);
+  auto object = map->getObject(ObjectId(1));
 
   // Frame 0: only tracklet 0
-  EXPECT_EQ(object->landmarksSeenAtFrame(0).collectKeys(), TrackletIds({0}));
+  EXPECT_EQ(object->landmarksSeenAtFrame(FrameId(0)).collectKeys(),
+            TrackletIds({TrackletId(0)}));
 
   // Frame 1: both
-  EXPECT_EQ(object->landmarksSeenAtFrame(1).collectKeys(), TrackletIds({0, 1}));
+  EXPECT_EQ(object->landmarksSeenAtFrame(FrameId(1)).collectKeys(),
+            TrackletIds({TrackletId(0), TrackletId(1)}));
 }
 
 TEST(Map, setAndGetInitialSensorPose) {
   Map3d::Ptr map = Map3d::create();
 
-  FrameId k = 0;
+  FrameId k = FrameId(0);
   Timestamp t = 1.0;
   Pose3Measurement X = Pose3Measurement::Random();
 
@@ -692,7 +744,7 @@ TEST(Map, setAndGetInitialSensorPose) {
 TEST(Map, overwriteInitialSensorPose) {
   Map3d::Ptr map = Map3d::create();
 
-  FrameId k = 0;
+  FrameId k = FrameId(0);
   Timestamp t = 1.0;
 
   Pose3Measurement X1 = Pose3Measurement::Random();
@@ -707,7 +759,7 @@ TEST(Map, overwriteInitialSensorPose) {
 }
 
 TEST(FrameNode, missingInitialSensorPose) {
-  auto frame = std::make_shared<Map3d::FrameNodeT>(0, 0.0);
+  auto frame = std::make_shared<Map3d::FrameNodeT>(FrameId(0), 0.0);
 
   Pose3Measurement X;
   EXPECT_FALSE(frame->getInitialSensorPose(X));
@@ -718,14 +770,14 @@ TEST(FrameNode, missingInitialSensorPose) {
 TEST(Map, setAndGetInitialObjectMotions) {
   Map2d::Ptr map = Map2d::create();
 
-  FrameId k = 2;
+  FrameId k = FrameId(2);
   Timestamp t = 1.0;
 
   // must create frame first
   map->setInitialSensorPose(k, t, Pose3Measurement());
 
   MotionEstimateMap motions;
-  ObjectId j = 1;
+  ObjectId j = ObjectId(1);
   Motion3ReferenceFrame H(utils::createRandomAroundIdentity<gtsam::Pose3>(3.2),
                           MotionRepresentationStyle::F2F,
                           ReferenceFrame::GLOBAL, k - 1, k);
@@ -734,7 +786,8 @@ TEST(Map, setAndGetInitialObjectMotions) {
 
   // simulate object observation (required!)
   StatusKeypointVector measurements;
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, j, k));
+  measurements.push_back(
+      dyno_testing::makeStatusKeypointMeasurement(TrackletId(0), j, k));
   map->updateObservations(measurements);
 
   map->setInitialObjectMotions(k, motions);
@@ -753,13 +806,13 @@ TEST(Map, setAndGetInitialObjectMotions) {
 TEST(Map, objectMotionIgnoredIfObjectNotObserved) {
   Map3d::Ptr map = Map3d::create();
 
-  FrameId k = 0;
+  FrameId k = FrameId(0);
   Timestamp t = 1.0;
 
   map->setInitialSensorPose(k, t, Pose3Measurement());
 
   MotionEstimateMap motions;
-  ObjectId j = 1;
+  ObjectId j = ObjectId(1);
   Motion3ReferenceFrame H;
 
   motions.insert2(j, H);
@@ -775,53 +828,57 @@ TEST(Map, getInitialObjectMotionMissingFrame) {
   Map3d::Ptr map = Map3d::create();
 
   Motion3ReferenceFrame H;
-  EXPECT_FALSE(map->getInitialObjectMotion(999, 1, H));
+  EXPECT_FALSE(map->getInitialObjectMotion(FrameId(999), ObjectId(1), H));
 
-  EXPECT_THROW({ map->initialObjectMotion(999, 1); }, DynosamException);
+  EXPECT_THROW({ map->initialObjectMotion(FrameId(999), ObjectId(1)); },
+               DynosamException);
 }
 
 TEST(Map, removeStaticLandmarkObservation) {
   Map2d::Ptr map = Map2d::create();
 
   StatusKeypointVector measurements;
-  measurements.push_back(
-      dyno_testing::makeStatusKeypointMeasurement(0, background_label, 0));
-  measurements.push_back(
-      dyno_testing::makeStatusKeypointMeasurement(0, background_label, 1));
-  measurements.push_back(
-      dyno_testing::makeStatusKeypointMeasurement(0, background_label, 2));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), background_label, FrameId(0)));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), background_label, FrameId(1)));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), background_label, FrameId(2)));
 
   map->updateObservations(measurements);
 
-  auto landmark = map->getLandmark(0);
-  auto frame0 = map->getFrame(0);
-  auto frame1 = map->getFrame(1);
-  auto frame2 = map->getFrame(2);
+  auto landmark = map->getLandmark(TrackletId(0));
+  auto frame0 = map->getFrame(FrameId(0));
+  auto frame1 = map->getFrame(FrameId(1));
+  auto frame2 = map->getFrame(FrameId(2));
 
   ASSERT_NE(landmark, nullptr);
 
   EXPECT_EQ(landmark->numObservations(), 3u);
-  EXPECT_EQ(landmark->getSeenFrameIds(), FrameIds({0, 1, 2}));
+  EXPECT_EQ(landmark->getSeenFrameIds(),
+            FrameIds({FrameId(0), FrameId(1), FrameId(2)}));
 
   // Remove the observation at frame 1.
-  EXPECT_TRUE(landmark->remove(1));
+  EXPECT_TRUE(landmark->remove(FrameId(1)));
 
   EXPECT_EQ(landmark->numObservations(), 2u);
-  EXPECT_EQ(landmark->getSeenFrameIds(), FrameIds({0, 2}));
+  EXPECT_EQ(landmark->getSeenFrameIds(), FrameIds({FrameId(0), FrameId(2)}));
   EXPECT_EQ(landmark->getMeasurements().size(), 2u);
 
-  EXPECT_EQ(frame0->staticLandmarks().collectKeys(), TrackletIds({0}));
+  EXPECT_EQ(frame0->staticLandmarks().collectKeys(),
+            TrackletIds({TrackletId(0)}));
   EXPECT_EQ(frame1->staticLandmarks().size(), 0u);
-  EXPECT_EQ(frame2->staticLandmarks().collectKeys(), TrackletIds({0}));
+  EXPECT_EQ(frame2->staticLandmarks().collectKeys(),
+            TrackletIds({TrackletId(0)}));
 
   // Removing the same observation again should return false.
-  EXPECT_FALSE(landmark->remove(1));
+  EXPECT_FALSE(landmark->remove(FrameId(1)));
 
   EXPECT_EQ(landmark->numObservations(), 2u);
 
   // Remove the remaining observations.
-  EXPECT_TRUE(landmark->remove(0));
-  EXPECT_TRUE(landmark->remove(2));
+  EXPECT_TRUE(landmark->remove(FrameId(0)));
+  EXPECT_TRUE(landmark->remove(FrameId(2)));
 
   EXPECT_EQ(landmark->numObservations(), 0u);
   EXPECT_TRUE(landmark->getSeenFrameIds().empty());
@@ -837,15 +894,17 @@ TEST(Map, removeDynamicLandmarkWithOtherLandmarksInFrame) {
   StatusKeypointVector measurements;
 
   // Two landmarks belonging to object 1 in frame 0.
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 0));
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(1, 1, 0));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(1), FrameId(0)));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(1), ObjectId(1), FrameId(0)));
 
   map->updateObservations(measurements);
 
-  auto landmark0 = map->getLandmark(0);
-  auto landmark1 = map->getLandmark(1);
-  auto object = map->getObject(1);
-  auto frame0 = map->getFrame(0);
+  auto landmark0 = map->getLandmark(TrackletId(0));
+  auto landmark1 = map->getLandmark(TrackletId(1));
+  auto object = map->getObject(ObjectId(1));
+  auto frame0 = map->getFrame(FrameId(0));
 
   ASSERT_NE(landmark0, nullptr);
   ASSERT_NE(landmark1, nullptr);
@@ -853,31 +912,33 @@ TEST(Map, removeDynamicLandmarkWithOtherLandmarksInFrame) {
   ASSERT_NE(frame0, nullptr);
 
   EXPECT_EQ(object->landmarks().size(), 2u);
-  EXPECT_EQ(object->landmarksSeenAtFrame(0).size(), 2u);
-  EXPECT_TRUE(frame0->objectObserved(1));
+  EXPECT_EQ(object->landmarksSeenAtFrame(FrameId(0)).size(), 2u);
+  EXPECT_TRUE(frame0->objectObserved(ObjectId(1)));
 
   // Remove landmark 0.
-  EXPECT_TRUE(landmark0->remove(0));
+  EXPECT_TRUE(landmark0->remove(FrameId(0)));
 
   // Landmark 0 should be removed from the object.
   EXPECT_EQ(object->landmarks().size(), 1u);
 
   // Landmark 1 should remain.
-  EXPECT_EQ(object->landmarksSeenAtFrame(0).collectKeys(), TrackletIds({1}));
-  EXPECT_EQ(frame0->dynamicLandmarks().collectKeys(), TrackletIds({1}));
+  EXPECT_EQ(object->landmarksSeenAtFrame(FrameId(0)).collectKeys(),
+            TrackletIds({TrackletId(1)}));
+  EXPECT_EQ(frame0->dynamicLandmarks().collectKeys(),
+            TrackletIds({TrackletId(1)}));
 
   // The object must still be observed in frame 0.
-  EXPECT_TRUE(frame0->objectObserved(1));
-  EXPECT_EQ(object->getSeenFrameIds(), FrameIds({0}));
+  EXPECT_TRUE(frame0->objectObserved(ObjectId(1)));
+  EXPECT_EQ(object->getSeenFrameIds(), FrameIds({FrameId(0)}));
 
   // Remove the final landmark.
-  EXPECT_TRUE(landmark1->remove(0));
+  EXPECT_TRUE(landmark1->remove(FrameId(0)));
 
   EXPECT_EQ(object->landmarks().size(), 0u);
-  EXPECT_EQ(object->landmarksSeenAtFrame(0).size(), 0u);
+  EXPECT_EQ(object->landmarksSeenAtFrame(FrameId(0)).size(), 0u);
 
   EXPECT_EQ(frame0->dynamicLandmarks().size(), 0u);
-  EXPECT_FALSE(frame0->objectObserved(1));
+  EXPECT_FALSE(frame0->objectObserved(ObjectId(1)));
 
   EXPECT_TRUE(object->getSeenFrames().empty());
 }
@@ -888,16 +949,18 @@ TEST(Map, removeDynamicLandmarkObjectRemainsInOtherFrames) {
   StatusKeypointVector measurements;
 
   // Different landmarks belonging to the same object.
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 0));
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(1, 1, 1));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(1), FrameId(0)));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(1), ObjectId(1), FrameId(1)));
 
   map->updateObservations(measurements);
 
-  auto landmark0 = map->getLandmark(0);
-  auto landmark1 = map->getLandmark(1);
-  auto object = map->getObject(1);
-  auto frame0 = map->getFrame(0);
-  auto frame1 = map->getFrame(1);
+  auto landmark0 = map->getLandmark(TrackletId(0));
+  auto landmark1 = map->getLandmark(TrackletId(1));
+  auto object = map->getObject(ObjectId(1));
+  auto frame0 = map->getFrame(FrameId(0));
+  auto frame1 = map->getFrame(FrameId(1));
 
   ASSERT_NE(landmark0, nullptr);
   ASSERT_NE(landmark1, nullptr);
@@ -905,30 +968,32 @@ TEST(Map, removeDynamicLandmarkObjectRemainsInOtherFrames) {
   ASSERT_NE(frame0, nullptr);
   ASSERT_NE(frame1, nullptr);
 
-  EXPECT_EQ(object->getSeenFrameIds(), FrameIds({0, 1}));
+  EXPECT_EQ(object->getSeenFrameIds(), FrameIds({FrameId(0), FrameId(1)}));
   EXPECT_EQ(object->landmarks().size(), 2u);
 
   // Remove landmark 0's only observation.
-  EXPECT_TRUE(landmark0->remove(0));
+  EXPECT_TRUE(landmark0->remove(FrameId(0)));
 
   // Frame 0 should no longer observe the object.
-  EXPECT_FALSE(frame0->objectObserved(1));
+  EXPECT_FALSE(frame0->objectObserved(ObjectId(1)));
   EXPECT_TRUE(frame0->dynamicLandmarks().empty());
 
   // Frame 1 should remain unaffected.
-  EXPECT_TRUE(frame1->objectObserved(1));
-  EXPECT_EQ(frame1->dynamicLandmarks().collectKeys(), TrackletIds({1}));
+  EXPECT_TRUE(frame1->objectObserved(ObjectId(1)));
+  EXPECT_EQ(frame1->dynamicLandmarks().collectKeys(),
+            TrackletIds({TrackletId(1)}));
 
   // Object should still exist.
-  EXPECT_TRUE(map->objectExists(1));
+  EXPECT_TRUE(map->objectExists(ObjectId(1)));
   EXPECT_EQ(map->numObjectsSeen(), 1u);
 
   // Object's observed frames should be updated automatically.
-  EXPECT_EQ(object->getSeenFrameIds(), FrameIds({1}));
+  EXPECT_EQ(object->getSeenFrameIds(), FrameIds({FrameId(1)}));
 
   // Only landmark 1 should remain associated with the object.
   EXPECT_EQ(object->landmarks().size(), 1u);
-  EXPECT_EQ(object->landmarksSeenAtFrame(1).collectKeys(), TrackletIds({1}));
+  EXPECT_EQ(object->landmarksSeenAtFrame(FrameId(1)).collectKeys(),
+            TrackletIds({TrackletId(1)}));
 }
 
 TEST(Map, removeDynamicLandmarkFinalObservation) {
@@ -936,38 +1001,40 @@ TEST(Map, removeDynamicLandmarkFinalObservation) {
 
   StatusKeypointVector measurements;
 
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 0));
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 1));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(1), FrameId(0)));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(1), FrameId(1)));
 
   map->updateObservations(measurements);
 
-  auto landmark = map->getLandmark(0);
-  auto object = map->getObject(1);
-  auto frame0 = map->getFrame(0);
-  auto frame1 = map->getFrame(1);
+  auto landmark = map->getLandmark(TrackletId(0));
+  auto object = map->getObject(ObjectId(1));
+  auto frame0 = map->getFrame(FrameId(0));
+  auto frame1 = map->getFrame(FrameId(1));
 
   ASSERT_NE(landmark, nullptr);
   ASSERT_NE(object, nullptr);
 
   EXPECT_EQ(object->landmarks().size(), 1u);
-  EXPECT_EQ(object->getSeenFrameIds(), FrameIds({0, 1}));
+  EXPECT_EQ(object->getSeenFrameIds(), FrameIds({FrameId(0), FrameId(1)}));
 
   // Remove one observation.
-  EXPECT_TRUE(landmark->remove(0));
+  EXPECT_TRUE(landmark->remove(FrameId(0)));
 
   EXPECT_EQ(landmark->numObservations(), 1u);
-  EXPECT_EQ(landmark->getSeenFrameIds(), FrameIds({1}));
+  EXPECT_EQ(landmark->getSeenFrameIds(), FrameIds({FrameId(1)}));
 
   // Landmark must remain associated with the object.
   EXPECT_EQ(object->landmarks().size(), 1u);
 
-  EXPECT_FALSE(frame0->objectObserved(1));
-  EXPECT_TRUE(frame1->objectObserved(1));
+  EXPECT_FALSE(frame0->objectObserved(ObjectId(1)));
+  EXPECT_TRUE(frame1->objectObserved(ObjectId(1)));
 
-  EXPECT_EQ(object->getSeenFrameIds(), FrameIds({1}));
+  EXPECT_EQ(object->getSeenFrameIds(), FrameIds({FrameId(1)}));
 
   // Remove the final observation.
-  EXPECT_TRUE(landmark->remove(1));
+  EXPECT_TRUE(landmark->remove(FrameId(1)));
 
   EXPECT_EQ(landmark->numObservations(), 0u);
   EXPECT_TRUE(landmark->getSeenFrames().empty());
@@ -977,14 +1044,14 @@ TEST(Map, removeDynamicLandmarkFinalObservation) {
   EXPECT_TRUE(object->getSeenFrames().empty());
 
   // Neither frame should observe the object.
-  EXPECT_FALSE(frame0->objectObserved(1));
-  EXPECT_FALSE(frame1->objectObserved(1));
+  EXPECT_FALSE(frame0->objectObserved(ObjectId(1)));
+  EXPECT_FALSE(frame1->objectObserved(ObjectId(1)));
 
   EXPECT_TRUE(frame0->dynamicLandmarks().empty());
   EXPECT_TRUE(frame1->dynamicLandmarks().empty());
 
   // Object itself remains in the map.
-  EXPECT_TRUE(map->objectExists(1));
+  EXPECT_TRUE(map->objectExists(ObjectId(1)));
 }
 
 TEST(Map, removeNonexistentLandmarkObservation) {
@@ -992,24 +1059,26 @@ TEST(Map, removeNonexistentLandmarkObservation) {
 
   StatusKeypointVector measurements;
 
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 0));
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 1));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(1), FrameId(0)));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(1), FrameId(1)));
 
   map->updateObservations(measurements);
 
-  auto landmark = map->getLandmark(0);
-  auto object = map->getObject(1);
+  auto landmark = map->getLandmark(TrackletId(0));
+  auto object = map->getObject(ObjectId(1));
 
   ASSERT_NE(landmark, nullptr);
   ASSERT_NE(object, nullptr);
 
   // Frame 2 was never observed.
-  EXPECT_FALSE(landmark->remove(2));
+  EXPECT_FALSE(landmark->remove(FrameId(2)));
 
   EXPECT_EQ(landmark->numObservations(), 2u);
-  EXPECT_EQ(landmark->getSeenFrameIds(), FrameIds({0, 1}));
+  EXPECT_EQ(landmark->getSeenFrameIds(), FrameIds({FrameId(0), FrameId(1)}));
 
-  EXPECT_EQ(object->getSeenFrameIds(), FrameIds({0, 1}));
+  EXPECT_EQ(object->getSeenFrameIds(), FrameIds({FrameId(0), FrameId(1)}));
   EXPECT_EQ(object->landmarks().size(), 1u);
 }
 
@@ -1019,40 +1088,44 @@ TEST(Map, removeDynamicLandmarkDoesNotAffectOtherObjects) {
   StatusKeypointVector measurements;
 
   // Two different objects in the same frame.
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 0));
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(1, 2, 0));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(1), FrameId(0)));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(1), ObjectId(2), FrameId(0)));
 
   map->updateObservations(measurements);
 
-  auto landmark0 = map->getLandmark(0);
-  auto landmark1 = map->getLandmark(1);
+  auto landmark0 = map->getLandmark(TrackletId(0));
+  auto landmark1 = map->getLandmark(TrackletId(1));
 
-  auto object1 = map->getObject(1);
-  auto object2 = map->getObject(2);
+  auto object1 = map->getObject(ObjectId(1));
+  auto object2 = map->getObject(ObjectId(2));
 
-  auto frame0 = map->getFrame(0);
+  auto frame0 = map->getFrame(FrameId(0));
 
   ASSERT_NE(landmark0, nullptr);
   ASSERT_NE(landmark1, nullptr);
   ASSERT_NE(object1, nullptr);
   ASSERT_NE(object2, nullptr);
 
-  EXPECT_TRUE(frame0->objectObserved(1));
-  EXPECT_TRUE(frame0->objectObserved(2));
+  EXPECT_TRUE(frame0->objectObserved(ObjectId(1)));
+  EXPECT_TRUE(frame0->objectObserved(ObjectId(2)));
 
   // Remove object 1's only landmark.
-  EXPECT_TRUE(landmark0->remove(0));
+  EXPECT_TRUE(landmark0->remove(FrameId(0)));
 
   // Object 1 should no longer be observed.
-  EXPECT_FALSE(frame0->objectObserved(1));
+  EXPECT_FALSE(frame0->objectObserved(ObjectId(1)));
   EXPECT_TRUE(object1->getSeenFrames().empty());
 
   // Object 2 should be completely unaffected.
-  EXPECT_TRUE(frame0->objectObserved(2));
-  EXPECT_EQ(object2->getSeenFrameIds(), FrameIds({0}));
-  EXPECT_EQ(object2->landmarksSeenAtFrame(0).collectKeys(), TrackletIds({1}));
+  EXPECT_TRUE(frame0->objectObserved(ObjectId(2)));
+  EXPECT_EQ(object2->getSeenFrameIds(), FrameIds({FrameId(0)}));
+  EXPECT_EQ(object2->landmarksSeenAtFrame(FrameId(0)).collectKeys(),
+            TrackletIds({TrackletId(1)}));
 
-  EXPECT_EQ(frame0->dynamicLandmarks().collectKeys(), TrackletIds({1}));
+  EXPECT_EQ(frame0->dynamicLandmarks().collectKeys(),
+            TrackletIds({TrackletId(1)}));
 }
 
 TEST(Map, removeLandmarkRemovesAllObservationsAndObjectAssociation) {
@@ -1060,15 +1133,17 @@ TEST(Map, removeLandmarkRemovesAllObservationsAndObjectAssociation) {
   StatusKeypointVector measurements;
 
   // Tracklet 0 belongs to object 1 and is observed in frames 0 and 1.
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 0));
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 1));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(1), FrameId(0)));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(1), FrameId(1)));
 
   map->updateObservations(measurements);
 
-  auto landmark = map->getLandmark(0);
-  auto object = map->getObject(1);
-  auto frame0 = map->getFrame(0);
-  auto frame1 = map->getFrame(1);
+  auto landmark = map->getLandmark(TrackletId(0));
+  auto object = map->getObject(ObjectId(1));
+  auto frame0 = map->getFrame(FrameId(0));
+  auto frame1 = map->getFrame(FrameId(1));
 
   ASSERT_NE(landmark, nullptr);
   ASSERT_NE(object, nullptr);
@@ -1077,21 +1152,21 @@ TEST(Map, removeLandmarkRemovesAllObservationsAndObjectAssociation) {
 
   // Sanity check before removal.
   EXPECT_EQ(landmark->numObservations(), 2u);
-  EXPECT_EQ(object->trackletIds(), TrackletIds({0}));
-  EXPECT_EQ(object->getSeenFrameIds(), FrameIds({0, 1}));
-  EXPECT_TRUE(frame0->objectObserved(1));
-  EXPECT_TRUE(frame1->objectObserved(1));
+  EXPECT_EQ(object->trackletIds(), TrackletIds({TrackletId(0)}));
+  EXPECT_EQ(object->getSeenFrameIds(), FrameIds({FrameId(0), FrameId(1)}));
+  EXPECT_TRUE(frame0->objectObserved(ObjectId(1)));
+  EXPECT_TRUE(frame1->objectObserved(ObjectId(1)));
 
   // Remove the entire landmark.
   FrameIds observing_frames;
-  EXPECT_TRUE(map->removeLandmark(0, &observing_frames));
+  EXPECT_TRUE(map->removeLandmark(TrackletId(0), &observing_frames));
 
   // The observing frames should be reported.
-  EXPECT_EQ(observing_frames, FrameIds({0, 1}));
+  EXPECT_EQ(observing_frames, FrameIds({FrameId(0), FrameId(1)}));
 
   // The landmark should no longer exist in the map.
-  EXPECT_FALSE(map->landmarkExists(0));
-  EXPECT_EQ(map->getLandmark(0), nullptr);
+  EXPECT_FALSE(map->landmarkExists(TrackletId(0)));
+  EXPECT_EQ(map->getLandmark(TrackletId(0)), nullptr);
 
   // The landmark itself should have no remaining observations.
   EXPECT_EQ(landmark->numObservations(), 0u);
@@ -1110,8 +1185,8 @@ TEST(Map, removeLandmarkRemovesAllObservationsAndObjectAssociation) {
   EXPECT_TRUE(frame0->dynamicLandmarks().empty());
   EXPECT_TRUE(frame1->dynamicLandmarks().empty());
 
-  EXPECT_FALSE(frame0->objectObserved(1));
-  EXPECT_FALSE(frame1->objectObserved(1));
+  EXPECT_FALSE(frame0->objectObserved(ObjectId(1)));
+  EXPECT_FALSE(frame1->objectObserved(ObjectId(1)));
 
   EXPECT_TRUE(frame0->objectsSeen().empty());
   EXPECT_TRUE(frame1->objectsSeen().empty());
@@ -1122,63 +1197,69 @@ TEST(Map, removeLandmarkPreservesOtherLandmarksOfObject) {
   StatusKeypointVector measurements;
 
   // Tracklet 0 belongs to object 1 and is observed in frames 0 and 1.
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 0));
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 1));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(1), FrameId(0)));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(1), FrameId(1)));
 
   // Tracklet 1 belongs to the same object and is observed in frames 1 and 2.
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(1, 1, 1));
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(1, 1, 2));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(1), ObjectId(1), FrameId(1)));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(1), ObjectId(1), FrameId(2)));
 
   map->updateObservations(measurements);
 
-  auto object = map->getObject(1);
+  auto object = map->getObject(ObjectId(1));
   ASSERT_NE(object, nullptr);
 
-  auto landmark0 = map->getLandmark(0);
-  auto landmark1 = map->getLandmark(1);
+  auto landmark0 = map->getLandmark(TrackletId(0));
+  auto landmark1 = map->getLandmark(TrackletId(1));
 
   ASSERT_NE(landmark0, nullptr);
   ASSERT_NE(landmark1, nullptr);
 
   // Remove tracklet 0.
   FrameIds observing_frames;
-  EXPECT_TRUE(map->removeLandmark(0, &observing_frames));
+  EXPECT_TRUE(map->removeLandmark(TrackletId(0), &observing_frames));
 
-  EXPECT_EQ(observing_frames, FrameIds({0, 1}));
+  EXPECT_EQ(observing_frames, FrameIds({FrameId(0), FrameId(1)}));
 
   // Tracklet 0 should be completely removed.
-  EXPECT_FALSE(map->landmarkExists(0));
+  EXPECT_FALSE(map->landmarkExists(TrackletId(0)));
   EXPECT_EQ(landmark0->numObservations(), 0u);
 
   // Tracklet 1 should remain associated with the object.
-  EXPECT_TRUE(map->landmarkExists(1));
-  EXPECT_EQ(object->trackletIds(), TrackletIds({1}));
+  EXPECT_TRUE(map->landmarkExists(TrackletId(1)));
+  EXPECT_EQ(object->trackletIds(), TrackletIds({TrackletId(1)}));
   EXPECT_EQ(object->landmarks().size(), 1u);
 
   // The object should still be observed in frames 1 and 2,
   // but no longer in frame 0.
-  EXPECT_EQ(object->getSeenFrameIds(), FrameIds({1, 2}));
+  EXPECT_EQ(object->getSeenFrameIds(), FrameIds({FrameId(1), FrameId(2)}));
 
-  auto frame0 = map->getFrame(0);
-  auto frame1 = map->getFrame(1);
-  auto frame2 = map->getFrame(2);
+  auto frame0 = map->getFrame(FrameId(0));
+  auto frame1 = map->getFrame(FrameId(1));
+  auto frame2 = map->getFrame(FrameId(2));
 
   ASSERT_NE(frame0, nullptr);
   ASSERT_NE(frame1, nullptr);
   ASSERT_NE(frame2, nullptr);
 
-  EXPECT_FALSE(frame0->objectObserved(1));
-  EXPECT_TRUE(frame1->objectObserved(1));
-  EXPECT_TRUE(frame2->objectObserved(1));
+  EXPECT_FALSE(frame0->objectObserved(ObjectId(1)));
+  EXPECT_TRUE(frame1->objectObserved(ObjectId(1)));
+  EXPECT_TRUE(frame2->objectObserved(ObjectId(1)));
 
   EXPECT_TRUE(frame0->dynamicLandmarks().empty());
-  EXPECT_EQ(frame1->dynamicLandmarks().collectKeys(), TrackletIds({1}));
-  EXPECT_EQ(frame2->dynamicLandmarks().collectKeys(), TrackletIds({1}));
+  EXPECT_EQ(frame1->dynamicLandmarks().collectKeys(),
+            TrackletIds({TrackletId(1)}));
+  EXPECT_EQ(frame2->dynamicLandmarks().collectKeys(),
+            TrackletIds({TrackletId(1)}));
 
   // The object should disappear from frame 0, but remain in frames 1 and 2.
   EXPECT_TRUE(frame0->objectsSeen().empty());
-  EXPECT_TRUE(frame1->objectObserved(1));
-  EXPECT_TRUE(frame2->objectObserved(1));
+  EXPECT_TRUE(frame1->objectObserved(ObjectId(1)));
+  EXPECT_TRUE(frame2->objectObserved(ObjectId(1)));
 }
 
 TEST(Map, removeFinalLandmarkRemovesObjectFromAllFrames) {
@@ -1186,35 +1267,38 @@ TEST(Map, removeFinalLandmarkRemovesObjectFromAllFrames) {
   StatusKeypointVector measurements;
 
   // Two landmarks belonging to the same object.
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 0));
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 1));
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(1, 1, 1));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(1), FrameId(0)));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(1), FrameId(1)));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(1), ObjectId(1), FrameId(1)));
 
   map->updateObservations(measurements);
 
-  auto object = map->getObject(1);
+  auto object = map->getObject(ObjectId(1));
   ASSERT_NE(object, nullptr);
 
-  auto frame0 = map->getFrame(0);
-  auto frame1 = map->getFrame(1);
+  auto frame0 = map->getFrame(FrameId(0));
+  auto frame1 = map->getFrame(FrameId(1));
 
   ASSERT_NE(frame0, nullptr);
   ASSERT_NE(frame1, nullptr);
 
   // Remove the first landmark. The object should still be observed in frame 1
   // through the second landmark.
-  EXPECT_TRUE(map->removeLandmark(0));
+  EXPECT_TRUE(map->removeLandmark(TrackletId(0)));
 
-  EXPECT_EQ(object->trackletIds(), TrackletIds({1}));
-  EXPECT_EQ(object->getSeenFrameIds(), FrameIds({1}));
+  EXPECT_EQ(object->trackletIds(), TrackletIds({TrackletId(1)}));
+  EXPECT_EQ(object->getSeenFrameIds(), FrameIds({FrameId(1)}));
 
-  EXPECT_FALSE(frame0->objectObserved(1));
-  EXPECT_TRUE(frame1->objectObserved(1));
+  EXPECT_FALSE(frame0->objectObserved(ObjectId(1)));
+  EXPECT_TRUE(frame1->objectObserved(ObjectId(1)));
 
   // Now remove the final landmark belonging to the object.
-  EXPECT_TRUE(map->removeLandmark(1));
+  EXPECT_TRUE(map->removeLandmark(TrackletId(1)));
 
-  EXPECT_FALSE(map->landmarkExists(1));
+  EXPECT_FALSE(map->landmarkExists(TrackletId(1)));
 
   // No landmarks or observations should remain on the object.
   EXPECT_TRUE(object->landmarks().empty());
@@ -1226,8 +1310,8 @@ TEST(Map, removeFinalLandmarkRemovesObjectFromAllFrames) {
   EXPECT_TRUE(frame0->objectsSeen().empty());
   EXPECT_TRUE(frame1->objectsSeen().empty());
 
-  EXPECT_FALSE(frame0->objectObserved(1));
-  EXPECT_FALSE(frame1->objectObserved(1));
+  EXPECT_FALSE(frame0->objectObserved(ObjectId(1)));
+  EXPECT_FALSE(frame1->objectObserved(ObjectId(1)));
 
   EXPECT_TRUE(frame0->dynamicLandmarks().empty());
   EXPECT_TRUE(frame1->dynamicLandmarks().empty());
@@ -1237,20 +1321,21 @@ TEST(Map, removeNonexistentLandmark) {
   Map2d::Ptr map = Map2d::create();
   StatusKeypointVector measurements;
 
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 0));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(1), FrameId(0)));
   map->updateObservations(measurements);
 
-  auto object = map->getObject(1);
+  auto object = map->getObject(ObjectId(1));
   ASSERT_NE(object, nullptr);
 
   // Attempt to remove a landmark that does not exist.
-  EXPECT_FALSE(map->removeLandmark(42));
+  EXPECT_FALSE(map->removeLandmark(TrackletId(42)));
 
   // Existing graph state should remain unchanged.
-  EXPECT_TRUE(map->landmarkExists(0));
-  EXPECT_EQ(object->trackletIds(), TrackletIds({0}));
-  EXPECT_EQ(object->getSeenFrameIds(), FrameIds({0}));
-  EXPECT_TRUE(map->getFrame(0)->objectObserved(1));
+  EXPECT_TRUE(map->landmarkExists(TrackletId(0)));
+  EXPECT_EQ(object->trackletIds(), TrackletIds({TrackletId(0)}));
+  EXPECT_EQ(object->getSeenFrameIds(), FrameIds({FrameId(0)}));
+  EXPECT_TRUE(map->getFrame(FrameId(0))->objectObserved(ObjectId(1)));
 }
 
 TEST(Map, mergeStaticLandmarkLinksBothSides) {
@@ -1259,36 +1344,37 @@ TEST(Map, mergeStaticLandmarkLinksBothSides) {
   // Static tracklet 0 in frames 0 and 1, static tracklet 1 in frames 2 and 3
   // (e.g. the same point, re-found after its track was lost).
   measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
-      0, background_label, 0, Keypoint(1, 1)));
+      TrackletId(0), background_label, FrameId(0), Keypoint(1, 1)));
   measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
-      0, background_label, 1, Keypoint(2, 2)));
+      TrackletId(0), background_label, FrameId(1), Keypoint(2, 2)));
   measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
-      1, background_label, 2, Keypoint(3, 3)));
+      TrackletId(1), background_label, FrameId(2), Keypoint(3, 3)));
   measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
-      1, background_label, 3, Keypoint(4, 4)));
+      TrackletId(1), background_label, FrameId(3), Keypoint(4, 4)));
   map->updateObservations(measurements);
 
-  EXPECT_TRUE(map->mergeLandmark(1, 0));
+  EXPECT_TRUE(map->mergeLandmark(TrackletId(1), TrackletId(0)));
 
   // tracklet 1 is gone, tracklet 0 has all four measurements
-  EXPECT_FALSE(map->landmarkExists(1));
-  auto landmark0 = map->getLandmark(0);
+  EXPECT_FALSE(map->landmarkExists(TrackletId(1)));
+  auto landmark0 = map->getLandmark(TrackletId(0));
   ASSERT_NE(landmark0, nullptr);
-  EXPECT_EQ(landmark0->getSeenFrameIds(), FrameIds({0, 1, 2, 3}));
-  EXPECT_TRUE(landmark0->getMeasurement(2).isApprox(Keypoint(3, 3)));
-  EXPECT_TRUE(landmark0->getMeasurement(3).isApprox(Keypoint(4, 4)));
+  EXPECT_EQ(landmark0->getSeenFrameIds(),
+            FrameIds({FrameId(0), FrameId(1), FrameId(2), FrameId(3)}));
+  EXPECT_TRUE(landmark0->getMeasurement(FrameId(2)).isApprox(Keypoint(3, 3)));
+  EXPECT_TRUE(landmark0->getMeasurement(FrameId(3)).isApprox(Keypoint(4, 4)));
 
   // the frames that observed tracklet 1 now list tracklet 0 (frame side)
-  for (FrameId k : {0u, 1u, 2u, 3u}) {
+  for (FrameId k : {FrameId(0), FrameId(1), FrameId(2), FrameId(3)}) {
     EXPECT_EQ(map->getFrame(k)->staticLandmarks().collectKeys(),
-              TrackletIds({0}))
+              TrackletIds({TrackletId(0)}))
         << "frame " << k;
   }
 
   // removing the merged landmark afterwards works (previously the frame-side
   // links were missing and the removal failed a CHECK)
-  EXPECT_TRUE(map->removeLandmark(0));
-  for (FrameId k : {0u, 1u, 2u, 3u}) {
+  EXPECT_TRUE(map->removeLandmark(TrackletId(0)));
+  for (FrameId k : {FrameId(0), FrameId(1), FrameId(2), FrameId(3)}) {
     EXPECT_TRUE(map->getFrame(k)->staticLandmarks().empty()) << "frame " << k;
   }
 }
@@ -1297,76 +1383,87 @@ TEST(Map, mergeDynamicLandmarkKeepsObjectAssociation) {
   Map2d::Ptr map = Map2d::create();
   StatusKeypointVector measurements;
   // Object 1: tracklet 0 in frames 0 and 1, tracklet 1 in frame 2.
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 0));
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 1));
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(1, 1, 2));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(1), FrameId(0)));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(1), FrameId(1)));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(1), ObjectId(1), FrameId(2)));
   map->updateObservations(measurements);
 
-  EXPECT_TRUE(map->mergeLandmark(1, 0));
+  EXPECT_TRUE(map->mergeLandmark(TrackletId(1), TrackletId(0)));
 
-  auto object = map->getObject(1);
+  auto object = map->getObject(ObjectId(1));
   ASSERT_NE(object, nullptr);
-  EXPECT_EQ(object->trackletIds(), TrackletIds({0}));
-  EXPECT_EQ(object->getSeenFrameIds(), FrameIds({0, 1, 2}));
+  EXPECT_EQ(object->trackletIds(), TrackletIds({TrackletId(0)}));
+  EXPECT_EQ(object->getSeenFrameIds(),
+            FrameIds({FrameId(0), FrameId(1), FrameId(2)}));
 
-  auto frame2 = map->getFrame(2);
+  auto frame2 = map->getFrame(FrameId(2));
   ASSERT_NE(frame2, nullptr);
-  EXPECT_TRUE(frame2->objectObserved(1));
-  EXPECT_EQ(frame2->dynamicLandmarks().collectKeys(), TrackletIds({0}));
+  EXPECT_TRUE(frame2->objectObserved(ObjectId(1)));
+  EXPECT_EQ(frame2->dynamicLandmarks().collectKeys(),
+            TrackletIds({TrackletId(0)}));
 }
 
 TEST(Map, mergeLandmarkRefusedWhenSeenInSameFrame) {
   Map2d::Ptr map = Map2d::create();
   StatusKeypointVector measurements;
   // both tracklets measured at frame 1: distinct landmarks
-  measurements.push_back(
-      dyno_testing::makeStatusKeypointMeasurement(0, background_label, 0));
-  measurements.push_back(
-      dyno_testing::makeStatusKeypointMeasurement(0, background_label, 1));
-  measurements.push_back(
-      dyno_testing::makeStatusKeypointMeasurement(1, background_label, 1));
-  measurements.push_back(
-      dyno_testing::makeStatusKeypointMeasurement(1, background_label, 2));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), background_label, FrameId(0)));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), background_label, FrameId(1)));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(1), background_label, FrameId(1)));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(1), background_label, FrameId(2)));
   map->updateObservations(measurements);
 
-  EXPECT_FALSE(map->mergeLandmark(1, 0));
+  EXPECT_FALSE(map->mergeLandmark(TrackletId(1), TrackletId(0)));
 
   // nothing changed
-  EXPECT_EQ(map->getLandmark(0)->getSeenFrameIds(), FrameIds({0, 1}));
-  EXPECT_EQ(map->getLandmark(1)->getSeenFrameIds(), FrameIds({1, 2}));
-  EXPECT_EQ(map->getFrame(1)->staticLandmarks().collectKeys(),
-            TrackletIds({0, 1}));
+  EXPECT_EQ(map->getLandmark(TrackletId(0))->getSeenFrameIds(),
+            FrameIds({FrameId(0), FrameId(1)}));
+  EXPECT_EQ(map->getLandmark(TrackletId(1))->getSeenFrameIds(),
+            FrameIds({FrameId(1), FrameId(2)}));
+  EXPECT_EQ(map->getFrame(FrameId(1))->staticLandmarks().collectKeys(),
+            TrackletIds({TrackletId(0), TrackletId(1)}));
 }
 
 TEST(Map, mergeLandmarkRefusedForDifferentObjects) {
   Map2d::Ptr map = Map2d::create();
   StatusKeypointVector measurements;
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(0, 1, 0));
-  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(1, 2, 1));
-  measurements.push_back(
-      dyno_testing::makeStatusKeypointMeasurement(2, background_label, 2));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), ObjectId(1), FrameId(0)));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(1), ObjectId(2), FrameId(1)));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(2), background_label, FrameId(2)));
   map->updateObservations(measurements);
 
-  EXPECT_FALSE(map->mergeLandmark(1, 0));
-  EXPECT_FALSE(map->mergeLandmark(2, 0));
+  EXPECT_FALSE(map->mergeLandmark(TrackletId(1), TrackletId(0)));
+  EXPECT_FALSE(map->mergeLandmark(TrackletId(2), TrackletId(0)));
 
-  EXPECT_TRUE(map->landmarkExists(0));
-  EXPECT_TRUE(map->landmarkExists(1));
-  EXPECT_TRUE(map->landmarkExists(2));
-  EXPECT_EQ(map->getObject(2)->trackletIds(), TrackletIds({1}));
+  EXPECT_TRUE(map->landmarkExists(TrackletId(0)));
+  EXPECT_TRUE(map->landmarkExists(TrackletId(1)));
+  EXPECT_TRUE(map->landmarkExists(TrackletId(2)));
+  EXPECT_EQ(map->getObject(ObjectId(2))->trackletIds(),
+            TrackletIds({TrackletId(1)}));
 }
 
 TEST(Map, mergeLandmarkInvalidIds) {
   Map2d::Ptr map = Map2d::create();
   StatusKeypointVector measurements;
-  measurements.push_back(
-      dyno_testing::makeStatusKeypointMeasurement(0, background_label, 0));
+  measurements.push_back(dyno_testing::makeStatusKeypointMeasurement(
+      TrackletId(0), background_label, FrameId(0)));
   map->updateObservations(measurements);
 
-  EXPECT_FALSE(map->mergeLandmark(42, 0));
-  EXPECT_FALSE(map->mergeLandmark(0, 42));
-  EXPECT_FALSE(map->mergeLandmark(0, 0));
-  EXPECT_EQ(map->getLandmark(0)->getSeenFrameIds(), FrameIds({0}));
+  EXPECT_FALSE(map->mergeLandmark(TrackletId(42), TrackletId(0)));
+  EXPECT_FALSE(map->mergeLandmark(TrackletId(0), TrackletId(42)));
+  EXPECT_FALSE(map->mergeLandmark(TrackletId(0), TrackletId(0)));
+  EXPECT_EQ(map->getLandmark(TrackletId(0))->getSeenFrameIds(),
+            FrameIds({FrameId(0)}));
 }
 
 // TODO: bring back!!
