@@ -3,6 +3,10 @@
 #
 #   run.sh dataset NAME DATASET_PATH PROVIDER [DURATION_S] [-- GFLAGS...]
 #   run.sh bag     NAME BAG_PATH OFFSET_S DURATION_S       [-- GFLAGS...]
+#   run.sh rosbag  NAME BAG_PATH LAUNCH_FILE DURATION_S    [-- GFLAGS...]
+#       plain `ros2 bag play` + any dynosam2_ros online launch file (e.g.
+#       dynosam2_zed_launch.py); dynosam's odometry is recorded to
+#       NAME/odometry_bag (online runs write no trajectory CSVs)
 #   run.sh stop    NAME
 #
 # Paths (DATASET_PATH, BAG_PATH) are CONTAINER paths (e.g. /root/data/...).
@@ -138,7 +142,28 @@ case "$mode" in
     stop_tag "$run_dir" bag
     stop_tag "$run_dir" dynosam
     ;;
+  rosbag)
+    bag=${3:?BAG_PATH}; launch=${4:?LAUNCH_FILE}; duration=${5:?DURATION_S}
+    split_gflags "$@"
+    cexec "rm -rf $run_dir && mkdir -p $run_dir"
+    record_run_info "$run_dir" "$@"
+    start_bg "$run_dir" dynosam "exec python3 $SKILL_DIR_IN/dyno_launch.py dynosam2_ros $launch \
+      params_path:=$PARAMS_PATH output_path:=$run_dir v:=$VERBOSITY $DYNO_ARGS \
+      -- --v=$VERBOSITY $GFLAGS"
+    start_bg "$run_dir" record "exec ros2 bag record -o $run_dir/odometry_bag -e '.*/odometry\$'"
+    sleep "$BAG_SETTLE_S"
+    alive "$run_dir" dynosam || die "dynosam exited during startup; see $run_dir/dynosam.log"
+    start_bg "$run_dir" bag "exec ros2 bag play $bag"
+    echo "started rosbag run '$name' (logs: $run_dir/{dynosam,bag,record}.log); running ${duration}s"
+    for _ in $(seq 1 "$duration"); do alive "$run_dir" bag || break; sleep 1; done
+    sleep 3
+    alive "$run_dir" dynosam || echo "WARNING: dynosam exited before the end of the run; see $run_dir/dynosam.log"
+    stop_tag "$run_dir" bag
+    stop_tag "$run_dir" dynosam
+    stop_tag "$run_dir" record
+    ;;
   stop)
+    stop_tag "$run_dir" record 2>/dev/null || true
     stop_tag "$run_dir" bag || true
     stop_tag "$run_dir" dynosam
     ;;

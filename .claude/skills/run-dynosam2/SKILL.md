@@ -38,6 +38,9 @@ instructions.
 H=.claude/skills/run-dynosam2/run.sh
 # online mode from the USYD-4D bag (what the owner does in two terminals)
 $H bag NAME /root/data/usyd_4d/mtp_1p_long_tracking_1 10 60 [-- --gflag=value ...]
+# online mode from any ROS bag (plain `ros2 bag play`) with a dynosam2_ros launch file;
+# records /dynosam/output/odometry to NAME/odometry_bag (online runs write no CSVs)
+DYNO_ARGS="use_imu:=false" $H rosbag NAME /root/data/husarion/j04_downstairs_3_imu dynosam2_zed_launch.py 75
 # offline dataset mode (VIODE=6; providers listed in dynosam_utils/src/run_dynosam2.py)
 $H dataset NAME /root/data/VIODE/city_day/high 6 [DURATION_S] [-- --log_trajectories=true ...]
 # shorter runs: limit the frame range with GFlags (all datasets; -1 = default)
