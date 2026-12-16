@@ -138,7 +138,7 @@ Angular velocity not propagated; intermediate (non-window) frames get
 finite-difference velocities; the window's velocity prior is hand-set; loop
 closure missing; map matching (`matchToVioMap`, `--enable_vio_matching`) is
 off by default; it matches against the support views (recent keyframes plus
-spatial support views from `KeyframeSpatialIndex`, `--vio_matching_spatial_support_views`)
+spatial support views from `KeyframeSpatialIndex` (`common/SpatialIndex`), `--vio_matching_spatial_support_views`)
 and has no loop closure (with the full graph and spatial support views it
 reduced parking_lot APE by ~33%, Dec 2026 tests); object full-graph integration incomplete; `FlowRefinement` and
 keyframe heuristics have hard-coded thresholds; `StateEstimate` is an empty

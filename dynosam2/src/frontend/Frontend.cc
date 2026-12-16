@@ -14,12 +14,12 @@
 #include <opengv/sac_problems/absolute_pose/AbsolutePoseSacProblem.hpp>
 #include <random>
 
+#include "dynosam2/common/SpatialIndex.hpp"
 #include "dynosam2/estimator/ImuError.hpp"
 #include "dynosam2/frontend/FlowRefinement.hpp"
 #include "dynosam2/frontend/GeometryUpdater.hpp"
 #include "dynosam2/frontend/MatchingAdaptor.hpp"
 #include "dynosam2/frontend/Utils.hpp"
-#include "dynosam_common/anms/anms/nanoflann.hpp"
 #include "dynosam_common/utils/Numerical.hpp"
 #include "dynosam_common/utils/TimingStats.hpp"
 #include "dynosam_core/PointCloudProcess.hpp"
@@ -696,83 +696,6 @@ VioMotionPropagation Frontend::predictFromMotion(
 
   return propagation;
 }
-
-class KeypointCloud {
- public:
-  explicit KeypointCloud(gtsam::Point2Vector points)
-      : points_(std::move(points)) {}
-
-  std::size_t kdtree_get_point_count() const { return points_.size(); }
-
-  double kdtree_get_pt(const std::size_t index,
-                       const std::size_t dimension) const {
-    return dimension == 0 ? points_[index].x() : points_[index].y();
-  }
-
-  double kdtree_distance(const double* query_point, const std::size_t index,
-                         std::size_t size) const {
-    double distance = 0.0;
-
-    for (std::size_t i = 0; i < size; ++i) {
-      const double diff = query_point[i] - points_[index](i);
-      distance += diff * diff;
-    }
-
-    return distance;
-  }
-
-  template <class BoundingBox>
-  bool kdtree_get_bbox(BoundingBox&) const {
-    return false;
-  }
-
-  const gtsam::Point2& operator[](std::size_t index) const {
-    return points_[index];
-  }
-
- private:
-  gtsam::Point2Vector points_;
-};
-
-using KeypointKDTree = nanoflann::KDTreeSingleIndexAdaptor<
-    nanoflann::L2_Simple_Adaptor<double, KeypointCloud>, KeypointCloud, 2,
-    std::size_t>;
-
-class KeypointSpatialIndex {
- public:
-  explicit KeypointSpatialIndex(const gtsam::Point2Vector& points)
-      : cloud_(points),
-        tree_(2, cloud_, nanoflann::KDTreeSingleIndexAdaptorParams(10)) {
-    tree_.buildIndex();
-  }
-
-  // Returns keypoint indices within radius (pixels).
-  std::vector<std::size_t> radiusSearch(const gtsam::Point2& query,
-                                        double radius) const {
-    const double query_point[2] = {query.x(), query.y()};
-
-    // nanoflann uses squared L2 distance.
-    const double radius_squared = radius * radius;
-
-    std::vector<std::pair<std::size_t, double>> results;
-
-    nanoflann::SearchParams search_params;
-    tree_.radiusSearch(query_point, radius_squared, results, search_params);
-
-    std::vector<std::size_t> indices;
-    indices.reserve(results.size());
-
-    for (const auto& result : results) {
-      indices.push_back(result.first);
-    }
-
-    return indices;
-  }
-
- private:
-  KeypointCloud cloud_;
-  KeypointKDTree tree_;
-};
 
 inline int hammingDistance(const uint8_t* a, const uint8_t* b,
                            int descriptor_size) {

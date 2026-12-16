@@ -3,8 +3,8 @@
 
 #include <gtsam/navigation/NavState.h>
 
+#include "dynosam2/common/SpatialIndex.hpp"
 #include "dynosam2/estimator/BaGraph.hpp"
-#include "dynosam2/estimator/KeyframeSpatialIndex.hpp"
 #include "dynosam2/estimator/TrajectoryRecovery.hpp"
 #include "dynosam2/frontend/Frame.hpp"
 #include "dynosam_opt/NonlinearOptimizer.hpp"

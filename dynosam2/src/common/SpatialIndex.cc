@@ -1,4 +1,4 @@
-#include "dynosam2/estimator/KeyframeSpatialIndex.hpp"
+#include "dynosam2/common/SpatialIndex.hpp"
 
 #include <glog/logging.h>
 
@@ -129,6 +129,43 @@ void KeyframeSpatialIndex::query(const gtsam::Pose3& X_W, double radius,
       }
     }
   }
+}
+
+// ----------------------------------------------------------------------------
+// KeypointSpatialIndex
+// ----------------------------------------------------------------------------
+
+double KeypointCloud::kdtree_distance(const double* query_point,
+                                      const std::size_t index,
+                                      std::size_t size) const {
+  double distance = 0.0;
+  for (std::size_t i = 0; i < size; ++i) {
+    const double diff = query_point[i] - points_[index](i);
+    distance += diff * diff;
+  }
+  return distance;
+}
+
+KeypointSpatialIndex::KeypointSpatialIndex(const gtsam::Point2Vector& points)
+    : cloud_(points),
+      tree_(2, cloud_, nanoflann::KDTreeSingleIndexAdaptorParams(10)) {
+  tree_.buildIndex();
+}
+
+std::vector<std::size_t> KeypointSpatialIndex::radiusSearch(
+    const gtsam::Point2& query, double radius) const {
+  const double query_point[2] = {query.x(), query.y()};
+
+  // nanoflann works with squared L2 distances
+  std::vector<std::pair<std::size_t, double>> results;
+  nanoflann::SearchParams search_params;
+  tree_.radiusSearch(query_point, radius * radius, results, search_params);
+
+  // keep the indices only
+  std::vector<std::size_t> indices;
+  indices.reserve(results.size());
+  for (const auto& result : results) indices.push_back(result.first);
+  return indices;
 }
 
 }  // namespace dyno2

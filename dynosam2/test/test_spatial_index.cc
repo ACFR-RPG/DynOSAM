@@ -6,7 +6,7 @@
 #include <cmath>
 #include <random>
 
-#include "dynosam2/estimator/KeyframeSpatialIndex.hpp"
+#include "dynosam2/common/SpatialIndex.hpp"
 
 using namespace dyno2;
 using ::testing::UnorderedElementsAre;
