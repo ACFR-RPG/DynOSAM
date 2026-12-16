@@ -195,18 +195,6 @@ void Frontend::solveVisualOdometry(
   gtsam::Pose3 X_W = X_W_km1 * T_ij.measurement();
   ViFrame::Ptr vi_frame = std::make_shared<ViFrame>(frame_id, timestamp);
   vi_frame->fill(geometry, features);
-
-  // TODO: test!
-  //  if(T_k_km1_propagated.source == VioMotionPropagation::Source::IMU) {
-  //    CHECK_EQ(T_k_km1_propagated.relative_motion_error->to(), frame_id);
-  //    CHECK_EQ(T_k_km1_propagated.relative_motion_error->from(),
-  //    previous_frame_id);
-  //    vi_frame->setRelativePose(T_k_km1_propagated.relative_motion_error);
-  //  }
-  //  else {
-  //     vi_frame->setRelativePose(std::make_shared<RelativePoseError>(
-  //      T_ij, previous_frame_id, vi_frame->getFrameId()));
-  //  }
   vi_frame->setRelativePose(std::make_shared<RelativePoseError>(
       T_ij, previous_frame_id, vi_frame->getFrameId()));
   vi_frame->setImuError(T_k_km1_propagated.imu_error);

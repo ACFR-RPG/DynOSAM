@@ -874,7 +874,7 @@ void VioGraphEstimator::optimize(dyno::FrameId frame_id,
   build_t.stop();
 
   gtsam::Values optimised_values;
-  dyno::utils::ChronoTimingStats solve_t("vo_graph.opt.solve");
+  dyno::utils::ChronoTimingStats solve_t("vio_graph.opt.solve");
   dyno::NonlinearOptimizerSummary summary;
   try {
     summary = BaProblemInterface::optimize(optimised_values, 2);

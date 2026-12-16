@@ -36,7 +36,6 @@ struct PublicationData {
   //! This also indicates well-tracked/observed objects!
   std::vector<dyno::DoTrackingState> do_tracking_states;
 
-  // TODO: draw links between affected objects: covisible!
   UpdatedStates updated_states;
 
   //! what the VIO map matching re-found at this frame; unset when matching
