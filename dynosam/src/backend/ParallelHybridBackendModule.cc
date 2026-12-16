@@ -599,18 +599,14 @@ void ParallelHybridBackendModule::updateTrackletMapping(
     const VisionImuPacket::ConstPtr input) {
   for (const auto& static_track : input->staticMeasurements()) {
     const TrackletId tracklet_id = static_track.trackletId();
-    // TYPES-MIGRATION: existing behaviour kept (tracklet id stored as the
-    // object id); fixed in the next commit
-    const ObjectId object_id(static_cast<int>(static_track.trackletId()));
+    const ObjectId object_id = static_track.objectId();
 
     tracklet_id_to_object_.insert2(tracklet_id, object_id);
   }
 
   for (const auto& dynamic_track : input->objectMeasurements()) {
     const TrackletId tracklet_id = dynamic_track.trackletId();
-    // TYPES-MIGRATION: existing behaviour kept (tracklet id stored as the
-    // object id); fixed in the next commit
-    const ObjectId object_id(static_cast<int>(dynamic_track.trackletId()));
+    const ObjectId object_id = dynamic_track.objectId();
 
     tracklet_id_to_object_.insert2(tracklet_id, object_id);
   }

@@ -99,6 +99,7 @@ void WorldMotionAccessor::refreshPoseCache() {
     CHECK_EQ(frame_id_k_1 + 1, frame_id_k);
 
     const Timestamp timestamp_k = frame_k_ptr->timestamp();
+    const Timestamp timestamp_k_1 = frame_k_1_ptr->timestamp();
 
     // collect all object centoids from the latest estimate
     gtsam::FastMap<ObjectId, gtsam::Point3> centroids_k =
@@ -132,11 +133,8 @@ void WorldMotionAccessor::refreshPoseCache() {
       //     &propogation_result);
       dyno::propogateObjectTrajectory(
           object_trajectory_cache_, motion_estimates, object_centroids_k_1,
-          object_centroids_k, frame_id_k, timestamp_k,
-          // TYPES-MIGRATION: existing behaviour kept (frame id k-1 passed as
-          // timestamp_km1); fixed in the next commit
-          static_cast<Timestamp>(frame_id_k_1), gt_packet_map,
-          &propogation_result);
+          object_centroids_k, frame_id_k, timestamp_k, timestamp_k_1,
+          gt_packet_map, &propogation_result);
 
     } else {
       // dyno::propogateObjectPoses(object_poses, motion_estimates,
@@ -145,11 +143,8 @@ void WorldMotionAccessor::refreshPoseCache() {
       //                            &propogation_result);
       dyno::propogateObjectTrajectory(
           object_trajectory_cache_, motion_estimates, object_centroids_k_1,
-          object_centroids_k, frame_id_k, timestamp_k,
-          // TYPES-MIGRATION: existing behaviour kept (frame id k-1 passed as
-          // timestamp_km1); fixed in the next commit
-          static_cast<Timestamp>(frame_id_k_1), std::nullopt,
-          &propogation_result);
+          object_centroids_k, frame_id_k, timestamp_k, timestamp_k_1,
+          std::nullopt, &propogation_result);
     }
 
     if (VLOG_IS_ON(20)) {
