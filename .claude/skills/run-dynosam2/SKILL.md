@@ -43,8 +43,38 @@ $H dataset NAME /root/data/VIODE/city_day/high 6 [DURATION_S] [-- --log_trajecto
 # shorter runs: limit the frame range with GFlags (all datasets; -1 = default)
 $H dataset NAME /root/data/vdo_slam/omd/omd/swinging_4_unconstrained_stereo/ 3 -- --log_trajectories=true --ending_frame=150
 # --starting_frame=N / --ending_frame=N (DataProviderFactory.cc). OMD paths need the trailing '/'.
+# USYD-4D export (provider 8, Usyd4dLoader): RGB-D + IMU, camera GT; already trimmed
+$H dataset NAME /root/data/usyd_4d/processed/mtp_1p_long_tracking_1 8 -- --log_trajectories=true
 $H stop NAME
 ```
+
+## Regression set
+
+A small set of offline runs to check a change, not every sequence (owner
+preference). Report `dynosam2_tracking` and `dynosam2_full`, and generate
+`report.html` (`summary.sh NAME...`).
+
+| Dataset | Path | Provider | Notes |
+|---|---|---|---|
+| KITTI | `/root/data/vdo_slam/kitti/kitti/0004` | 0 | |
+| VIODE | `/root/data/VIODE/city_day/mid` | 6 | no object GT: camera only |
+| OMD | `/root/data/vdo_slam/omd/omd/swinging_4_unconstrained_stereo/` | 3 | `--ending_frame=150` |
+| USYD-4D | `/root/data/usyd_4d/processed/mtp_1p_long_tracking_1` | 8 | 1 person, ~47 s |
+| USYD-4D | `/root/data/usyd_4d/processed/mpt_5p_5` | 8 | 5 people |
+
+USYD-4D notes:
+- Exports (`/root/data/usyd_4d/processed/<sequence>`) are produced by
+  `usyd4d_data_private` (`src/ros2bag_calibrated.py --export`, see its
+  README); the IMU-excitation segments are already trimmed, so no
+  `--starting_frame` is needed. Exported: `mtp_1p_long_tracking_1/2`,
+  `mtp_1p_short_tracking_3`, `mpt_2p_1`, `mpt_5p_2`, `mpt_5p_5`.
+- No masks are exported yet: the params must set
+  `frontend_parameters: prefer_provided_object_detection: false`, otherwise
+  dataset mode aborts on the missing mask.
+- **Object metrics are not valid yet**: dynosam2's object ids come from its
+  online detector and do not match the Vicon ids (association pending). Use
+  camera metrics only.
+- `--usyd4d_use_imu=false` runs without the IMU (testing).
 
 What it does:
 - **Isolation:** `ROS_DOMAIN_ID=42` keeps runs off the owner's ROS graph, and `DISPLAY` is unset so no OpenCV windows open.
