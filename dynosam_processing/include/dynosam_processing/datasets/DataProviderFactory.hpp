@@ -42,7 +42,8 @@ enum DatasetType {
   ARIA,
   TARTAN_AIR_SHIBUYA,
   VIODE,
-  DYNOPETS
+  DYNOPETS,
+  USYD4D  // USYD-4D export (usyd4d_data_private)
 };
 
 struct DataProviderFactory {

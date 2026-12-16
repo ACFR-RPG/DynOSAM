@@ -925,6 +925,9 @@ class DatasetReader : public Dataset<DataTypes...>, public DataReader {
     // update varibles actually used in the spin
     active_frame_id_ = starting_frame;
     ending_frame_id_ = ending_frame;
+    // the background loader must start at the same frame, otherwise it waits
+    // for loaded >= active forever when starting_frame > 0
+    current_loaded_ = starting_frame;
   }
 
   void beginBackgroundProcessing() {

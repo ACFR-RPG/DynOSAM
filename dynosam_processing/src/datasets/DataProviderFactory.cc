@@ -40,6 +40,7 @@
 #include "dynosam_processing/datasets/OMDDataProvider.hpp"
 #include "dynosam_processing/datasets/ProjectAriaDataProvider.hpp"
 #include "dynosam_processing/datasets/TartanAirShibuya.hpp"
+#include "dynosam_processing/datasets/Usyd4dDataProvider.hpp"
 #include "dynosam_processing/datasets/ViodeDataProvider.hpp"
 #include "dynosam_processing/datasets/VirtualKittiDataProvider.hpp"
 
@@ -107,6 +108,12 @@ DataReader::Ptr DataProviderFactory::Create(
   } else if (dataset_type == DatasetType::DYNOPETS) {
     LOG(INFO) << "Using DYNOPETS dataset at path: " << dataset_folder_path;
     auto loader = std::make_shared<DynopetsLoader>(dataset_folder_path);
+    loader->setStartingFrame(FLAGS_starting_frame);
+    loader->setEndingFrame(FLAGS_ending_frame);
+    return loader;
+  } else if (dataset_type == DatasetType::USYD4D) {
+    LOG(INFO) << "Using USYD-4D dataset at path: " << dataset_folder_path;
+    auto loader = std::make_shared<Usyd4dLoader>(dataset_folder_path);
     loader->setStartingFrame(FLAGS_starting_frame);
     loader->setEndingFrame(FLAGS_ending_frame);
     return loader;
