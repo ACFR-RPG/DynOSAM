@@ -195,6 +195,22 @@ class Usyd4dAllLoader {
         imu["accelerometer_noise_density"].as<double>();
     imu_calibration_.acc_random_walk =
         imu["accelerometer_random_walk"].as<double>();
+    // Inflate the Allan-variance values. calibration.yaml keeps the raw
+    // values from a static recording (av_long.bag); a moving sensor in an
+    // estimator needs larger ones (unmodelled vibration, temperature, scale
+    // and misalignment errors). Increasing them by 10x or more is common
+    // practice, see https://github.com/ethz-asl/kalibr/wiki/IMU-Noise-Model.
+    // Factors chosen by a sweep (2026-12, dynosam2, full graph off, trimmed
+    // mtp_1p_long_tracking_1 and mpt_2p_1): white noise x{10,20,40,80} x
+    // random walk x{300,1000,3000}. The random walk dominates (x300: camera
+    // APE 0.10-0.21 m, x>=1000: 0.06-0.11 m); 20 / 3000 was the most
+    // consistent (0.08 m, 1.5-1.9 deg on both). Raw values gave 0.6 m.
+    static constexpr double kImuNoiseDensityScale = 20.0;
+    static constexpr double kImuRandomWalkScale = 3000.0;
+    imu_calibration_.gyro_noise_density *= kImuNoiseDensityScale;
+    imu_calibration_.acc_noise_density *= kImuNoiseDensityScale;
+    imu_calibration_.gyro_random_walk *= kImuRandomWalkScale;
+    imu_calibration_.acc_random_walk *= kImuRandomWalkScale;
     // not part of the sensor calibration: same fixed values as other datasets
     imu_calibration_.imu_integration_sigma = 1e-3;
     // n_gravity is set from Vicon in loadGroundTruth (W is not level)
