@@ -34,9 +34,6 @@ void DoGraph::initalizeNewAnchorState(DoFrame::Ptr do_frame,
   // update anchor point we are estimating relative to!
   DOGraphState& state = this->state(frame_id);
   state.timestamp = do_frame->timestamp;
-  state.H_W_km1_k = dyno::Motion3ReferenceFrame(gtsam::Pose3::Identity(),
-                                                dyno::ReferenceFrame::GLOBAL,
-                                                frame_id, frame_id);
   state.L_W_k = L;
   state.keyframe_status = dyno::DoKeyframeType::AnchorKeyFrame;
   state.H_W_KF_k = dyno::Motion3ReferenceFrame(gtsam::Pose3::Identity(),
@@ -90,7 +87,6 @@ void DoGraph::initalizeStatesPropogate(
   DOGraphState& state = this->state(frame_j);
   state.timestamp = do_frame_j->timestamp;
   state.L_W_k = L_W_j;
-  state.H_W_km1_k = H_W_ij;
   // propogate using the frame-to-frame motion to construct a motion chain
   // from the anchor frame to the current frame
   gtsam::Pose3 H_W_KF_k = H_W_ij.estimate() * last_state.H_W_KF_k.estimate();
@@ -166,13 +162,56 @@ const gtsam::Pose3& DoGraph::getPose(dyno::FrameId frame_id) const {
   return states_.at(frame_id).L_W_k;
 }
 
-const dyno::Motion3ReferenceFrame& DoGraph::getMotion(
-    dyno::FrameId frame_id) const {
-  return states_.at(frame_id).H_W_km1_k;
+dyno::Motion3ReferenceFrame DoGraph::getMotion(dyno::FrameId frame_id) const {
+  const DOGraphState& current_state = states_.at(frame_id);
+  const DOGraphState* previous_state = previousStateInSegment(frame_id);
+  // anchor keyframe: no motion of one object frame into it
+  if (!previous_state) {
+    return dyno::Motion3ReferenceFrame(gtsam::Pose3::Identity(),
+                                       dyno::ReferenceFrame::GLOBAL, frame_id,
+                                       frame_id);
+  }
+
+  // H_W_km1_k = L_W_k * L_W_km1^-1
+  const gtsam::Pose3 H_W_km1_k =
+      current_state.L_W_k * previous_state->L_W_k.inverse();
+  return dyno::Motion3ReferenceFrame(H_W_km1_k, dyno::ReferenceFrame::GLOBAL,
+                                     previous_state->frameId(), frame_id);
 }
 
-const Velocity3& DoGraph::getVelocity(dyno::FrameId frame_id) const {
-  return states_.at(frame_id).velocity_W;
+bool DoGraph::getBodyVelocity(dyno::FrameId frame_id,
+                              Velocity3& velocity_L) const {
+  // the state at k and the object's previous state in the same object frame
+  if (!stateExists(frame_id)) {
+    return false;
+  }
+  const DOGraphState* previous_state = previousStateInSegment(frame_id);
+  if (!previous_state) {
+    return false;
+  }
+  const DOGraphState& current_state = states_.at(frame_id);
+
+  // constant twist from the previous pose to this one, over their time gap
+  velocity_L =
+      computeBodyVelocity(previous_state->L_W_k, current_state.L_W_k,
+                          current_state.timestamp - previous_state->timestamp);
+  return true;
+}
+
+const DOGraphState* DoGraph::previousStateInSegment(
+    dyno::FrameId frame_id) const {
+  const DOGraphState* previous_state{nullptr};
+  if (!stateByAge(frame_id, 1, previous_state)) {
+    return nullptr;
+  }
+  // both poses must be of the same object frame L: k is not an anchor
+  // keyframe (where L is redefined as a new centroid) and the previous state
+  // is not before k's anchor
+  const dyno::FrameId anchor = states_.at(frame_id).anchorFrameId();
+  if (anchor == frame_id || previous_state->frameId() < anchor) {
+    return nullptr;
+  }
+  return previous_state;
 }
 
 Timestamp DoGraph::getTimestamp(dyno::FrameId frame_id) const {
@@ -381,24 +420,6 @@ FrameId DoGraph::maybeInitaliseFrame(DoFrame::Ptr frame) {
     }
   }
   return toi.frameId();
-}
-
-void DoGraph::setStateMotionAndVelocityFromPose(DOGraphState& current_state) {
-  DOGraphState* previous_state{nullptr};
-  if (!stateByAge(current_state.frameId(), 1, previous_state)) {
-    // no previous state, so hopefully velocity is zero?
-    return;
-  }
-
-  CHECK_NOTNULL(previous_state);
-  CHECK_EQ(previous_state->frameId(), current_state.H_W_km1_k.from());
-  current_state.H_W_km1_k.estimate() =
-      current_state.L_W_k * previous_state->L_W_k.inverse();
-
-  const dyno::Timestamp dt =
-      current_state.timestamp - previous_state->timestamp;
-  current_state.velocity_W =
-      computeWorldVelocity(previous_state->L_W_k, current_state.L_W_k, dt);
 }
 
 bool isValidRotation(const gtsam::Pose3& pose, double tolerance = 1e-6) {
@@ -700,7 +721,8 @@ void DoGraphEstimator::optimize(dyno::FrameId frame_id,
       continue;
     }
 
-    // TODO: update H_W_km1_k
+    // the motion and velocity at k0 (and at the state after it) follow from
+    // the refined poses (DoGraph::getMotion / getBodyVelocity)
     DOGraphState& state = states_.at(k0);
     const gtsam::Pose3 H_W_KF_k_old = state.H_W_KF_k;
 
@@ -709,12 +731,12 @@ void DoGraphEstimator::optimize(dyno::FrameId frame_id,
     const gtsam::Pose3 L_W_k_refined = H_W_B_k_refined * L_W_B;
     const gtsam::Pose3 H_W_A_k_refined = H_W_B_k_refined * H_W_A_B.estimate();
 
+    // update state
     state.L_W_k = L_W_k_refined;
     state.H_W_KF_k.estimate_ = H_W_A_k_refined;
 
     CHECK_EQ(state.H_W_KF_k.from(), anchor_frame);
     CHECK_EQ(state.H_W_KF_k.to(), k0);
-    // break;
   }
 
   for (dyno::TrackletId id : tracklets_with_update) {

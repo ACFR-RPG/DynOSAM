@@ -42,15 +42,17 @@ const gtsam::Pose3& SlamBackend::getDooPose(dyno::TemporalObjectId id) const {
   return object_estimators_.at(id.object_id).getPose(id.frame_id);
 }
 
-const dyno::Motion3ReferenceFrame& SlamBackend::getDooMotion(
+dyno::Motion3ReferenceFrame SlamBackend::getDooMotion(
     dyno::TemporalObjectId id) const {
   CHECK(hasObjectEstimator(id.object_id));
   return object_estimators_.at(id.object_id).getMotion(id.frame_id);
 }
 
-const Velocity3& SlamBackend::getDooVelocity(dyno::TemporalObjectId id) const {
+bool SlamBackend::getDooBodyVelocity(dyno::TemporalObjectId id,
+                                     Velocity3& velocity_L) const {
   CHECK(hasObjectEstimator(id.object_id));
-  return object_estimators_.at(id.object_id).getVelocity(id.frame_id);
+  return object_estimators_.at(id.object_id)
+      .getBodyVelocity(id.frame_id, velocity_L);
 }
 
 bool SlamBackend::isCameraKeyframe(dyno::FrameId frame_id) const {

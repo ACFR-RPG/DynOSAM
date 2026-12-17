@@ -80,7 +80,10 @@ Verified from `src/DynamicSlam.cc` and `src/frontend/Frontend.cc`.
   the window (owner decision): the full smoother is meant to keep the
   long-term estimate. Without an IMU the BA has poses and landmarks only.
 - `DoGraph(Estimator)` — one per object. States `DOGraphState{L_W_k,
-  H_W_km1_k, H_W_KF_k, keyframe_status}`. Optimisation (decoupled from the
+  H_W_KF_k, keyframe_status}`; the frame-to-frame motion `H_W_km1_k` and the
+  body velocity are computed from consecutive poses (`getMotion`,
+  `getBodyVelocity`), never stored, so they follow BA refinements; at an
+  anchor keyframe (object frame redefined) there is no motion into it. Optimisation (decoupled from the
   camera): camera poses `X_W_k` are **fixed** inputs from VIO; variables are
   motions `H_W_B_k` relative to a base frame `B` and landmarks `m_L`;
   factors are `StereoHybridMotionFactor2` (Huber) + a prior (identity) on the
@@ -124,6 +127,10 @@ Verified from `src/DynamicSlam.cc` and `src/frontend/Frontend.cc`.
 
 ## Code guidelines (owner-stated)
 
+- **Comments:** functions and classes get `/** */` blocks (owner: more
+  readable): a one-line `@brief`, then a blank line and the details (math,
+  frames, units, assumptions), then `@param` for every parameter (`[out]` for
+  outputs) and `@return`. Member variables get `//!` line comments.
 - **GFlags for finalised parameters go through `DebugParams`**
   (`common/Parameters.hpp`): the `DEFINE_*` lives in `Parameters.cc`, the
   `DebugParams` constructor copies it into a field, and the rest of the

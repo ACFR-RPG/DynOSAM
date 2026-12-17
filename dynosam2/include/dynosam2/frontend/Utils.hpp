@@ -57,6 +57,57 @@ inline gtsam::Pose3 predictPoseConstantVelocity(const gtsam::Pose3& pose,
   return gtsam::Pose3(predicted_rotation, predicted_translation);
 }
 
+/**
+ * @brief Body velocity: the constant SE(3) twist that takes T_WB_prev to
+ * T_WB_curr.
+ *
+ * T_WB_curr = T_WB_prev * Exp(twist * dt), with
+ * twist = [angular; linear] = Log(T_WB_prev^-1 * T_WB_curr) / dt (gtsam's
+ * Pose3 Logmap order). Unlike computeWorldVelocity (rotation and translation
+ * extrapolated separately), a constant twist moves the body along a screw
+ * (e.g. an arc for a turning car). Pair it with predictPoseBodyVelocity, which
+ * uses the same Exp, so a constant motion is reproduced exactly.
+ *
+ * @param T_WB_prev body pose in W at the earlier time
+ * @param T_WB_curr body pose in W at the later time
+ * @param dt_stamp time from T_WB_prev to T_WB_curr (must be positive)
+ * @return Velocity3 angular [rad/s] and linear [m/s] velocity, both in the
+ * body frame B
+ */
+inline Velocity3 computeBodyVelocity(const gtsam::Pose3& T_WB_prev,
+                                     const gtsam::Pose3& T_WB_curr,
+                                     dyno::Timestamp dt_stamp) {
+  if (!dt_stamp.isPositive()) {
+    throw std::invalid_argument("dt must be positive");
+  }
+  const double dt = dt_stamp.seconds();
+
+  // motion of the body expressed in its own (previous) frame
+  const gtsam::Pose3 T_prev_curr = T_WB_prev.between(T_WB_curr);
+  const gtsam::Vector6 twist = gtsam::Pose3::Logmap(T_prev_curr) / dt;
+  return Velocity3{twist.tail<3>(), twist.head<3>()};
+}
+
+/**
+ * @brief Predicts a pose with a constant body velocity:
+ * T_WB(t + dt) = T_WB(t) * Exp(twist * dt).
+ *
+ * @param T_WB body pose in W at time t
+ * @param velocity_B body velocity (from computeBodyVelocity), in the body
+ * frame B
+ * @param dt_stamp prediction horizon (must be non-negative)
+ * @return gtsam::Pose3 predicted body pose in W at t + dt
+ */
+inline gtsam::Pose3 predictPoseBodyVelocity(const gtsam::Pose3& T_WB,
+                                            const Velocity3& velocity_B,
+                                            dyno::Timestamp dt_stamp) {
+  if (dt_stamp.isNegative()) {
+    throw std::invalid_argument("Prediction horizon must be non-negative");
+  }
+  const double dt = dt_stamp.seconds();
+  return T_WB * gtsam::Pose3::Expmap(velocity_B.twist() * dt);
+}
+
 inline void logPoseValidity(const std::string& name, const gtsam::Pose3& pose,
                             const double tol = 1e-6) {
   const Eigen::Matrix3d R = pose.rotation().matrix();

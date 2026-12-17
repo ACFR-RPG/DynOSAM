@@ -18,18 +18,20 @@ struct DOGraphState {
   dyno::Timestamp timestamp{};
   //! Object pose
   gtsam::Pose3 L_W_k;
-  //! Object motion in W from k-1 to k
-  dyno::Motion3ReferenceFrame H_W_km1_k;
-  //! Velocity in world frame
-  Velocity3 velocity_W;
+  // The frame-to-frame motion (H_W_km1_k) and the velocity are not stored:
+  // DoGraph::getMotion / getBodyVelocity compute them from L_W_k of this and
+  // the previous state, so they follow every update of the poses.
   // motion from anchor frame to current frame
   // this matches what is estimated by the full system
   dyno::Motion3ReferenceFrame H_W_KF_k;
   dyno::DoKeyframeType keyframe_status{dyno::DoKeyframeType::NonKeyFrame};
 
-  /// @brief The current frame id, equivalent to the "to" frame of the contained
-  /// motion(s)
-  /// @return
+  /**
+   * @brief  The current frame id, equivalent to the "to" frame of the contained
+   * motion(s)
+   *
+   * @return dyno::FrameId
+   */
   inline dyno::FrameId frameId() const {
     CHECK_EQ(H_W_KF_k.to(), H_W_KF_k.to());
     return H_W_KF_k.to();
@@ -85,15 +87,39 @@ class DoGraph : public BaGraphStates<DOGraphState> {
   const gtsam::Pose3& anchorPose(dyno::FrameId frame_id) const;
   const gtsam::Pose3& getPose(dyno::FrameId frame_id) const;
 
-  /// @brief Get the object motion in W from k-1 to k.
-  /// @param frame_id
-  /// @return
-  const dyno::Motion3ReferenceFrame& getMotion(dyno::FrameId frame_id) const;
+  /**
+   * @brief Object motion in W from the previous state to frame_id, computed
+   * from the current poses.
+   *
+   * H_W_km1_k = L_W_k * L_W_km1^-1, where km1 is the object's last state
+   * before frame_id (usually k-1). Not stored, so it follows every refinement
+   * of the poses.
+   *
+   * @param frame_id frame k of the state
+   * @return dyno::Motion3ReferenceFrame H_W_km1_k from km1 to k; at an anchor
+   * keyframe (the object frame L is redefined there) the identity from k to k
+   */
+  dyno::Motion3ReferenceFrame getMotion(dyno::FrameId frame_id) const;
 
-  /// @brief Get velocity in the world frame
-  /// @param frame_id
-  /// @return
-  const Velocity3& getVelocity(dyno::FrameId frame_id) const;
+  /**
+   * @brief Body velocity of the object at frame_id, computed from its poses.
+   *
+   * The constant SE(3) twist that takes the previous state's pose to this one:
+   * L_W_k = L_W_prev * Exp(twist * (t_k - t_prev)) (computeBodyVelocity).
+   * The previous state is the object's last state before frame_id; frames
+   * where the object was not estimated are skipped and the time between the
+   * two states is used. Not stored, so it follows every refinement of the
+   * poses.
+   *
+   * @param frame_id frame k of the state
+   * @param velocity_L [out] angular [rad/s] and linear [m/s] velocity, both in
+   * the object frame L
+   * @return false if frame_id has no state, or no previous state in the same
+   * anchor segment: at an anchor keyframe the object frame L is redefined
+   * (new centroid, identity rotation), so the poses either side of it are not
+   * a motion of one frame
+   */
+  bool getBodyVelocity(dyno::FrameId frame_id, Velocity3& velocity_L) const;
 
   Timestamp getTimestamp(dyno::FrameId frame_id) const;
 
@@ -112,10 +138,15 @@ class DoGraph : public BaGraphStates<DOGraphState> {
    */
   FrameId maybeInitaliseFrame(DoFrame::Ptr frame);
 
-  /// @brief Sets the state's motion (H_W_km1_k) and velocity given the state's
-  /// current pose the and the previous state's pose
-  /// @param current_state
-  void setStateMotionAndVelocityFromPose(DOGraphState& current_state);
+  /**
+   * @brief The object's previous state, if it is in the same object frame L
+   * as frame_id (same anchor segment).
+   *
+   * @param frame_id frame k of the state (must exist)
+   * @return const DOGraphState* the previous state; nullptr if frame_id is an
+   * anchor keyframe or has no earlier state
+   */
+  const DOGraphState* previousStateInSegment(dyno::FrameId frame_id) const;
 
  protected:
   dyno::ObjectId object_id_;

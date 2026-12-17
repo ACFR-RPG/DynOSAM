@@ -50,13 +50,18 @@ class SlamBackend {
   /// @brief Get the motion for object j in W from k-1 to k.
   /// @param id
   /// @return
-  const dyno::Motion3ReferenceFrame& getDooMotion(
-      dyno::TemporalObjectId id) const;
+  dyno::Motion3ReferenceFrame getDooMotion(dyno::TemporalObjectId id) const;
 
-  /// @brief Get the velocity in W for object j
-  /// @param id
-  /// @return
-  const Velocity3& getDooVelocity(dyno::TemporalObjectId id) const;
+  /**
+   * @brief Body velocity of object j at k (see DoGraph::getBodyVelocity).
+   *
+   * @param id object j and frame k
+   * @param velocity_L [out] angular [rad/s] and linear [m/s] velocity, in the
+   * object frame L
+   * @return false if there is none (e.g. at an anchor keyframe)
+   */
+  bool getDooBodyVelocity(dyno::TemporalObjectId id,
+                          Velocity3& velocity_L) const;
 
   bool isCameraKeyframe(dyno::FrameId frame_id) const;
 

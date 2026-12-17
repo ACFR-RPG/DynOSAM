@@ -187,6 +187,7 @@ if(BUILD_TESTING)
     test/test_pending_measurements.cc
     test/test_trajectory_recovery.cc
     test/test_spatial_index.cc
+    test/test_object_velocity.cc
 )
 
   target_include_directories(${PROJECT_NAME}_test
