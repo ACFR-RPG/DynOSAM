@@ -366,3 +366,33 @@ TEST(Parameter, testGetWithDefaultString) {
 //   EXPECT_EQ(updated_value, 42);
 
 // }
+
+// ------------------------------------------------------------
+// Timestamp <-> ROS time (exact: both are integer nanoseconds)
+// ------------------------------------------------------------
+
+TEST(RosTimeConversion, RoundTripIsExactAtEpochTimes) {
+  // an epoch stamp a double of seconds cannot hold to the nanosecond
+  const Timestamp t(1796622333, 406123457);
+  const rclcpp::Time ros_time = toRosTime(t);
+  EXPECT_EQ(ros_time.nanoseconds(), t.nanoseconds());
+  EXPECT_EQ(fromRosTime(ros_time), t);
+}
+
+TEST(RosTimeConversion, MessageSplitAndRoundTrip) {
+  const Timestamp t(1796622333, 406123457);
+  builtin_interfaces::msg::Time msg;
+  ASSERT_TRUE(convert(t, msg));
+  EXPECT_EQ(msg.sec, 1796622333);
+  EXPECT_EQ(msg.nanosec, 406123457u);
+
+  Timestamp back;
+  ASSERT_TRUE(convert(msg, back));
+  EXPECT_EQ(back, t);
+}
+
+TEST(RosTimeConversion, NegativeTimeIsRejected) {
+  // rclcpp::Time cannot hold a negative time point
+  builtin_interfaces::msg::Time msg;
+  EXPECT_ANY_THROW(convert(Timestamp(-1, 0), msg));
+}

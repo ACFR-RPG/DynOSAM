@@ -10,7 +10,9 @@
 #include "std_msgs/msg/color_rgba.hpp"
 
 // Timestamp <-> ROS time: both are integer nanoseconds, so these are exact
-// copies (no conversion through seconds as a double).
+// copies (no conversion through seconds as a double). The message conversions
+// go through rclcpp::Time so they use rclcpp's sec/nanosec split and checks
+// (it throws on negative times and on seconds overflowing the message's int32).
 template <>
 bool dyno::convert(const dyno::Timestamp& timestamp, rclcpp::Time& time) {
   time = rclcpp::Time(timestamp.nanoseconds());
@@ -26,15 +28,17 @@ bool dyno::convert(const rclcpp::Time& time, dyno::Timestamp& timestamp) {
 template <>
 bool dyno::convert(const dyno::Timestamp& timestamp,
                    builtin_interfaces::msg::Time& time) {
-  time.sec = static_cast<int32_t>(timestamp.sec());
-  time.nanosec = timestamp.nanosec();
+  rclcpp::Time ros_time;
+  convert(timestamp, ros_time);
+  time = ros_time;
   return true;
 }
 
 template <>
 bool dyno::convert(const builtin_interfaces::msg::Time& time,
                    dyno::Timestamp& timestamp) {
-  timestamp = dyno::Timestamp(time.sec, time.nanosec);
+  const rclcpp::Time ros_time(time);
+  convert(ros_time, timestamp);
   return true;
 }
 
