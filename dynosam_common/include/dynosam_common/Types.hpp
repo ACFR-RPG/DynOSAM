@@ -47,6 +47,7 @@
 #include "dynosam_common/Flags.hpp"  //for common glags DECLARATIONS
 #include "dynosam_common/NamedId.hpp"
 #include "dynosam_common/Timestamp.hpp"
+#include "dynosam_common/TimestampEigen.hpp"
 #include "dynosam_common/utils/Macros.hpp"
 #include "dynosam_common/utils/Numerical.hpp"
 
@@ -74,7 +75,7 @@ static constexpr auto NaN = std::numeric_limits<double>::quiet_NaN();
 // seconds() for maths on time differences (dt).
 
 /// @brief Row vector of Timestamps (e.g. IMU stamps, column-aligned with the
-/// ImuAccGyrs matrix). Needs Eigen::NumTraits<Timestamp>, below.
+/// ImuAccGyrs matrix). Needs Eigen::NumTraits<Timestamp> (TimestampEigen.hpp).
 using Timestamps = Eigen::Matrix<Timestamp, 1, Eigen::Dynamic>;
 constexpr static Timestamp InvalidTimestamp{};
 
@@ -1011,43 +1012,3 @@ struct hash<dyno::TemporalObjectId> {
 
 #include "dynosam_common/SensorModels.hpp"
 #include "dynosam_common/Types-inl.hpp"
-
-namespace Eigen {
-/**
- * @brief Lets Timestamp be the scalar of an Eigen matrix (dyno::Timestamps).
- *
- * Only storage, indexing, resizing, block copies and printing are meant to be
- * used: Timestamp has no multiplication by a Timestamp, so Eigen linear
- * algebra on Timestamps does not compile (as intended). highest()/lowest()
- * are given explicitly (std::numeric_limits<Timestamp> is also specialised,
- * in Timestamp.hpp).
- */
-template <>
-struct NumTraits<dyno::Timestamp> : GenericNumTraits<dyno::Timestamp> {
-  typedef dyno::Timestamp Real;
-  typedef dyno::Timestamp NonInteger;
-  typedef dyno::Timestamp Nested;
-  typedef dyno::Timestamp Literal;
-  enum {
-    IsComplex = 0,
-    IsInteger = 1,
-    IsSigned = 1,
-    // has a non-trivial default constructor (0 ns): Eigen must construct it
-    RequireInitialization = 1,
-    ReadCost = 1,
-    AddCost = 1,
-    MulCost = 1
-  };
-  static inline Real epsilon() { return dyno::Timestamp(); }
-  static inline Real dummy_precision() { return dyno::Timestamp(); }
-  static inline int digits10() { return 0; }
-  static inline Real highest() {
-    return dyno::Timestamp::fromNanoseconds(
-        std::numeric_limits<int64_t>::max());
-  }
-  static inline Real lowest() {
-    return dyno::Timestamp::fromNanoseconds(
-        std::numeric_limits<int64_t>::lowest());
-  }
-};
-}  // namespace Eigen
