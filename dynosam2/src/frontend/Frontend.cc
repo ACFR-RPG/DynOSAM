@@ -661,7 +661,7 @@ VioMotionPropagation Frontend::predictFromMotion(
     // TODO: can only predict with constant velocity so bar back!
     const gtsam::Pose3& previous_pose_W = vio_state_previous.pose_W;
     gtsam::Pose3 X_W_k = predictPoseConstantVelocity(
-        previous_pose_W, vio_state_previous.velocity_W, dt_s);
+        previous_pose_W, vio_state_previous.velocity_W, dt);
     propagation.predicted_pv.pose = X_W_k;
     propagation.predicted_pv.velocity = vio_state_previous.velocity_W;
 

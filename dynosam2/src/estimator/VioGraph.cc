@@ -112,8 +112,8 @@ void VioGraph::setStateVelocityFromPose(VioGraphState& current_state) {
   CHECK_NOTNULL(previous_state);
   const dyno::Timestamp dt =
       current_state.timestamp - previous_state->timestamp;
-  current_state.velocity_W = computeWorldVelocity(
-      previous_state->pose_W, current_state.pose_W, dt.seconds());
+  current_state.velocity_W =
+      computeWorldVelocity(previous_state->pose_W, current_state.pose_W, dt);
 }
 
 const VioGraphState& VioGraph::getVioState(dyno::FrameId frame_id) const {

@@ -104,9 +104,8 @@ TrajectoryRecovery::Result TrajectoryRecovery::finiteDifferenceVelocities(
     if (corrected_it != corrections.velocities.end()) {
       state.velocity = corrected_it->second;
     } else if (before) {
-      state.velocity =
-          computeWorldVelocity(before->first, state.pose,
-                               (entry.timestamp - before->second).seconds());
+      state.velocity = computeWorldVelocity(before->first, state.pose,
+                                            entry.timestamp - before->second);
     } else {
       state.velocity = entry.data.v_W;
     }
