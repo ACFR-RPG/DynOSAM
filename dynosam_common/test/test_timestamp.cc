@@ -230,7 +230,6 @@ TEST(Timestamps, EigenStorageResizeAndBlocks) {
 }
 
 TEST(Timestamps, NumTraitsLimitsAreNotZero) {
-  // GenericNumTraits would use std::numeric_limits<Timestamp>, which is 0
   EXPECT_EQ(Eigen::NumTraits<Timestamp>::highest().nanoseconds(),
             std::numeric_limits<int64_t>::max());
   EXPECT_EQ(Eigen::NumTraits<Timestamp>::lowest().nanoseconds(),
@@ -243,4 +242,15 @@ TEST(Timestamps, StreamsExactly) {
   std::stringstream ss;
   ss << stamps;
   EXPECT_NE(ss.str().find("1.000000005"), std::string::npos) << ss.str();
+}
+
+TEST(Timestamp, NumericLimitsForwardToInt64) {
+  // the primary template would silently give Timestamp() (0) for max()
+  static_assert(std::numeric_limits<Timestamp>::is_specialized);
+  EXPECT_EQ(std::numeric_limits<Timestamp>::max().nanoseconds(),
+            std::numeric_limits<int64_t>::max());
+  EXPECT_EQ(std::numeric_limits<Timestamp>::lowest().nanoseconds(),
+            std::numeric_limits<int64_t>::lowest());
+  EXPECT_EQ(std::numeric_limits<Timestamp>::epsilon().nanoseconds(), 1);
+  EXPECT_GT(std::numeric_limits<Timestamp>::max(), Timestamp(1000000, 0));
 }

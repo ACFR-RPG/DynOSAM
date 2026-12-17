@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <functional>
 #include <iomanip>
+#include <limits>
 #include <ostream>
 
 namespace dyno {
@@ -200,6 +201,27 @@ constexpr Timestamp abs(Timestamp t) noexcept {
 }  // namespace dyno
 
 namespace std {
+/// std::numeric_limits forwarded to int64_t nanoseconds, as Timestamps.
+/// Without this, numeric_limits<Timestamp>::max() would compile and silently
+/// return Timestamp() (0), the primary template's value for class types
+template <>
+class numeric_limits<dyno::Timestamp> : public numeric_limits<int64_t> {
+  using T = dyno::Timestamp;
+
+ public:
+  static constexpr T min() noexcept {
+    return T::fromNanoseconds(numeric_limits<int64_t>::min());
+  }
+  static constexpr T max() noexcept {
+    return T::fromNanoseconds(numeric_limits<int64_t>::max());
+  }
+  static constexpr T lowest() noexcept {
+    return T::fromNanoseconds(numeric_limits<int64_t>::lowest());
+  }
+  /// the smallest step: 1 ns
+  static constexpr T epsilon() noexcept { return T::fromNanoseconds(1); }
+};
+
 /// std::hash (std::unordered_map, phmap's default hasher)
 template <>
 struct hash<dyno::Timestamp> {

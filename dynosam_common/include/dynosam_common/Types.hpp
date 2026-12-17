@@ -1019,8 +1019,8 @@ namespace Eigen {
  * Only storage, indexing, resizing, block copies and printing are meant to be
  * used: Timestamp has no multiplication by a Timestamp, so Eigen linear
  * algebra on Timestamps does not compile (as intended). highest()/lowest()
- * are given explicitly because the generic ones use std::numeric_limits, which
- * would silently return Timestamp() (0).
+ * are given explicitly (std::numeric_limits<Timestamp> is also specialised,
+ * in Timestamp.hpp).
  */
 template <>
 struct NumTraits<dyno::Timestamp> : GenericNumTraits<dyno::Timestamp> {
