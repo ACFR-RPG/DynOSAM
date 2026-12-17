@@ -164,8 +164,8 @@ ObjectIds getObjectLabelsParallelDynamic(const cv::Mat& image) {
   ObjectIds result;
   result.reserve(total_elements);
   for (int t = 0; t < numThreads; ++t) {
-    result.insert(result.end(), thread_buckets[t].begin(),
-                  thread_buckets[t].end());
+    // buckets hold raw pixel values (int): they become ObjectIds here
+    for (const int id : thread_buckets[t]) result.emplace_back(id);
   }
 
   // In-place sort and deduplicate using standard library algorithms
@@ -199,12 +199,13 @@ void getObjectBoundingBoxes(const cv::Mat& mask, const ObjectIds& object_ids,
 
   int max_id = 0;
 
-  for (const int id : object_ids) max_id = std::max(max_id, id);
+  for (const ObjectId id : object_ids)
+    max_id = std::max(max_id, static_cast<int>(id));
 
   std::vector<int> id_to_index(max_id + 1, -1);
 
   for (int i = 0; i < num_objects; ++i) {
-    const int id = object_ids[i];
+    const int id = static_cast<int>(object_ids[i]);
 
     if (id >= 0) id_to_index[id] = i;
   }
@@ -396,7 +397,7 @@ bool findObjectBoundingBox(
   // cv::Mat mask_copy = mask.clone();
 
   // cv::Mat obj_mask = (mask_copy == object_id);
-  cv::Mat obj_mask = (mask == object_id);
+  cv::Mat obj_mask = (mask == static_cast<int>(object_id));
 
   cv::Mat dilated_obj_mask;
   // dilate to fill any small holes in the mask to get a more complete set of
@@ -456,7 +457,7 @@ bool findObjectBoundingBox(
 
 void shrinkMask(const cv::Mat& mask, cv::Mat& shrunk_mask, int erosion_size) {
   shrunk_mask = cv::Mat::zeros(mask.size(), mask.type());
-  shrunk_mask.setTo(background_label);
+  shrunk_mask.setTo(static_cast<int>(background_label));
 
   const ObjectIds original_object_labels = getObjectLabels(mask);
 
@@ -464,10 +465,10 @@ void shrinkMask(const cv::Mat& mask, cv::Mat& shrunk_mask, int erosion_size) {
       cv::MORPH_RECT, cv::Size(2 * erosion_size + 1, 2 * erosion_size + 1));
 
   for (const auto object_id : original_object_labels) {
-    cv::Mat obj_mask = (mask == object_id);
+    cv::Mat obj_mask = (mask == static_cast<int>(object_id));
     cv::Mat eroded_mask;
     cv::erode(obj_mask, eroded_mask, element);
-    shrunk_mask = shrunk_mask.setTo(object_id, eroded_mask);
+    shrunk_mask = shrunk_mask.setTo(static_cast<int>(object_id), eroded_mask);
   }
 }
 
@@ -689,10 +690,11 @@ void labelMaskToRGB(const cv::Mat& mask, const cv::Mat& rgb_input,
   rgb_input.copyTo(output);
 
   FunctionalParallelOpenCVMat process(output, [&](cv::Mat& viz, int i, int j) {
-    const ObjectId* mask_ptr = mask.ptr<ObjectId>(i);
-    const ObjectId object_label = mask_ptr[j];
-    if (object_label != background_label) {
-      cv::Scalar color = Color::uniqueId(object_label).bgra();
+    // generic label mask (object ids or class labels): pixels read as int
+    const int* mask_ptr = mask.ptr<int>(i);
+    const int label = mask_ptr[j];
+    if (label != background_label) {
+      cv::Scalar color = Color::uniqueId(static_cast<size_t>(label)).bgra();
 
       cv::Vec3b* viz_row = viz.ptr<cv::Vec3b>(i);
 

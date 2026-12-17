@@ -982,7 +982,7 @@ class LandmarkNodeBase {
       const std::string info =
           this->isStatic()
               ? "Static"
-              : std::string("Dynamic j=" + std::to_string(object_id_));
+              : std::string("Dynamic j=" + dyno::to_string(object_id_));
       DYNO_THROW_MSG(DynosamException)
           << "Unable to add new measurement to landmark node "
           << "i= " << tracklet_id_ << " k=" << frame_node->frameId() << " ("
@@ -1075,10 +1075,10 @@ class LandmarkNodeBase {
   const M& getMeasurement(SharedFrame frame_node) const {
     CHECK_NOTNULL(frame_node);
     if (!asDerived().seenAtFrame(frame_node->frameId())) {
-      throw DynosamException("Missing measurement in landmark node with i=" +
-                             std::to_string(tracklet_id_) +
-                             " j=" + std::to_string(object_id_) + " at frame " +
-                             std::to_string(frame_node->frameId()));
+      throw DynosamException(
+          "Missing measurement in landmark node with i=" +
+          dyno::to_string(tracklet_id_) + " j=" + dyno::to_string(object_id_) +
+          " at frame " + dyno::to_string(frame_node->frameId()));
     }
     return measurements_.at(frame_node);
   }
@@ -1427,47 +1427,55 @@ class Map : public FrameNodeInterface<typename NodeTypes::FrameNodeT>,
     return true;
   }
 
+  /**
+   * @brief Merges landmark from_id into to_id: every measurement of from_id
+   * becomes a measurement of to_id (linked on both sides of the graph, as
+   * when added from a track), and from_id is removed.
+   *
+   * The merge is atomic: it is refused (returns false, nothing changes) if
+   * either landmark does not exist, the ids are equal, the landmarks belong
+   * to different objects, or both were measured at the same frame (a frame
+   * cannot observe one landmark twice, so they are distinct landmarks).
+   *
+   * @param from_id TrackletId landmark to merge (removed)
+   * @param to_id TrackletId landmark to keep
+   * @return true if merged
+   */
   bool mergeLandmark(dyno::TrackletId from_id, dyno::TrackletId to_id) {
+    if (from_id == to_id) {
+      return false;
+    }
     auto interface = this->asLandmarkInterface();
     SharedLandmarkNodeT lmk_node_from = interface->getLandmark(from_id);
-    if (!lmk_node_from) {
-      return false;
-    }
-
     SharedLandmarkNodeT lmk_node_to = interface->getLandmark(to_id);
-    if (!lmk_node_to) {
-      VLOG(20) << "Failed to merge landmarks: to landmark node i=" << to_id
-               << " does not exist!";
-
+    if (!lmk_node_from || !lmk_node_to) {
+      VLOG(20) << "Failed to merge landmarks " << from_id << " -> " << to_id
+               << ": a landmark does not exist";
+      return false;
+    }
+    if (lmk_node_from->objectId() != lmk_node_to->objectId()) {
+      VLOG(20) << "Failed to merge landmarks " << from_id << " -> " << to_id
+               << ": different objects";
       return false;
     }
 
-    // meaasurements should not be overwritten in derived class!
-    for (const auto& [frame, Z] : lmk_node_from->getMeasurements()) {
-      lmk_node_to->add(frame, Z);
+    // check everything before changing anything
+    const auto measurements = lmk_node_from->getMeasurements();
+    for (const auto& [frame, Z] : measurements) {
+      if (lmk_node_to->seenAtFrame(frame->frameId())) {
+        VLOG(20) << "Failed to merge landmarks " << from_id << " -> " << to_id
+                 << ": both measured at frame " << frame->frameId();
+        return false;
+      }
     }
 
-    return removeLandmark(from_id);
-
-    // // merge derived seen frames
-    // auto& derived_seen_frames_to = lmk_node_to->getSeenFrames();
-    // const auto& derived_seen_frames_from = lmk_node_from->getSeenFrames();
-    // derived_seen_frames_to.insert(derived_seen_frames_from.begin(),
-    // derived_seen_frames_from.end());
-
-    // // merge base seen frames and measurements
-    // const LandmarkNodeBase<NodeTypes>& base_lmk_node_from =
-    //     static_cast<const LandmarkNodeBase<NodeTypes>&>(*lmk_node_from);
-    // const auto& base_seen_frames_from = base_lmk_node_to.getSeenFrames();
-
-    // LandmarkNodeBase<NodeTypes>& base_lmk_node_to =
-    //     static_cast<LandmarkNodeBase<NodeTypes>&>(*lmk_node_to);
-
-    // for(const auto& [frame, Z] : base_lmk_node_from.getMeasurements()) {
-    //   base_lmk_node_to.add(frame, Z);
-    // }
-
-    // remove from entirely
+    // remove from_id first (unlinks it from its frames and object), then add
+    // its measurements to to_id
+    CHECK(removeLandmark(from_id));
+    for (const auto& [frame, Z] : measurements) {
+      addMeasurement(lmk_node_to, frame, Z);
+    }
+    return true;
   }
 
   template <typename DERIVEDSTATUS>
@@ -1558,30 +1566,44 @@ class Map : public FrameNodeInterface<typename NodeTypes::FrameNodeT>,
       throw;
     }
 
-    landmark_node->add(frame_node, measurement);
-
     // affected_states.modified_frames.insert(frame_id);
     // affected_states.modified_landmarks.insert(tracklet_id);
+    addMeasurement(landmark_node, frame_node, measurement);
+  }
 
-    if (is_static) {
+  /**
+   * @brief Adds a measurement of a landmark at a frame and links both sides of
+   * the graph: the landmark's measurements and the frame's static landmarks,
+   * or for a dynamic landmark its object (created if needed) and the frame's
+   * object association. Throws if the landmark already has a measurement at
+   * this frame.
+   */
+  void addMeasurement(SharedLandmarkNodeT landmark_node,
+                      SharedFrameNodeT frame_node,
+                      const Measurement& measurement) {
+    landmark_node->add(frame_node, measurement);
+
+    if (landmark_node->isStatic()) {
       frame_node->staticLandmarks().insert(landmark_node);
-    } else {
-      CHECK(object_id != background_label);
-
-      auto object_interface = this->asObjectInterface();
-      if (!object_interface->objectExists(object_id)) {
-        object_interface->push_back(std::make_shared<ObjectNodeT>(object_id));
-        // affected_states.new_objects.insert(object_id);
-      }
-
-      // affected_states.modified_objects.insert(object_id);
-
-      SharedObjectNodeT object_node = object_interface->getObject(object_id);
-      CHECK_NOTNULL(object_node);
-
-      object_node->landmarks().insert(landmark_node);
-      frame_node->addDynamicObjectLandmark(landmark_node, object_node);
+      return;
     }
+
+    const ObjectId object_id = landmark_node->objectId();
+    CHECK(object_id != background_label);
+
+    auto object_interface = this->asObjectInterface();
+    if (!object_interface->objectExists(object_id)) {
+      object_interface->push_back(std::make_shared<ObjectNodeT>(object_id));
+      // affected_states.new_objects.insert(object_id);
+    }
+
+    // affected_states.modified_objects.insert(object_id);
+
+    SharedObjectNodeT object_node = object_interface->getObject(object_id);
+    CHECK_NOTNULL(object_node);
+
+    object_node->landmarks().insert(landmark_node);
+    frame_node->addDynamicObjectLandmark(landmark_node, object_node);
   }
 };
 
@@ -1644,10 +1666,5 @@ using Map2d = RegularMap<Keypoint>;
 using ObjectNode2d = Map2d::ObjectNodeT;
 using LandmarkNode2d = Map2d::LandmarkNodeT;
 using FrameNode2d = Map2d::FrameNodeT;
-
-using MapVision = RegularMap<CameraMeasurement>;
-using ObjectNodeV = MapVision::ObjectNodeT;
-using LandmarkNodeV = MapVision::LandmarkNodeT;
-using FrameNodeV = MapVision::FrameNodeT;
 
 }  // namespace dyno

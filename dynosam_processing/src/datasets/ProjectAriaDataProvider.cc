@@ -112,7 +112,7 @@ class ProjectAriaAllLoader {
 
     // relabel masks from 1 to N
     static gtsam::FastMap<ObjectId, ObjectId> relabelled;
-    static ObjectId current_max_label = 1u;
+    static ObjectId current_max_label = ObjectId(1);
 
     cv::Mat mask;
     utils::loadMask(instance_masks_image_paths_.at(idx), mask);
@@ -148,7 +148,7 @@ class ProjectAriaAllLoader {
 
   const CameraParams& getLeftCameraParams() const { return rgb_camera_params_; }
 
-  double getTimestamp(size_t idx) {
+  Timestamp getTimestamp(size_t idx) {
     CHECK_LT(idx, times_.size());
     return times_.at(idx);
   }
@@ -167,9 +167,8 @@ class ProjectAriaAllLoader {
       images_paths.push_back(file_path);
 
       std::string timestamp_str = path.stem();
-      double timestamp_nano = std::stod(timestamp_str);
-      double timestamp_seconds = timestamp_nano / 1.0e+9;
-      times_.push_back(timestamp_seconds);
+      // file stems are integer nanoseconds (exact)
+      times_.push_back(Timestamp::fromNanoseconds(std::stoll(timestamp_str)));
     }
   }
 
@@ -313,7 +312,7 @@ struct ProjectAriaTimestampLoader : public TimestampBaseLoader {
 
   size_t size() const override { return loader_->size(); }
 
-  double getItem(size_t idx) override { return loader_->getTimestamp(idx); }
+  Timestamp getItem(size_t idx) override { return loader_->getTimestamp(idx); }
 };
 
 ProjectARIADataLoader::ProjectARIADataLoader(const fs::path& dataset_path)
@@ -361,7 +360,7 @@ ProjectARIADataLoader::ProjectARIADataLoader(const fs::path& dataset_path)
                       cv::Mat instance_mask, std::optional<cv::Mat> right_rgb
                       /**GroundTruthInputPacket gt_object_pose_gt**/) -> bool {
     // CHECK_EQ(timestamp, gt_object_pose_gt.timestamp_);
-    ImageContainer image_container(frame_id, timestamp);
+    ImageContainer image_container(FrameId(frame_id), timestamp);
     image_container.rgb(rgb)
         .depth(depth)
         .opticalFlow(optical_flow)

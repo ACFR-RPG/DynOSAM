@@ -110,7 +110,7 @@ struct IncrementalTester : public RegularBackendTester {
 
           isam->getFactorsUnsafe().saveGraph(
               dyno::getOutputFilePath(
-                  "isam_graph_" + std::to_string(frame_id) + "_" +
+                  "isam_graph_" + dyno::to_string(frame_id) + "_" +
                   formulation->getFullyQualifiedName() + ".dot"),
               dyno::DynosamKeyFormatter);
 
@@ -118,7 +118,7 @@ struct IncrementalTester : public RegularBackendTester {
             dyno::factor_graph_tools::saveBayesTree(
                 *isam,
                 dyno::getOutputFilePath(
-                    "bayes_tree_" + std::to_string(frame_id) + "_" +
+                    "bayes_tree_" + dyno::to_string(frame_id) + "_" +
                     formulation->getFullyQualifiedName() + ".dot"),
                 dyno::DynosamKeyFormatter);
           }
@@ -167,7 +167,7 @@ struct BatchTester : public RegularBackendTester {
 
           data->factors.saveGraph(
               dyno::getOutputFilePath(
-                  "batch_graph_" + std::to_string(frame_id) + "_" +
+                  "batch_graph_" + dyno::to_string(frame_id) + "_" +
                   formulation->getFullyQualifiedName() + ".dot"),
               dyno::DynosamKeyFormatter);
         });

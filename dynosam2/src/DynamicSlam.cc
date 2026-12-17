@@ -1,7 +1,11 @@
 #include "dynosam2/DynamicSlam.hpp"
 
+#include <gflags/gflags.h>
 #include <glog/logging.h>
 #include <tbb/task_group.h>
+
+#include <algorithm>
+#include <cmath>
 
 #include "dynosam2/frontend/GeometryUpdater.hpp"
 #include "dynosam_common/Transforms.hpp"
@@ -20,7 +24,7 @@ DynamicSlam::DynamicSlam(const PipelineParameters& parameters,
       camera_(sensor_rig->cannonicalCamera()),
       imu_params_(
           dyno::ImuFrontend::makeCombinedParams(sensor_rig->getImuParams())),
-      frontend_(parameters.frontend, camera_),
+      frontend_(parameters.frontend, parameters.debug, camera_),
       estimator_(camera_),
       frontend_viz_(estimator_),
       frontend_viz_data_queue_(kVizMaxQueueSize)
@@ -30,7 +34,10 @@ DynamicSlam::DynamicSlam(const PipelineParameters& parameters,
 
   auto& vio_estimator = estimator_.vioEstimator();
   if (sensor_rig_->imuEnabled()) {
-    vio_estimator.addImu(imu_params_);
+    const dyno::ImuCalibration imu_calibration = sensor_rig_->getImuParams();
+    vio_estimator.addImu(imu_params_,
+                         ImuError::Bias(imu_calibration.init_accel_bias,
+                                        imu_calibration.init_gyro_bias));
   }
 
   if (parameters_.estimator.enforce_realtime) {
@@ -93,7 +100,7 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
         frame->fill(geometry, features);
 
         auto& do_estimator = estimator_.allocateDoEstimator(object_id);
-        do_estimator.initaliseFrame(frame);
+        DoStager(do_estimator, frame_id).initaliseFrame(frame);
 
         if (parameters_.estimator.enforce_realtime) {
           do_estimator.setOptimisationTimeLimit(
@@ -111,8 +118,8 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
         gtsam::Pose3 T_WS;
         if (sensor_rig_->imuEnabled() &&
             parameters_.frontend.attempt_initial_pose_alignment) {
-          // align with the world frame (z-down) using accelerometer
-          // measurements
+          // align with the world frame (OpenCV convention, y-down) using
+          // accelerometer measurements
           bool success = initPoseImu(imu_measurements, T_WS);
           CHECK(success)
               << "pose could not be initalized from imu measurements.";
@@ -121,13 +128,26 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
         } else {
           T_WS = gtsam::Pose3::Identity();
         }
+        // the IMU gravity (n_gravity, in W) should agree with the initial
+        // camera pose. When aligned, the measured gravity lies along W's up
+        // axis, so this reports whether n_gravity agrees with the W definition;
+        // for datasets (W = first camera frame) it checks the level assumption
+        if (sensor_rig_->imuEnabled()) {
+          checkInitialGravity(imu_measurements, T_WS);
+        }
 
         VioGraphEstimator& vio_estimator = estimator_.vioEstimator();
-        vio_estimator.initaliseStates(vi_frame, T_WS);
+        VioStager vio_stager(vio_estimator, frame_id);
+        vio_stager.initaliseState(vi_frame, T_WS);
         // first frame must be keyframe
         // measurements SHOULD get added in the solveVisualOdometry step
         // after outlier rejection
-        vio_estimator.setKeyframe(frame_id, true);
+        vio_stager.setKeyframe();
+        // the first keyframe enters the full graph like any other (its
+        // measurements are added at the next frame)
+        if (parameters_.debug.use_fullgraph) {
+          vio_stager.commit(estimator_.fullGraph());
+        }
       }
     }
 
@@ -152,10 +172,12 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
                   "successfully progate motion!";
   }
   VLOG(30) << "Done motion propogation with source: " << vio_propagation.source;
-  // forward rotation prediction using either constant motion or IMU
-  // rottes from k-1 to k
+  // forward rotation prediction using either constant motion or IMU.
+  // deltaXij() is the motion of frame k expressed in k-1 (R_km1_k: maps
+  // vectors in k into k-1); the keypoint warp needs the rotation that takes a
+  // bearing observed at k-1 into frame k, i.e. its inverse R_k_km1
   const gtsam::Rot3 R_k_km1 =
-      vio_propagation.relative_motion_error->deltaXij().rotation();
+      vio_propagation.relative_pose->deltaXij().rotation().inverse();
 
   dyno::utils::ChronoTimingStats detect_t("slam.detect_and_track");
   frontend_.detectAndTrack(features_ptr, object_detection, image_container,
@@ -177,6 +199,8 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
   struct ObjectContext {
     FeatureBlockGeometry* geometry;
     DoGraphEstimator* estimator;
+    //! changes to the object's graph this frame (used only by its thread)
+    std::shared_ptr<DoStager> stager;
   };
 
   std::vector<ObjectContext> object_contexts;
@@ -203,6 +227,7 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
       ObjectContext context;
       context.geometry = CHECK_NOTNULL(&geometry);
       context.estimator = CHECK_NOTNULL(&do_estimator);
+      context.stager = std::make_shared<DoStager>(do_estimator, frame_id);
       object_contexts.push_back(context);
       object_ids.push_back(object_id);
 
@@ -216,6 +241,10 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
       vo_geometry = &geometry;
     }
   }
+
+  // changes to the VIO graph this frame (used only by the VO thread, or here
+  // when there is no VO)
+  VioStager vio_stager(estimator_.vioEstimator(), frame_id);
 
   PublicationData::Ptr publication_data =
       std::make_shared<PublicationData>(frame_id, timestamp);
@@ -234,7 +263,9 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
   // handle the case we have no VO geometry but we have IMU
   if (!vo_geometry) {
     ViFrame::Ptr vi_frame = std::make_shared<ViFrame>(frame_id, timestamp);
-    vi_frame->setRelativePose(vio_propagation.relative_motion_error);
+    // No VO: the frame's relative pose is the predicted one
+    vi_frame->setRelativePose(vio_propagation.relative_pose);
+    vi_frame->setImuError(vio_propagation.imu_error);
 
     // TODO: in this failure case its probbaly better we dont add it as a state
     //  but instead init it as a frame
@@ -257,7 +288,7 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
     //  using the RelativePoseError term which we could do, arguably.. in
     //  practive we probably dont need to bother for the PhD and for the
     //  datasets we will test.
-    vio_estimator.initaliseStates(vi_frame, vio_propagation.predicted_pv);
+    vio_stager.initaliseState(vi_frame, vio_propagation.predicted_pv);
     run_vo = false;
     vo_success = true;
     // still try and solve for objects, just immedidately by pass the waiting on
@@ -271,9 +302,8 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
   std::vector<std::vector<FrameId>> updated_object_frames(num_objects);
   std::vector<std::vector<TrackletId>> object_correspondences(num_objects);
 
-  // vector of keypoints which had measurements added to the bundle adjustment
-  std::vector<KeypointIdentifier> vo_measurements_added;
   std::vector<TrackletId> vo_correspondences;
+  std::optional<VioMapMatchingResult> map_matching;
   dyno::utils::ChronoTimingStats solve_t("slam.solve");
   tbb::task_group group;
   if (run_vo) {
@@ -281,9 +311,9 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
       dyno::utils::ChronoTimingStats vo_t("slam.vo");
       VioGraphEstimator& vio_estimator = estimator_.vioEstimator();
       frontend_.solveVisualOdometry(
-          vio_estimator, features, *vo_geometry, async_context,
-          updated_vo_states, vo_measurements_added, vo_correspondences,
-          vo_success, *image_container, vio_propagation);
+          vio_estimator, vio_stager, features, *vo_geometry, async_context,
+          updated_vo_states, vo_correspondences, vo_success, *image_container,
+          vio_propagation, map_matching);
     });
   }
 
@@ -298,8 +328,9 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
       std::vector<TrackletId>& correspondences = object_correspondences.at(i);
       frontend_.solveObjectOdometry(
           object_id, vio_estimator, parameters_.estimator, *image_container,
-          *object_context.estimator, features, *object_context.geometry,
-          async_context, updated_frames, correspondences, solve_success);
+          *object_context.estimator, *object_context.stager, features,
+          *object_context.geometry, async_context, updated_frames,
+          correspondences, solve_success);
     });
   }
   group.wait();
@@ -320,16 +351,27 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
 
   if (!vo_success) {
     throw dyno::DynosamException("Could not produce a VO Estimate for frame " +
-                                 std::to_string(frame_id));
+                                 dyno::to_string(frame_id));
   }
 
   VioGraphEstimator& estimator = estimator_.vioEstimator();
   vi_tracking_state.is_keyframe = estimator.isKeyframe(frame_id);
-  // prune keyframes
-  estimator.pruneKeyframes(parameters_.estimator.num_static_keyframes, 3);
+  // prune keyframes, then (only with map matching) choose the next
+  // keyframe's support views
+  estimator.pruneKeyframes(parameters_.estimator.num_static_keyframes);
+  if (parameters_.debug.enable_vio_matching) {
+    estimator.selectSupportViews(
+        parameters_.estimator.num_recent_keyframes,
+        parameters_.debug.vio_matching_spatial_support_views);
+  }
 
-  if (vi_tracking_state.is_keyframe && parameters_.debug.use_fullgraph) {
-    estimator_.addStaticMeasurements(vo_measurements_added);
+  // hand this frame's changes to the full graph (single-threaded: all solves
+  // have finished)
+  if (parameters_.debug.use_fullgraph) {
+    vio_stager.commit(estimator_.fullGraph());
+    for (const ObjectContext& object_context : object_contexts) {
+      object_context.stager->commit(estimator_.fullGraph());
+    }
   }
 
   FrontendViz::Data::Ptr visualization_data =
@@ -338,8 +380,11 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
   visualization_data->object_detection = object_detection;
   visualization_data->vi_tracks.frame = estimator.getFramePtr(frame_id);
   visualization_data->vi_tracks.correspondences = vo_correspondences;
-  visualization_data->vi_tracks.measurements = vo_measurements_added;
+  visualization_data->vi_tracks.measurements = vio_stager.measurements();
   visualization_data->vi_tracks.is_keyframe = vi_tracking_state.is_keyframe;
+  // (read after the solves finished)
+  visualization_data->vi_tracks.map_matching = map_matching;
+  publication_data->map_matching = map_matching;
 
   for (size_t i = 0; i < num_objects; i++) {
     const ObjectId object_id = object_ids[i];
@@ -366,27 +411,33 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
     auto& do_track_viz = visualization_data->do_tracks[object_id];
     do_track_viz.frame = estimator.getFramePtr(frame_id);
     do_track_viz.correspondences = object_correspondences.at(i);
-    do_track_viz.is_keyframe =
-        isDoKeyframe(do_tracking_states.back().keyframe_type);
+    do_track_viz.is_keyframe = do_tracking_states.back().isKeyframe();
   }
 
-  if (estimator_.needsFullGraphOptimisation()) {
-    LOG(INFO) << "Starting full graph optimisation";
-    estimator_.startFullGraphOptimisation();
-  }
-
+  // full graph: never wait on its solve. First take a finished solve's
+  // result, then start the next solve only if none is running (keyframes
+  // committed meanwhile accumulate and go into that next solve). Syncing
+  // first ensures every result is used before the next solve starts. A
+  // failed solve throws here and stops the pipeline (gracefully)
+  estimator_.rethrowFullGraphFailure();
   if (estimator_.updateAvaialbleFromFullGraph()) {
     LOG(INFO) << "Update availanble from full graph!";
     PublicationData::Ptr publication_data =
         std::make_shared<PublicationData>(frame_id, timestamp);
+    publication_data->full_graph_sync = true;
     estimator_.synchroniseRealtimeAndFullGraph(
         publication_data->updated_states);
     pushPublicationDataToQueue(publication_data);
   }
 
+  if (estimator_.needsFullGraphOptimisation() &&
+      !estimator_.isRunningFullGraphOptimisation()) {
+    LOG(INFO) << "Starting full graph optimisation";
+    estimator_.startFullGraphOptimisation();
+  }
+
   const auto t2 = dyno::utils::Timer::tic();
-  using Seconds = dyno::utils::Timer::Seconds;
-  visualization_data->dt = dyno::utils::Timer::diffUnits<Seconds>(t2, t1);
+  visualization_data->dt = t2 - t1;  // chrono duration -> Timestamp (exact)
 
   frontend_viz_data_queue_.push(visualization_data);
 
@@ -417,7 +468,10 @@ bool DynamicSlam::initPoseImu(const dyno::ImuMeasurements& imu_measurements,
   acc_I /= double(size);
   Eigen::Vector3d e_acc = acc_I.normalized();
 
-  // align to OpenCV coordinate convention (ie z down!)
+  // "Up" in W. This defines the W frame (OpenCV convention, y down, so "up"
+  // is -y) and is deliberately independent of the IMU calibration: n_gravity
+  // (gravity in W, used by the IMU preintegration/BA) may differ, e.g. if the
+  // IMU is not physically aligned; checkInitialGravity reports the difference
   const Eigen::Vector3d ez_W(0.0, -1.0, 0.0);
 
   gtsam::Pose3 T_WI = gtsam::Pose3::Identity();
@@ -434,6 +488,47 @@ bool DynamicSlam::initPoseImu(const dyno::ImuMeasurements& imu_measurements,
 
   T_WC = T_WI * T_CI.inverse();
   return true;
+}
+
+void DynamicSlam::checkInitialGravity(
+    const dyno::ImuMeasurements& imu_measurements,
+    const gtsam::Pose3& T_WC) const {
+  const size_t size = imu_measurements.size();
+  if (size == 0) {
+    LOG(WARNING) << "No IMU measurements at the first frame: cannot check "
+                    "gravity against the initial camera pose";
+    return;
+  }
+
+  // mean specific force in the IMU frame, rotated into W
+  Eigen::Vector3d acc_I = Eigen::Vector3d::Zero();
+  for (size_t i = 0; i < size; i++) {
+    acc_I += imu_measurements.acc_gyr_.col(i).head<3>();
+  }
+  acc_I /= double(size);
+  const dyno::ImuCalibration imu_calibration = sensor_rig_->getImuParams();
+  const Eigen::Vector3d acc_W =
+      T_WC.rotation() * (imu_calibration.T_CI.rotation() * acc_I);
+
+  // at rest the specific force points opposite to gravity
+  const Eigen::Vector3d up_W = -imu_calibration.n_gravity.normalized();
+  const double angle_deg =
+      std::acos(std::clamp(acc_W.normalized().dot(up_W), -1.0, 1.0)) * 180.0 /
+      M_PI;
+
+  constexpr double kMaxGravityAngleDeg = 2.0;
+  if (angle_deg > kMaxGravityAngleDeg) {
+    LOG(WARNING) << "IMU gravity disagrees with the initial camera pose by "
+                 << angle_deg << " deg (mean accelerometer in W "
+                 << acc_W.transpose() << ", n_gravity "
+                 << imu_calibration.n_gravity.transpose()
+                 << "), so IMU prediction/factors will see a gravity error. "
+                    "Without initial alignment (datasets) W is the first "
+                    "camera frame: is the sensor static and level there?";
+  } else {
+    LOG(INFO) << "IMU gravity agrees with the initial camera pose to "
+              << angle_deg << " deg";
+  }
 }
 
 void DynamicSlam::shutdownThreads() {

@@ -1,24 +1,33 @@
 #include "dynosam2/estimator/VioGraph.hpp"
 
+#include <gtsam/linear/linearExceptions.h>
 #include <gtsam/navigation/CombinedImuFactor.h>
 #include <gtsam/nonlinear/DoglegOptimizer.h>
 #include <gtsam/slam/BetweenFactor.h>
 #include <gtsam/slam/StereoFactor.h>
 
+#include <algorithm>
+#include <functional>
+#include <limits>
+
 #include "dynosam2/frontend/Utils.hpp"
 #include "dynosam_common/utils/TimingStats.hpp"
 #include "dynosam_opt/FactorGraphTools.hpp"
 #include "dynosam_opt/NonlinearOptimizer.hpp"
+#include "dynosam_opt/Symbols.hpp"
 #include "dynosam_opt/factors/FixedStereoFactor.hpp"
 #include "dynosam_sensors/RGBDCamera.hpp"
 
 namespace dyno2 {
 
-VioGraph::VioGraph(dyno::Camera::Ptr camera) : Base(camera) {}
+VioGraph::VioGraph(dyno::Camera::Ptr camera)
+    : Base(camera), keyframe_index_(kSpatialRadius) {}
 
-void VioGraph::addImu(dyno::CombinedPIMParamPtr imu_config) {
+void VioGraph::addImu(dyno::CombinedPIMParamPtr imu_config,
+                      const ImuError::Bias& initial_bias) {
   CHECK_NOTNULL(imu_config);
   imu_config_ = imu_config;
+  initial_bias_ = initial_bias;
 }
 
 void VioGraph::initaliseStates(ViFrame::Ptr frame, const gtsam::Pose3& pose) {
@@ -49,6 +58,18 @@ VioGraphState& VioGraph::initaliseStatesWithPose(ViFrame::Ptr frame,
   state.frame_id = frame_id;
   state.pose_W = pose;
 
+  // IMU bias: a random walk, so a new state starts from the previous state's
+  // bias (the initial bias for the first state)
+  VioGraphState* previous_state{nullptr};
+  if (stateByAge(frame_id, 1, previous_state)) {
+    state.bias = previous_state->bias;
+  } else {
+    // first state: the bias reference starts at the configured initial bias
+    state.bias = initial_bias_;
+    bias_reference_.bias = initial_bias_;
+    bias_reference_.timestamp = frame->timestamp;
+  }
+
   return state;
 }
 
@@ -58,12 +79,22 @@ Timestamp VioGraph::getTimestamp(dyno::FrameId frame_id) const {
 
 void VioGraph::setPose(dyno::FrameId frame_id, const gtsam::Pose3& pose) {
   const std::lock_guard<std::mutex> guard(mutex_);
-  this->state(frame_id).pose_W = pose;
+  VioGraphState& state = this->state(frame_id);
+  state.pose_W = pose;
+  // keep the keyframe's position in the spatial index current (BA
+  // write-back, full-graph sync)
+  if (state.is_keyframe) {
+    keyframe_index_.update(frame_id, pose);
+  }
 }
 
 void VioGraph::setVelocity(dyno::FrameId frame_id,
                            const Velocity3& velocity_W) {
   this->state(frame_id).velocity_W = velocity_W;
+}
+
+void VioGraph::setBias(dyno::FrameId frame_id, const ImuError::Bias& bias) {
+  this->state(frame_id).bias = bias;
 }
 
 void VioGraph::setVelocityFromPose(dyno::FrameId frame_id) {
@@ -104,8 +135,8 @@ const Velocity3& VioGraph::getVelocity(dyno::FrameId frame_id) const {
   return this->state(frame_id).velocity_W;
 }
 
-const std::set<dyno::FrameId>& VioGraph::keyFrames() const {
-  return keyframes_;
+const std::set<dyno::FrameId>& VioGraph::localKeyframes() const {
+  return local_keyframes_;
 }
 
 bool VioGraph::poseExists(dyno::FrameId frame_id) const {
@@ -124,7 +155,10 @@ bool VioGraph::getMapPoint(dyno::TrackletId id, MapPoint& map_point) const {
 size_t VioGraph::getMapPoints(MapPointVector& map_points) const {
   const LandmarkMap& landmark_map = this->asLandmarkMap();
   const size_t n = landmark_map.numLandmarks();
-  map_points = MapPointVector(n);
+  // Replace any existing contents; reserve (not resize) so that only real
+  // landmarks are added
+  map_points.clear();
+  map_points.reserve(n);
   for (const auto& [id, lmk] : landmark_map) {
     map_points.push_back(MapPoint{lmk, dyno::background_label, id});
   }
@@ -133,44 +167,52 @@ size_t VioGraph::getMapPoints(MapPointVector& map_points) const {
 
 size_t VioGraph::getMapPoints(MapPoints& map_points) const { return 0; }
 
-bool VioGraph::pruneKeyframes(size_t num_keyframes, size_t num_motion_frames) {
-  // we do this until we fix speed with covisiblity and growing checks as we
-  // hae to remove observations to do that!
+bool VioGraph::pruneKeyframes(size_t num_local_keyframes) {
   dyno::utils::ChronoTimingStats timer_t("vio_graph.prune_kf");
-  std::set<dyno::FrameId> keyframes;
-
-  // Try the most recent keyframes first.
-  size_t added_kfs = 0;
-  for (auto it = keyframes_.rbegin();
-       it != keyframes_.rend() && added_kfs < num_keyframes; ++it) {
-    // add_unique(*it);
-    keyframes.insert(*it);
-    ++added_kfs;
+  if (local_keyframes_.empty() || num_local_keyframes == 0) {
+    return false;
   }
 
-  // Obtain the keyframes that were pruned.
+  // 1. Local keyframes: the num_local_keyframes most recent. (Evicting by
+  // shared tracks with the current frame was tried: no better tracking, and
+  // an evicted keyframe newer than the window's anchor loses its observations
+  // from the BA, see addOutsideObservations.)
+  std::set<dyno::FrameId> local_keyframes = local_keyframes_;
   std::vector<dyno::FrameId> pruned_keyframes;
-  pruned_keyframes.reserve(keyframes_.size() - keyframes.size());
+  while (local_keyframes.size() > num_local_keyframes) {
+    pruned_keyframes.push_back(*local_keyframes.begin());
+    local_keyframes.erase(local_keyframes.begin());
+  }
 
-  std::set_difference(keyframes_.begin(), keyframes_.end(), keyframes.begin(),
-                      keyframes.end(), std::back_inserter(pruned_keyframes));
+  // IMU bias reference: the estimate of the newest keyframe leaving the
+  // window (its bias was refined while it was in the window)
+  if (usingImu() && !pruned_keyframes.empty()) {
+    const VioGraphState& leaving_state = state(
+        *std::max_element(pruned_keyframes.begin(), pruned_keyframes.end()));
+    bias_reference_.bias = leaving_state.bias;
+    bias_reference_.timestamp = leaving_state.timestamp;
+  }
 
-  // release image memory. We only store images for keyframes
+  // release image memory (only local keyframes keep images). Map matching
+  // against an older keyframe uses its descriptors (computed when it was
+  // made, kept by releaseImages)
   for (dyno::FrameId pruned_frame : pruned_keyframes) {
     getFramePtr(pruned_frame)->releaseImages();
   }
 
-  // Update keyframes.
-  keyframes_ = std::move(keyframes);
+  // 2. the local keyframes for the next frame
+  local_keyframes_ = std::move(local_keyframes);
+  VLOG(10) << "Keyframes at k=" << currentFrameId()
+           << ": local=" << dyno::container_to_string(local_keyframes_);
   return true;
 
   // missing tracking...
 
   // VLOG(10) << "Beginning keyframe pruing: Initial set="
-  //          << container_to_string(keyframes_);
+  //          << container_to_string(local_keyframes_);
 
   // // we still have a good number of keyframes
-  // if (keyframes_.size() <= num_keyframes) {
+  // if (local_keyframes_.size() <= num_keyframes) {
   //   return false;
   // }
 
@@ -181,14 +223,15 @@ bool VioGraph::pruneKeyframes(size_t num_keyframes, size_t num_motion_frames) {
   // }
 
   // utils::ChronoTimingStats t("vio_graph.prune_kf.loop");
-  // while (keyframes_.size() > num_keyframes) {
+  // while (local_keyframes_.size() > num_keyframes) {
   //   const FrameId current_keyframe_id = currentKeyframeId();
   //   const FrameId current_frame_id = currentFrameId();
 
-  //   auto min_it = keyframes_.end();
+  //   auto min_it = local_keyframes_.end();
   //   int min_obs = std::numeric_limits<int>::max();
 
-  //   for (auto it = keyframes_.begin(); it != keyframes_.end(); ++it) {
+  //   for (auto it = local_keyframes_.begin(); it != local_keyframes_.end();
+  //   ++it) {
   //     const FrameId keyframe = *it;
 
   //     const int coObs = std::max(covisibilities(current_frame_id, keyframe),
@@ -196,7 +239,7 @@ bool VioGraph::pruneKeyframes(size_t num_keyframes, size_t num_motion_frames) {
   //                                keyframe));
 
   //     // Preserve the oldest keyframe if it has sufficient covisibility.
-  //     if (keyframe == *keyframes_.begin() && coObs >= 2) {
+  //     if (keyframe == *local_keyframes_.begin() && coObs >= 2) {
   //       continue;
   //     }
 
@@ -207,23 +250,173 @@ bool VioGraph::pruneKeyframes(size_t num_keyframes, size_t num_motion_frames) {
   //   }
 
   //   // Fall back to the oldest keyframe if every candidate was skipped.
-  //   if (min_it == keyframes_.end()) {
-  //     min_it = keyframes_.begin();
+  //   if (min_it == local_keyframes_.end()) {
+  //     min_it = local_keyframes_.begin();
   //   }
 
-  //   keyframes_.erase(min_it);
+  //   local_keyframes_.erase(min_it);
   // }
 
-  // VLOG(10) << "After keyframe pruing: " << container_to_string(keyframes_);
-  // return true;
+  // VLOG(10) << "After keyframe pruing: " <<
+  // container_to_string(local_keyframes_); return true;
+}
+
+void VioGraph::selectSupportViews(size_t num_recent_keyframes,
+                                  bool use_spatial_support_views) {
+  dyno::utils::ChronoTimingStats timer_t("vio_graph.support_views");
+  // Historical support view selection: the local keyframes, the recent
+  // support views (short-term re-association), then the spatial support
+  // views (revisits). The spatial ones are only taken from keyframes older
+  // than the recent range: recent keyframes are nearly always the nearest
+  // (slow motion, frequent keyframes) and would otherwise fill their slots
+
+  // 1. recent support views (the most recent keyframes include the local
+  // ones, see the header)
+  const size_t num_local_keyframes = local_keyframes_.size();
+  LOG_IF_EVERY_N(WARNING, num_recent_keyframes <= num_local_keyframes, 1000)
+      << "num_recent_keyframes (" << num_recent_keyframes
+      << ") <= num_local_keyframes (" << num_local_keyframes
+      << "): no recent support views beyond the local keyframes will be "
+         "selected";
+  const gtsam::Pose3& X_W_k = getPose(currentFrameId());
+  const std::vector<dyno::FrameId> recent_keyframes =
+      mostRecentKeyframes(num_recent_keyframes);
+  std::set<dyno::FrameId> support_views = local_keyframes_;
+  const std::set<dyno::FrameId> recent_views =
+      selectRecentSupportViews(recent_keyframes, local_keyframes_, X_W_k);
+  support_views.insert(recent_views.begin(), recent_views.end());
+
+  // 2. spatial support views, older than the recent keyframes
+  if (use_spatial_support_views) {
+    const dyno::FrameId oldest_recent = recent_keyframes.empty()
+                                            ? currentFrameId() + 1
+                                            : recent_keyframes.front();
+    const std::set<dyno::FrameId> spatial_views =
+        selectSpatialSupportViews(X_W_k, oldest_recent);
+    support_views.insert(spatial_views.begin(), spatial_views.end());
+  }
+
+  // 3. the support views for the next keyframe's map matching
+  support_views_ = std::move(support_views);
+  VLOG(10) << "Support views at k=" << currentFrameId() << ": "
+           << dyno::container_to_string(support_views_);
+}
+
+std::vector<dyno::FrameId> VioGraph::mostRecentKeyframes(
+    size_t num_keyframes) const {
+  // (keyframe_history_ is ordered, oldest first)
+  const size_t num_history = keyframe_history_.size();
+  const size_t first =
+      num_history > num_keyframes ? num_history - num_keyframes : 0;
+  return std::vector<dyno::FrameId>(keyframe_history_.begin() + first,
+                                    keyframe_history_.end());
+}
+
+std::set<dyno::FrameId> VioGraph::selectRecentSupportViews(
+    const std::vector<dyno::FrameId>& recent_keyframes,
+    const std::set<dyno::FrameId>& local_keyframes,
+    const gtsam::Pose3& X_W_k) const {
+  // the recent keyframes that are not local and have enough landmarks in view
+  const gtsam::Pose3 X_C_W = X_W_k.inverse();
+  std::set<dyno::FrameId> views;
+  for (const dyno::FrameId keyframe_id : recent_keyframes) {
+    if (local_keyframes.count(keyframe_id) == 0 &&
+        keyframeVisibility(keyframe_id, X_C_W) >= kMinVisibleLandmarks) {
+      views.insert(keyframe_id);
+    }
+  }
+  return views;
+}
+
+std::set<dyno::FrameId> VioGraph::selectSpatialSupportViews(
+    const gtsam::Pose3& X_W_k, dyno::FrameId older_than) const {
+  // 1. keyframes near frame k (position and viewing direction), older than
+  // older_than
+  const double cos_max_angle = std::cos(kSpatialMaxAngleDeg * M_PI / 180.0);
+  std::vector<KeyframeSpatialIndex::Hit> hits;
+  keyframe_index_.query(X_W_k, kSpatialRadius, cos_max_angle, hits);
+  const size_t num_near = hits.size();
+  hits.erase(std::remove_if(hits.begin(), hits.end(),
+                            [&](const KeyframeSpatialIndex::Hit& hit) {
+                              return hit.keyframe_id >= older_than;
+                            }),
+             hits.end());
+  const size_t num_older = hits.size();
+
+  // 2. the nearest num_tested (visibility is the expensive test)
+  const size_t num_tested = std::min(hits.size(), kSpatialNumTested);
+  const auto by_distance = [](const KeyframeSpatialIndex::Hit& a,
+                              const KeyframeSpatialIndex::Hit& b) {
+    return a.distance < b.distance;
+  };
+  std::nth_element(hits.begin(), hits.begin() + num_tested, hits.end(),
+                   by_distance);
+  hits.resize(num_tested);
+
+  // 3. visibility of the tested keyframes' landmarks in frame k; keep the
+  // most visible max_views with enough in view
+  const gtsam::Pose3 X_C_W = X_W_k.inverse();
+  std::vector<std::pair<size_t, dyno::FrameId>> visible;
+  visible.reserve(hits.size());
+  for (const KeyframeSpatialIndex::Hit& hit : hits) {
+    const size_t num_visible = keyframeVisibility(hit.keyframe_id, X_C_W);
+    if (num_visible >= kMinVisibleLandmarks) {
+      visible.emplace_back(num_visible, hit.keyframe_id);
+    }
+  }
+  const size_t num_views = std::min(visible.size(), kSpatialMaxViews);
+  std::partial_sort(visible.begin(), visible.begin() + num_views, visible.end(),
+                    std::greater<>());
+  std::set<dyno::FrameId> views;
+  for (size_t i = 0; i < num_views; i++) {
+    views.insert(visible[i].second);
+  }
+  VLOG(10) << "Spatial support views at k=" << currentFrameId() << ": "
+           << num_near << " near (" << num_older << " older than kf "
+           << older_than << "), " << hits.size() << " tested, "
+           << visible.size() << " visible, added "
+           << dyno::container_to_string(views);
+  return views;
+}
+
+size_t VioGraph::keyframeVisibility(dyno::FrameId keyframe_id,
+                                    const gtsam::Pose3& X_C_W) const {
+  constexpr double kMinDepth = 0.2;
+  const ViFrame::Ptr keyframe = getFramePtr(keyframe_id);
+  if (!keyframe) {
+    return 0;
+  }
+  const LandmarkMap& landmark_map = this->asLandmarkMap();
+  size_t visible = 0;
+  for (const dyno::TrackletId tracklet_id : keyframe->ids) {
+    dyno::Landmark m_W;
+    if (!landmark_map.getLandmark(tracklet_id, m_W)) {
+      continue;
+    }
+    const gtsam::Point3 m_C = X_C_W * m_W;
+    if (m_C.z() <= kMinDepth) {
+      continue;
+    }
+    dyno::Keypoint projected;
+    camera_->project(m_C, &projected);
+    if (camera_->isKeypointContained(projected)) {
+      visible++;
+    }
+  }
+  return visible;
 }
 
 bool VioGraph::setKeyframe(dyno::FrameId id, bool is_keyframe) {
   CHECK(is_keyframe);
-  keyframes_.insert(id);
+  local_keyframes_.insert(id);
+  if (keyframe_history_.empty() || keyframe_history_.back() < id) {
+    keyframe_history_.push_back(id);
+  }
 
   // state should exist!
-  states_.at(id).is_keyframe = true;
+  VioGraphState& state = states_.at(id);
+  state.is_keyframe = true;
+  keyframe_index_.insert(id, state.pose_W);
   return true;
 }
 
@@ -249,7 +442,7 @@ size_t VioGraph::removeOutliers(ViFrame::Ptr frame,
       const auto cam_params = camera_->getParams();
       object_mask = cv::Mat(cam_params.imageSize(),
                             dyno::ImageType::MotionMask::OpenCVType,
-                            dyno::background_label);
+                            static_cast<int>(dyno::background_label));
     }
     return BoundsChecker(object_mask);
   };
@@ -296,17 +489,193 @@ size_t VioGraph::removeOutliers(ViFrame::Ptr frame,
   return ctr;
 }
 
+void VioGraphEstimator::addOutsideObservations(
+    dyno::FrameId anchor_frame, const dyno::TrackletIds& tracklets,
+    size_t max_observers, gtsam::Values& values,
+    gtsam::NonlinearFactorGraph& graph) const {
+  using GenericStereoFactor =
+      gtsam::GenericStereoFactor<gtsam::Pose3, dyno::Landmark>;
+  const auto fixed_pose_noise = gtsam::noiseModel::Isotropic::Sigma(6u, 0.0001);
+
+  for (dyno::TrackletId tracklet_id : tracklets) {
+    const auto lmk_node = observations_->getLandmark(tracklet_id);
+    CHECK(lmk_node);
+
+    // Keyframes before the window that observed this landmark
+    std::vector<dyno::FrameId> observers;
+    for (const auto& frame_node : lmk_node->getSeenFrames()) {
+      const dyno::FrameId k = frame_node->frameId();
+      if (k < anchor_frame && isKeyframe(k) && poseExists(k)) {
+        observers.push_back(k);
+      }
+    }
+    // Use the most recent ones: closest in time to the window
+    std::sort(observers.begin(), observers.end(), std::greater<>());
+    if (observers.size() > max_observers) {
+      observers.resize(max_observers);
+    }
+
+    const gtsam::Symbol lmk_sym = dyno::IdSymbol('l', tracklet_id);
+    for (dyno::FrameId k : observers) {
+      // Outside pose: a variable held at its current estimate
+      const gtsam::Symbol pose_sym = dyno::IdSymbol('x', k);
+      if (!values.exists(pose_sym)) {
+        values.insert(pose_sym, getPose(k));
+        graph.addPrior<gtsam::Pose3>(pose_sym, getPose(k), fixed_pose_noise);
+      }
+
+      auto [measurement, model] = lmk_node->getMeasurement(k);
+      model = dyno::factor_graph_tools::robustifyCauchy(cauchy_k_, model);
+      graph.emplace_shared<GenericStereoFactor>(measurement, model, pose_sym,
+                                                lmk_sym, K_stereo_);
+    }
+  }
+}
+
+gtsam::SharedNoiseModel VioGraphEstimator::fixedPoseNoise(
+    const gtsam::Pose3& X_W) const {
+  constexpr double kFixedSigma = 0.0001;
+  // Without an IMU the pose fixes all 6 degrees of freedom (the gauge)
+  if (!usingImu()) {
+    return gtsam::noiseModel::Isotropic::Sigma(6u, kFixedSigma);
+  }
+
+  // With an IMU only yaw and position are the gauge: roll and pitch are
+  // observable from gravity, so they get a weak prior and the IMU factors can
+  // correct visual tilt drift. Rotation sigmas are given about W's axes, where
+  // y is the gravity (yaw) axis (OpenCV convention, y down)
+  const gtsam::Vector3 rot_sigmas_W(prior_tilt_sigma_, kFixedSigma,
+                                    prior_tilt_sigma_);
+  const gtsam::Matrix3 rot_cov_W =
+      rot_sigmas_W.array().square().matrix().asDiagonal();
+
+  // GTSAM's Pose3 prior measures the rotation error in the body frame:
+  // xi_W = R_W_body * xi_body, so cov_body = R^T * cov_W * R
+  const gtsam::Matrix3 R_W_body = X_W.rotation().matrix();
+  gtsam::Matrix6 cov = gtsam::Matrix6::Zero();
+  cov.block<3, 3>(0, 0) = R_W_body.transpose() * rot_cov_W * R_W_body;
+  cov.block<3, 3>(3, 3) =
+      kFixedSigma * kFixedSigma * gtsam::Matrix3::Identity();
+  return gtsam::noiseModel::Gaussian::Covariance(cov);
+}
+
+ImuError::Ptr VioGraph::mergedImuError(dyno::FrameId frame_a,
+                                       dyno::FrameId frame_b) const {
+  CHECK_LT(frame_a, frame_b);
+  ImuError::Ptr merged;
+  for (dyno::FrameId k = frame_a + 1; k <= frame_b; k++) {
+    // each frame k holds its own interval k-1 -> k
+    const ViFrame::Ptr vi_frame = getFramePtr(k);
+    const ImuError::Ptr imu_error =
+        vi_frame ? vi_frame->getImuError() : nullptr;
+    if (!imu_error) {
+      return nullptr;
+    }
+    CHECK_EQ(imu_error->from(), k - 1);
+
+    // copy the first interval so the frame's own preintegration is unchanged
+    if (!merged) {
+      merged = std::make_shared<ImuError>(*imu_error);
+    } else {
+      merged->append(*imu_error);
+    }
+  }
+  CHECK_EQ(merged->from(), frame_a);
+  CHECK_EQ(merged->to(), frame_b);
+  return merged;
+}
+
+void VioGraphEstimator::addImuFactors(
+    const std::vector<dyno::FrameId>& frames, gtsam::Values& values,
+    gtsam::NonlinearFactorGraph& graph) const {
+  const auto v_sym = [](dyno::FrameId k) { return dyno::IdSymbol('v', k); };
+  const auto b_sym = [](dyno::FrameId k) { return dyno::IdSymbol('b', k); };
+
+  // Weak priors holding a frame's velocity and bias near their estimates
+  // (approximate marginalisation of the information that left the window)
+  const auto velocity_prior_noise =
+      gtsam::noiseModel::Isotropic::Sigma(3u, prior_velocity_sigma_);
+  // Bias prior: centred on the bias reference (the estimate of the newest
+  // keyframe that has left the window, see pruneKeyframes), with the random
+  // walk accrued since then: sigma = random_walk * sqrt(t_k - t_reference).
+  // The reference only changes when a keyframe leaves the window, so a solve
+  // cannot re-centre the prior on its own estimate. Re-centring every solve
+  // (as before) let the bias move a little at every frame under any
+  // consistent pull (e.g. visual tilt vs gravity), an effective random walk
+  // far larger than the IMU's, and the bias ran away. The full smoother can
+  // later supply the reference instead (no marginalisation in the window).
+  const auto imu_params = getImuConfig();
+  CHECK(imu_params);
+  const auto bias_prior_noise = [&](dyno::FrameId k) {
+    const double dt = std::max(
+        (getVioState(k).timestamp - bias_reference_.timestamp).seconds(), 1e-3);
+    const double acc_sigma =
+        std::sqrt(imu_params->biasAccCovariance(0, 0) * dt);
+    const double gyro_sigma =
+        std::sqrt(imu_params->biasOmegaCovariance(0, 0) * dt);
+    return gtsam::noiseModel::Diagonal::Sigmas(
+        (gtsam::Vector6() << gtsam::Vector3::Constant(acc_sigma),
+         gtsam::Vector3::Constant(gyro_sigma))
+            .finished());
+  };
+  const auto add_velocity_bias_priors = [&](dyno::FrameId k) {
+    const VioGraphState& vio_state = getVioState(k);
+    graph.addPrior<gtsam::Vector3>(v_sym(k), vio_state.velocity_W.linear,
+                                   velocity_prior_noise);
+    graph.addPrior<ImuError::Bias>(b_sym(k), bias_reference_.bias,
+                                   bias_prior_noise(k));
+  };
+
+  // Velocity and bias variables at every window frame
+  for (dyno::FrameId k : frames) {
+    const VioGraphState& vio_state = getVioState(k);
+    values.insert(v_sym(k), vio_state.velocity_W.linear);
+    values.insert(b_sym(k), vio_state.bias);
+  }
+
+  // Oldest frame: its pose is fixed by the anchor prior; velocity and bias
+  // get weak priors so the window can still correct them
+  add_velocity_bias_priors(frames.front());
+
+  // One IMU factor between each pair of consecutive window frames, from the
+  // frames' preintegrations merged over the frames in between
+  for (size_t i = 1; i < frames.size(); i++) {
+    const dyno::FrameId frame_a = frames[i - 1];
+    const dyno::FrameId frame_b = frames[i];
+
+    const ImuError::Ptr imu_error = mergedImuError(frame_a, frame_b);
+    if (!imu_error) {
+      // no IMU link: keep frame_b's velocity and bias determined
+      LOG(WARNING) << "No IMU measurements between window frames " << frame_a
+                   << " and " << frame_b << ": no IMU factor";
+      add_velocity_bias_priors(frame_b);
+      continue;
+    }
+
+    graph.emplace_shared<gtsam::CombinedImuFactor>(
+        dyno::IdSymbol('x', frame_a), v_sym(frame_a),
+        dyno::IdSymbol('x', frame_b), v_sym(frame_b), b_sym(frame_a),
+        b_sym(frame_b), imu_error->getPim());
+  }
+}
+
 void VioGraphEstimator::optimize(dyno::FrameId frame_id,
                                  std::vector<dyno::FrameId>& frames_affected,
                                  bool only_states) {
   // covisible tracklets
   //  auto frame_node_ptr = observations_->getFrame(frame_id);
   dyno::utils::ChronoTimingStats timer_t("vio_graph.opt");
-  size_t last_n_kfs = 3;
-  const std::set<dyno::FrameId>& keyframes = keyframes_;
+  // BA window: every active keyframe plus the previous and current frames.
+  // This is the same keyframe set used for the keyframe decision and
+  // triangulation, so every landmark is refined against every keyframe it was
+  // triangulated from. local_keyframes_ is pruned to num_static_keyframes only
+  // after this BA, so when k is a new keyframe it is already in
+  // local_keyframes_ and the window holds num_static_keyframes older keyframes,
+  // k-1 and k.
+  const std::set<dyno::FrameId>& keyframes = local_keyframes_;
 
-  std::vector<dyno::FrameId> frames_to_try;
-  frames_to_try.reserve(last_n_kfs + 2);
+  std::vector<dyno::FrameId> frames_to_try(keyframes.begin(), keyframes.end());
+  frames_to_try.reserve(keyframes.size() + 2);
 
   const auto add_unique = [&frames_to_try](dyno::FrameId id) {
     if (std::find(frames_to_try.begin(), frames_to_try.end(), id) ==
@@ -314,58 +683,25 @@ void VioGraphEstimator::optimize(dyno::FrameId frame_id,
       frames_to_try.push_back(id);
     }
   };
-
-  // Try the most recent keyframes first.
-  size_t added_kfs = 0;
-  for (auto it = keyframes.rbegin();
-       it != keyframes.rend() && added_kfs < last_n_kfs; ++it) {
-    add_unique(*it);
-    ++added_kfs;
-  }
-
-  // Also try the current and previous frames.
   add_unique(frame_id - 1);
   add_unique(frame_id);
 
-  // this is silly - we can build frames_to_try in order...
+  // Frames must be in order (the anchor is the oldest frame)
   std::sort(frames_to_try.begin(), frames_to_try.end());
 
-  // thius is taking longer and longer!
-  // keep track of landmarks seen recently?
+  // Covisibility within the window: shared landmarks between each pair of
+  // frames, built from the landmarks observed at the window frames only (cost
+  // independent of the map size)
   dyno::utils::ChronoTimingStats covis_t("vio_graph.opt.covis");
-  // dont want all landmarks, just the ones seen at frames_to_try!
-
-  // using TrackletSet = std::unordered_set<TrackletId>;
-  Covisibilities covisibilities;
-  // TODO: use covisibilities from the base graph!
-
-  for (const auto& [tracklet_id, lmk_node] : observations_->getLandmarks()) {
-    if (!landmarkExists(tracklet_id)) {
-      continue;
-    }
-
-    // only build covisabilies for the requested frames
-    std::vector<dyno::FrameId> seen_at_frames;
-    seen_at_frames.reserve(frames_to_try.size());
-    for (dyno::FrameId k0 : frames_to_try) {
-      if (lmk_node->seenAtFrame(k0)) {
-        seen_at_frames.push_back(k0);
-      }
-    }
-    // Build undirected covisibility edges.
-    //
-    // Each tracklet is inserted once into each frame-pair edge.
-    // Only distinct frame pairs are stored; there are no self-edges.
-    for (size_t i = 0; i < seen_at_frames.size(); ++i) {
-      const dyno::FrameId frame_i = seen_at_frames[i];
-
-      for (size_t j = 0; j < i; ++j) {
-        const dyno::FrameId frame_j = seen_at_frames[j];
-
-        covisibilities[frame_i][frame_j].push_back(tracklet_id);
-      }
-    }
+  const std::vector<dyno::FrameId> window_frames(frames_to_try.begin(),
+                                                 frames_to_try.end());
+  dyno::FastUnorderedMap<dyno::FrameId, dyno::TrackletIds> observed_by_frame;
+  for (dyno::FrameId k0 : window_frames) {
+    observed_by_frame[k0] = observedMapTracklets(k0, dyno::background_label);
   }
+  const Covisibilities covisibilities =
+      computeWindowCovisibilities(window_frames, observed_by_frame);
+
   covis_t.stop();
 
   // ---------------------------------------------------------------------------
@@ -458,115 +794,20 @@ void VioGraphEstimator::optimize(dyno::FrameId frame_id,
     return;
   }
 
-  // try and form IMU factors
-  bool use_imu_factors = false;
-  // std::unordered_map<dyno::FrameId, gtsam::NonlinearFactor::shared_ptr>
-  // imu_factors; if(const auto imu_params = getImuConfig()) {
-  //   use_imu_factors = true;
-  //   for(size_t i = 1; i < frames_to_use.size(); i++) {
-  //      const dyno::FrameId from_frame = frames_to_use[i - 1];
-  //     const dyno::FrameId to_frame = frames_to_use[i];
-
-  //     // Start with the IMU error stored at the frame immediately after
-  //     // from_frame, which represents from_frame -> from_frame + 1.
-  //     dyno::FrameId current_frame = from_frame + 1;
-
-  //     const ViFrame::Ptr first_vi_frame = getFramePtr(current_frame);
-  //     CHECK(first_vi_frame);
-
-  //     const RelativePoseErrorBase::Ptr first_rel_pose =
-  //         first_vi_frame->getRelativePose();
-  //     CHECK(first_rel_pose);
-
-  //     ImuError::Ptr imu_error =
-  //         std::dynamic_pointer_cast<ImuError>(first_rel_pose);
-
-  //     if (!imu_error) {
-  //       LOG(WARNING) << "IMU config provided by relative error is not
-  //       ImuError!"; imu_factors.clear(); use_imu_factors = false; break;
-  //     }
-
-  //     // copy to not effect original preintegraion
-  //     ImuError::Ptr accumulated_imu_error =
-  //     std::make_shared<ImuError>(*imu_error);
-  //     CHECK_EQ(accumulated_imu_error->from(), from_frame);
-  //     CHECK_EQ(accumulated_imu_error->to(), current_frame);
-
-  //     // Accumulate subsequent IMU errors until reaching to_frame.
-  //     while (current_frame < to_frame) {
-  //       ++current_frame;
-
-  //       const ViFrame::Ptr vi_frame = getFramePtr(current_frame);
-  //       CHECK(vi_frame);
-
-  //       const RelativePoseErrorBase::Ptr rel_pose =
-  //           vi_frame->getRelativePose();
-  //       CHECK(rel_pose);
-
-  //       const ImuError::Ptr next_imu_error =
-  //           std::dynamic_pointer_cast<ImuError>(rel_pose);
-
-  //       if (!next_imu_error) {
-  //         LOG(WARNING) << "Missing intermediate IMU error at frame "
-  //                     << current_frame;
-  //         imu_factors.clear();
-  //         use_imu_factors = false;
-  //         break;
-  //       }
-
-  //       CHECK_EQ(next_imu_error->from(), current_frame - 1);
-  //       CHECK_EQ(next_imu_error->to(), current_frame);
-
-  //       accumulated_imu_error->append(*next_imu_error);
-  //     }
-
-  //     // if (imu_factors.empty() && i > 1) {
-  //     //   break;
-  //     // }
-
-  //     CHECK_EQ(accumulated_imu_error->from(), from_frame);
-  //     CHECK_EQ(accumulated_imu_error->to(), to_frame);
-
-  //     //TODO: CACHE!
-  //     gtsam::CombinedImuFactor::shared_ptr imu_factor =
-  //     boost::make_shared<gtsam::CombinedImuFactor>(
-  //       gtsam::Symbol('x', from_frame),
-  //       gtsam::Symbol('v', from_frame),
-  //       gtsam::Symbol('x', to_frame),
-  //       gtsam::Symbol('v', to_frame),
-  //       gtsam::Symbol('b', from_frame),
-  //       gtsam::Symbol('b', to_frame),
-  //       accumulated_imu_error->getPim()
-  //     );
-
-  //     imu_factors[to_frame] = imu_factor;
-
-  //     // Add the merged IMU factor.
-  //     // imu_factors.push_back(imu_error);
-  //     LOG(INFO) << "Generated IMU factor: " << accumulated_imu_error->from()
-  //     << " -> " << accumulated_imu_error->to();
-  //   }
-  // }
+  // IMU path: velocity and bias are also variables at every window frame,
+  // linked by preintegrated IMU factors (addImuFactors). Without an IMU the
+  // BA has only poses and landmarks.
+  const bool use_imu_factors = usingImu();
 
   // very important frames_to_try  is in order!
   for (dyno::FrameId k0 : frames_to_use) {
     CHECK(poseExists(k0)) << k0;
 
-    const gtsam::Symbol pose_sym('x', k0);
+    const gtsam::Symbol pose_sym = dyno::IdSymbol('x', k0);
     // Each frame appears once in frames_to_use.
     // gtsam::Pose3 T_A_k0 = T_W_A_inv * getPose(k0)
     values.insert(pose_sym, getPose(k0));
     poses_with_update.push_back(k0);
-
-    // if(use_imu_factors) {
-    //   values.insert(gtsam::Symbol('v', k0), getVelocity(k0).linear);
-    //   values.insert(gtsam::Symbol('b', k0), getVioState(k0).bias);
-
-    //   if(k0 > frames_to_use.at(0)) {
-    //     auto imu_factor = imu_factors[k0];
-    //     graph.add(imu_factor);
-    //   }
-    // }
 
     auto selected_it = selected_tracklets_by_frame.find(k0);
     const auto& selected_tracklets = selected_it->second;
@@ -579,7 +820,7 @@ void VioGraphEstimator::optimize(dyno::FrameId frame_id,
       const dyno::Landmark lmk_W = LandmarkMap::getLandmark(tracklet_id);
 
       auto [measurement, model] = lmk_node->getMeasurement(k0);
-      model = dyno::factor_graph_tools::robustifyHuber(0.01, model);
+      model = dyno::factor_graph_tools::robustifyCauchy(cauchy_k_, model);
 
       if (only_states) {
         // Landmark is fixed; only the pose is optimised.
@@ -587,7 +828,7 @@ void VioGraphEstimator::optimize(dyno::FrameId frame_id,
             measurement, model, pose_sym, lmk_W, K_stereo_);
       } else {
         // Insert each landmark variable only once.
-        const gtsam::Symbol lmk_sym('l', tracklet_id);
+        const gtsam::Symbol lmk_sym = dyno::IdSymbol('l', tracklet_id);
 
         if (!values.exists(lmk_sym)) {
           values.insert(lmk_sym, lmk_W);
@@ -604,10 +845,19 @@ void VioGraphEstimator::optimize(dyno::FrameId frame_id,
   VLOG(5) << ss.str();
 
   const dyno::FrameId anchor_frame = frames_to_use.front();
+
+  // Observations from keyframes older than the window, with those poses held
+  // fixed. They pin each refined landmark to where earlier keyframes saw it,
+  // so the window cannot slide together with its landmarks.
+  if (!only_states) {
+    addOutsideObservations(anchor_frame, tracklets_with_update,
+                           max_outside_observers_, values, graph);
+  }
+
   const dyno::FrameId head_frame = frames_to_use.back();
   if (!frames_to_use.empty()) {
     CHECK(poseExists(anchor_frame)) << anchor_frame;
-    const gtsam::Symbol anchor_sym('x', anchor_frame);
+    const gtsam::Symbol anchor_sym = dyno::IdSymbol('x', anchor_frame);
 
     gtsam::Pose3 T_W_A = getPose(anchor_frame);
     // The anchor may have no selected observations, so ensure its value exists.
@@ -615,16 +865,31 @@ void VioGraphEstimator::optimize(dyno::FrameId frame_id,
       values.insert(anchor_sym, T_W_A);
     }
 
-    graph.addPrior<gtsam::Pose3>(
-        anchor_sym, T_W_A, gtsam::noiseModel::Isotropic::Sigma(6u, 0.0001));
+    graph.addPrior<gtsam::Pose3>(anchor_sym, T_W_A, fixedPoseNoise(T_W_A));
+  }
+
+  if (use_imu_factors) {
+    addImuFactors(frames_to_use, values, graph);
   }
 
   build_t.stop();
 
   gtsam::Values optimised_values;
-  dyno::utils::ChronoTimingStats solve_t("vo_graph.opt.solve");
-  dyno::NonlinearOptimizerSummary summary =
-      BaProblemInterface::optimize(optimised_values, 2);
+  dyno::utils::ChronoTimingStats solve_t("vio_graph.opt.solve");
+  dyno::NonlinearOptimizerSummary summary;
+  try {
+    summary = BaProblemInterface::optimize(optimised_values, 2);
+  } catch (const gtsam::IndeterminantLinearSystemException& e) {
+    // An under-constrained variable (typically a landmark whose observations
+    // are all heavily down-weighted by the robust loss) makes the window
+    // unsolvable. Skip this refinement and keep the current (frontend VO)
+    // estimates rather than aborting the whole pipeline.
+    LOG(WARNING) << "VIO BA at k=" << frame_id
+                 << " skipped (only_states=" << only_states
+                 << "): indeterminant system near "
+                 << gtsam::DefaultKeyFormatter(e.nearbyVariable());
+    return;
+  }
   solve_t.stop();
 
   VLOG(10) << "VO Initial error: " << summary.initial_error << " final error "
@@ -635,86 +900,72 @@ void VioGraphEstimator::optimize(dyno::FrameId frame_id,
   dyno::utils::ChronoTimingStats recover_t("vio_graph.opt.recover");
 
   frames_affected.reserve(poses_with_update.size());
-  // poses with update must be in order so the velocity update is correct
-  // for (dyno::FrameId k0 : poses_with_update) {
-  //   VLOG(15) << "Updating local VIO BA k=" << k0;
-  //   gtsam::Symbol pose_sym('x', k0);
-  //   gtsam::Pose3 T_W_k0_refined =
-  //   optimised_values.at<gtsam::Pose3>(pose_sym); CHECK(stateExists(k0));
-
-  //   LOG(INFO) << "k=" << k0 << " pose before " << getPose(k0) << " pose after
-  //   " << T_W_k0_refined;
-
-  //   setPose(k0, T_W_k0_refined);
-  //   // since we dont have IMU!
-  //   setVelocityFromPose(k0);
-
-  //   frames_affected.push_back(k0);
-
-  //   // if(k0 == anchor_frame) {
-  //   //   LOG(INFO) << "T anchor after: " << T_W_k0_refined;
-  //   // }
-  // }
-
-  // TODO: covariance from estimation!!!
-  gtsam::SharedNoiseModel relative_noise_model =
-      gtsam::noiseModel::Isotropic::Sigma(6u, 0.8);
-
-  gtsam::SharedNoiseModel prior_noise_model =
-      gtsam::noiseModel::Isotropic::Sigma(6u, 0.00001);
-
-  // TODO: and now with IMU?
-  //  must update velocity and BIAS!
-  BaProblemInterface smooth_traj_problem;
-  for (dyno::FrameId k0 = anchor_frame; k0 <= head_frame; k0++) {
-    if (k0 > anchor_frame) {
-      const ViFrame::Ptr vi_frame_k0 = getFramePtr(k0);
-      // const Motion3ReferenceFrame& T_ij = vi_frame_k0->getRelativePose();
-      const RelativePoseErrorBase::Ptr rel_pose =
-          vi_frame_k0->getRelativePose();
-      CHECK(rel_pose);
-
-      const dyno::FrameId frame_i = rel_pose->from();
-      // TODO: covariance from estimation!!
-      smooth_traj_problem.addFactor(
-          boost::make_shared<gtsam::BetweenFactor<gtsam::Pose3>>(
-              gtsam::Symbol('x', frame_i), gtsam::Symbol('x', k0),
-              rel_pose->deltaXij(), relative_noise_model));
+  // IMU path: bias of the window frames comes from the BA (their velocity
+  // too: passed to the trajectory recovery as corrected velocities)
+  if (use_imu_factors) {
+    for (dyno::FrameId k0 : frames_to_use) {
+      state(k0).bias =
+          optimised_values.at<ImuError::Bias>(dyno::IdSymbol('b', k0));
     }
-
-    const gtsam::Symbol sym('x', k0);
-    if (optimised_values.exists(sym)) {
-      const gtsam::Pose3& X_W_k0_refined =
-          optimised_values.at<gtsam::Pose3>(sym);
-      smooth_traj_problem.addPrior<gtsam::Pose3>(sym, X_W_k0_refined,
-                                                 prior_noise_model);
-    }
-
-    const gtsam::Pose3& X_W_k0 = getPose(k0);
-    smooth_traj_problem.insert(sym, X_W_k0);
   }
 
-  gtsam::Values optimised_traj;
-  smooth_traj_problem.optimize(optimised_traj, 3);
-
-  for (dyno::FrameId k0 = anchor_frame; k0 <= head_frame; k0++) {
-    const gtsam::Pose3& X_W_k0_refined =
-        optimised_traj.at<gtsam::Pose3>(gtsam::Symbol('x', k0));
-    setPose(k0, X_W_k0_refined);
-    // since we dont have IMU!
-    setVelocityFromPose(k0);
-
-    frames_affected.push_back(k0);
+  // Recover every frame from the anchor to the head: the window frames take
+  // their BA pose, the regular frames between them are carried along
+  // (current, pre-BA, estimates as the trajectory)
+  const TrajectoryRecovery::Result recovered = trajectory_recovery_->recover(
+      trajectory(anchor_frame, head_frame),
+      windowCorrections(frames_to_use, optimised_values, use_imu_factors));
+  for (const auto& entry : recovered) {
+    setPose(entry.frame_id, entry.data.pose);
+    setVelocity(entry.frame_id, entry.data.velocity);
+    frames_affected.push_back(entry.frame_id);
   }
-
-  // LOG(INFO) << "Frames affected in VIO refinement: "
-  //           << dyno::container_to_string(frames_affected);
 
   for (dyno::TrackletId id : tracklets_with_update) {
-    gtsam::Symbol lmk_sym('l', id);
+    gtsam::Symbol lmk_sym = dyno::IdSymbol('l', id);
     gtsam::Point3 lmk_W = optimised_values.at<gtsam::Point3>(lmk_sym);
     setLandmark(id, lmk_W);
   }
+}
+
+TrajectoryRecovery::AbsRelPoseTrajectory VioGraph::trajectory(
+    dyno::FrameId first_frame, dyno::FrameId last_frame) {
+  TrajectoryRecovery::AbsRelPoseTrajectory trajectory;
+  for (dyno::FrameId k0 = first_frame; k0 <= last_frame; k0++) {
+    const VioGraphState& vio_state = state(k0);
+    TrajectoryRecovery::AbsRelPose abs_rel_pose;
+    abs_rel_pose.X_W = getPose(k0);
+    abs_rel_pose.v_W = vio_state.velocity_W;
+    // frontend relative pose T_ij into k0, expressed in i (none for the
+    // system's first frame; unused for the range's first frame)
+    if (const RelativePoseError::Ptr rel_pose =
+            getFramePtr(k0)->getRelativePose()) {
+      abs_rel_pose.relative.emplace(rel_pose->deltaXij(),
+                                    dyno::ReferenceFrame::LOCAL,
+                                    rel_pose->from(), k0);
+    }
+    trajectory.insert(k0, vio_state.timestamp, abs_rel_pose);
+  }
+  return trajectory;
+}
+
+TrajectoryRecovery::Corrections VioGraphEstimator::windowCorrections(
+    const std::vector<dyno::FrameId>& window_frames,
+    const gtsam::Values& optimised_values, bool use_imu_factors) {
+  // the window frames' BA poses, and on the IMU path their BA velocities
+  // (the angular part is not estimated: kept as it is)
+  TrajectoryRecovery::Corrections corrections;
+  for (dyno::FrameId k0 : window_frames) {
+    corrections.poses[k0] =
+        optimised_values.at<gtsam::Pose3>(dyno::IdSymbol('x', k0));
+    const gtsam::Symbol velocity_sym = dyno::IdSymbol('v', k0);
+    if (use_imu_factors && optimised_values.exists(velocity_sym)) {
+      Velocity3 v_W = state(k0).velocity_W;
+      v_W.linear = optimised_values.at<gtsam::Vector3>(velocity_sym);
+      corrections.velocities[k0] = v_W;
+    }
+  }
+  return corrections;
 }
 
 }  // namespace dyno2

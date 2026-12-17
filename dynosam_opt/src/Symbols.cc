@@ -56,7 +56,7 @@ static bool internalReconstructInfo(gtsam::Key key, SymbolChar expected_chr,
   frame_id = static_cast<FrameId>(as_labeled_symbol.index());
 
   SymbolChar label = as_labeled_symbol.label();
-  object_label = label - '0';
+  object_label = ObjectId(label - '0');
   return true;
 }
 }  // namespace
@@ -233,7 +233,8 @@ std::uint64_t DynamicPointSymbol::constructIndex(TrackletId tracklet_id,
         "(-1)");
   }
 
-  return CantorPairingFunction::pair({tracklet_id, frame_id});
+  return CantorPairingFunction::pair({static_cast<std::uint64_t>(tracklet_id),
+                                      static_cast<std::uint64_t>(frame_id)});
 }
 
 void DynamicPointSymbol::recover(std::uint64_t z, TrackletId& tracklet_id,

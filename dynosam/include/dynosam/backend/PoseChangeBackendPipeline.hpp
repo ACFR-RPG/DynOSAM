@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dynosam/backend/PoseChangeBackendModule.hpp"
+#include "dynosam/common/DynoState.hpp"
 #include "dynosam_processing/PipelineModuleProcessor.hpp"
 
 namespace dyno {

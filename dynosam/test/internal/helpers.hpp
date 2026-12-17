@@ -62,8 +62,9 @@ inline dyno::KeypointStatus makeStatusKeypointMeasurement(
   dyno::MeasurementWithCovariance<dyno::Keypoint> kp_measurement =
       dyno::MeasurementWithCovariance<dyno::Keypoint>::FromSigmas(keypoint,
                                                                   kp_sigmas);
-  return dyno::KeypointStatus(kp_measurement, frame_id, 0.0, tracklet_id,
-                              object_id, dyno::ReferenceFrame::LOCAL);
+  return dyno::KeypointStatus(kp_measurement, frame_id, dyno::Timestamp(),
+                              tracklet_id, object_id,
+                              dyno::ReferenceFrame::LOCAL);
 }
 
 inline void compareLandmarks(const dyno::Landmarks& lmks_1,

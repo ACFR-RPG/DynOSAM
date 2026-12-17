@@ -277,7 +277,7 @@ class FeatureBlockContainer {
       if (object_lookup_.find(spec.object_id) != object_lookup_.end()) {
         throw std::invalid_argument(
             "FeatureBlockContainer: duplicate object ID " +
-            std::to_string(spec.object_id));
+            dyno::to_string(spec.object_id));
       }
 
       const size_t object_begin = total_size;
@@ -317,7 +317,7 @@ class FeatureBlockContainer {
 
     if (it == object_lookup_.end()) {
       throw std::out_of_range("FeatureSet: unknown object ID " +
-                              std::to_string(object_id));
+                              dyno::to_string(object_id));
     }
 
     return block_layout_[it->second];

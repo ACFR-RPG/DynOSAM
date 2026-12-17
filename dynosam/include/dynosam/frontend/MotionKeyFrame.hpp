@@ -1,8 +1,12 @@
 #pragma once
 
+#include "dynosam/common/DynamicObjects.hpp"
+#include "dynosam/common/DynoState.hpp"
+#include "dynosam/common/SensorModels.hpp"
+#include "dynosam/common/Types.hpp"
 #include "dynosam_common/Types.hpp"
 #include "dynosam_core/DynamicObjects.hpp"
-#include "dynosam_core/DynoState.hpp"
+#include "dynosam_core/TrackingState.hpp"
 
 /**
  * Common definitions for the PoseChange/MotionKeyFrame modules

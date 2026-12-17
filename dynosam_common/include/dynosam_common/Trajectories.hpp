@@ -11,7 +11,7 @@ class TrajectoryEntryAlreadyExistsT : public DynosamException {
   TrajectoryEntryAlreadyExistsT(const FrameId& frame_id)
       : DynosamException(
             TRAJECTORY::TrajectoryName() +
-            " entry already exists at k=" + std::to_string(frame_id)) {}
+            " entry already exists at k=" + dyno::to_string(frame_id)) {}
 };
 
 template <typename TData>
@@ -53,7 +53,7 @@ class TrajectoryBase {
 
     static Segment fromTrajectory(const Derived& trajectory_segment) {
       if (trajectory_segment.empty()) {
-        return Segment{0, 0, {}};
+        return Segment{FrameId(0), FrameId(0), {}};
       }
 
       return Segment(trajectory_segment.first().frame_id,
@@ -195,8 +195,8 @@ class TrajectoryBase {
     if (begin_it->first > last_key) {
       throw DynosamException(
           "Cannot construct range query for " + trajectoryName() +
-          " provided start " + (start ? std::to_string(*start) : "None") +
-          " > " + " provided end " + (end ? std::to_string(*end) : "None"));
+          " provided start " + (start ? dyno::to_string(*start) : "None") +
+          " > " + " provided end " + (end ? dyno::to_string(*end) : "None"));
     }
 
     Derived result;
@@ -348,10 +348,10 @@ class TrajectoryBase {
  protected:
   TrajectoryBase(const TrajectoryImpl& trajectory) : trajectory_(trajectory) {}
   Derived& insert(const Entry& entry) {
-    if (entry.timestamp < 0) {
+    if (entry.timestamp.isNegative()) {
       throw DynosamException("Negative timestamp provided to" +
                              trajectoryName() + " at frame id " +
-                             std::to_string(entry.frame_id));
+                             dyno::to_string(entry.frame_id));
     }
 
     if (exists(entry.frame_id)) {
@@ -411,12 +411,6 @@ class MultiObjectTrajectories
 
   MultiObjectTrajectories() = default;
 
-  // this is basically copying everything over and is therefore slow
-  // only needed for backwards compatability
-  MultiObjectTrajectories(const ObjectPoseMap& poses,
-                          const ObjectMotionMap& motion,
-                          const FrameIdTimestampMap& times);
-
   void insert(ObjectId object_id, FrameId frame_id, Timestamp timestamp,
               const PoseWithMotion& data);
 
@@ -432,11 +426,6 @@ class MultiObjectTrajectories
   FrameId lastFrame() const;
   // Most recent timestamp for any object
   Timestamp lastTimestamp() const;
-
-  // Slow - mostly needed for backwards compatability
-  // TODO: actually not needed I think!!
-  ObjectPoseMap toObjectPoseMap() const;
-  ObjectMotionMap toObjectMotionMap() const;
 
   friend std::ostream& operator<<(std::ostream& os,
                                   const MultiObjectTrajectories& trajectory) {

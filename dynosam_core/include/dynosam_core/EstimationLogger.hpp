@@ -43,18 +43,9 @@ class EstimationModuleLogger {
       const PoseTrajectory& camera_poses,
       const std::optional<GroundTruthPacketMap>& gt_packets = {});
 
-  virtual void logPoints(FrameId frame_id, const gtsam::Pose3& X_W_k,
-                         const StatusLandmarkVector& landmarks);
-
-  virtual void logMapPoints(const StatusLandmarkVector& landmarks);
-
   inline const std::string& moduleName() const { return module_name_; }
 
  protected:
-  inline long int timestampToNano(Timestamp timestamp) const {
-    return timestamp * 1e+9;
-  }
-
   void logObjectSE3(CsvWriter& writer, const gtsam::Pose3& se3_est,
                     const gtsam::Pose3& se3_gt, Timestamp timestamp,
                     FrameId frame_id, ObjectId object_id);

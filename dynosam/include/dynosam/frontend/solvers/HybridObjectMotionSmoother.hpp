@@ -8,6 +8,8 @@
 #include <nlohmann/json.hpp>
 
 #include "dynosam/backend/BackendDefinitions.hpp"
+#include "dynosam/common/DynamicObjects.hpp"
+#include "dynosam/common/StructuredContainers.hpp"
 #include "dynosam/frontend/solvers/HybridObjectMotionSolver-Impl.hpp"
 #include "dynosam/frontend/vision/Frame.hpp"
 #include "dynosam_common/Trajectories.hpp"
@@ -184,7 +186,7 @@ class HybridObjectMotionSmoother : public HybridObjectMotionSolverImpl,
     ISAM2Stats smoother_stats;
     ObjectId object_id{0};
     FrameId frame_id{0};
-    Timestamp timestamp{0};
+    Timestamp timestamp{};
 
     // tracking data
     size_t average_feature_age{0};

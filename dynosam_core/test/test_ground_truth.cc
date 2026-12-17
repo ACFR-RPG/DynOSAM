@@ -8,91 +8,92 @@ using namespace dyno;
 
 TEST(GroundTruthInputPacket, findAssociatedObjectWithIdx) {
   ObjectPoseGT obj01;
-  obj01.frame_id_ = 0;
-  obj01.object_id_ = 1;
+  obj01.frame_id_ = FrameId(0);
+  obj01.object_id_ = ObjectId(1);
 
   ObjectPoseGT obj02;
-  obj02.frame_id_ = 0;
-  obj02.object_id_ = 2;
+  obj02.frame_id_ = FrameId(0);
+  obj02.object_id_ = ObjectId(2);
 
   ObjectPoseGT obj03;
-  obj03.frame_id_ = 0;
-  obj03.object_id_ = 3;
+  obj03.frame_id_ = FrameId(0);
+  obj03.object_id_ = ObjectId(3);
 
   ObjectPoseGT obj11;
-  obj11.frame_id_ = 1;
-  obj11.object_id_ = 1;
+  obj11.frame_id_ = FrameId(1);
+  obj11.object_id_ = ObjectId(1);
 
   ObjectPoseGT obj12;
-  obj12.frame_id_ = 1;
-  obj12.object_id_ = 2;
+  obj12.frame_id_ = FrameId(1);
+  obj12.object_id_ = ObjectId(2);
 
   GroundTruthInputPacket packet_0;
-  packet_0.frame_id_ = 0;
+  packet_0.frame_id_ = FrameId(0);
   packet_0.object_poses_.push_back(obj01);
   packet_0.object_poses_.push_back(obj02);
   packet_0.object_poses_.push_back(obj03);
 
   GroundTruthInputPacket packet_1;
-  packet_1.frame_id_ = 1;
+  packet_1.frame_id_ = FrameId(1);
   // put in out of order compared to packet_1
   packet_1.object_poses_.push_back(obj12);
   packet_1.object_poses_.push_back(obj11);
 
   size_t obj_idx, obj_other_idx;
-  EXPECT_TRUE(
-      packet_0.findAssociatedObject(1, packet_1, obj_idx, obj_other_idx));
+  EXPECT_TRUE(packet_0.findAssociatedObject(ObjectId(1), packet_1, obj_idx,
+                                            obj_other_idx));
 
   EXPECT_EQ(obj_idx, 0);
   EXPECT_EQ(obj_other_idx, 1);
 
-  EXPECT_TRUE(
-      packet_0.findAssociatedObject(2, packet_1, obj_idx, obj_other_idx));
+  EXPECT_TRUE(packet_0.findAssociatedObject(ObjectId(2), packet_1, obj_idx,
+                                            obj_other_idx));
 
   EXPECT_EQ(obj_idx, 1);
   EXPECT_EQ(obj_other_idx, 0);
 
   // object 3 is not in packet_1
-  EXPECT_FALSE(
-      packet_0.findAssociatedObject(3, packet_1, obj_idx, obj_other_idx));
+  EXPECT_FALSE(packet_0.findAssociatedObject(ObjectId(3), packet_1, obj_idx,
+                                             obj_other_idx));
 }
 
 TEST(GroundTruthInputPacket, findAssociatedObjectWithPtr) {
   ObjectPoseGT obj01;
-  obj01.frame_id_ = 0;
-  obj01.object_id_ = 1;
+  obj01.frame_id_ = FrameId(0);
+  obj01.object_id_ = ObjectId(1);
 
   ObjectPoseGT obj02;
-  obj02.frame_id_ = 0;
-  obj02.object_id_ = 2;
+  obj02.frame_id_ = FrameId(0);
+  obj02.object_id_ = ObjectId(2);
 
   ObjectPoseGT obj03;
-  obj03.frame_id_ = 0;
-  obj03.object_id_ = 3;
+  obj03.frame_id_ = FrameId(0);
+  obj03.object_id_ = ObjectId(3);
 
   ObjectPoseGT obj11;
-  obj11.frame_id_ = 1;
-  obj11.object_id_ = 1;
+  obj11.frame_id_ = FrameId(1);
+  obj11.object_id_ = ObjectId(1);
 
   ObjectPoseGT obj12;
-  obj12.frame_id_ = 1;
-  obj12.object_id_ = 2;
+  obj12.frame_id_ = FrameId(1);
+  obj12.object_id_ = ObjectId(2);
 
   GroundTruthInputPacket packet_0;
-  packet_0.frame_id_ = 0;
+  packet_0.frame_id_ = FrameId(0);
   packet_0.object_poses_.push_back(obj01);
   packet_0.object_poses_.push_back(obj02);
   packet_0.object_poses_.push_back(obj03);
 
   GroundTruthInputPacket packet_1;
-  packet_1.frame_id_ = 1;
+  packet_1.frame_id_ = FrameId(1);
   // put in out of order compared to packet_1
   packet_1.object_poses_.push_back(obj12);
   packet_1.object_poses_.push_back(obj11);
 
   ObjectPoseGT* obj;
   const ObjectPoseGT* obj_other;
-  EXPECT_TRUE(packet_0.findAssociatedObject(2, packet_1, &obj, &obj_other));
+  EXPECT_TRUE(
+      packet_0.findAssociatedObject(ObjectId(2), packet_1, &obj, &obj_other));
 
   EXPECT_TRUE(obj != nullptr);
   EXPECT_TRUE(obj_other != nullptr);
@@ -129,25 +130,25 @@ TEST(SharedGroundTruth, InsertSingleEntry) {
   auto handle = publisher.handle();
 
   GroundTruthInputPacket packet;
-  packet.frame_id_ = 42;
+  packet.frame_id_ = FrameId(42);
 
-  publisher.insert(1, packet);
+  publisher.insert(FrameId(1), packet);
 
   auto snapshot = handle.access();
 
   ASSERT_TRUE(snapshot.has_value());
   ASSERT_EQ(snapshot->size(), 1u);
 
-  EXPECT_EQ(snapshot->at(1).frame_id_, 42);
+  EXPECT_EQ(snapshot->at(FrameId(1)).frame_id_, 42);
 }
 
 TEST(SharedGroundTruth, MultipleInsertionsAccumulate) {
   GroundTruthPublisher publisher;
   auto handle = publisher.handle();
 
-  for (FrameId i = 0; i < 5; ++i) {
+  for (FrameId i = FrameId(0); i < 5; ++i) {
     GroundTruthInputPacket p;
-    p.frame_id_ = static_cast<int>(i);
+    p.frame_id_ = FrameId(static_cast<int>(i));
     publisher.insert(i, p);
   }
 
@@ -156,7 +157,7 @@ TEST(SharedGroundTruth, MultipleInsertionsAccumulate) {
   ASSERT_TRUE(snapshot.has_value());
   EXPECT_EQ(snapshot->size(), 5u);
 
-  for (FrameId i = 0; i < 5; ++i) {
+  for (FrameId i = FrameId(0); i < 5; ++i) {
     EXPECT_EQ(snapshot->at(i).frame_id_, static_cast<int>(i));
   }
 }
@@ -172,9 +173,9 @@ TEST(SharedGroundTruth, CopiesShareState) {
   auto handleB = handleA;  // copy
 
   GroundTruthInputPacket packet;
-  packet.frame_id_ = 99;
+  packet.frame_id_ = FrameId(99);
 
-  publisher.insert(10, packet);
+  publisher.insert(FrameId(10), packet);
 
   auto snapshotA = handleA.access();
   auto snapshotB = handleB.access();
@@ -182,8 +183,8 @@ TEST(SharedGroundTruth, CopiesShareState) {
   ASSERT_TRUE(snapshotA.has_value());
   ASSERT_TRUE(snapshotB.has_value());
 
-  EXPECT_EQ(snapshotA->at(10).frame_id_, 99);
-  EXPECT_EQ(snapshotB->at(10).frame_id_, 99);
+  EXPECT_EQ(snapshotA->at(FrameId(10)).frame_id_, 99);
+  EXPECT_EQ(snapshotB->at(FrameId(10)).frame_id_, 99);
 }
 
 // ============================================================
@@ -195,23 +196,23 @@ TEST(SharedGroundTruth, SnapshotIsImmutable) {
   auto handle = publisher.handle();
 
   GroundTruthInputPacket p1;
-  p1.frame_id_ = 1;
+  p1.frame_id_ = FrameId(1);
 
   GroundTruthInputPacket p2;
-  p2.frame_id_ = 2;
+  p2.frame_id_ = FrameId(2);
 
-  publisher.insert(1, p1);
+  publisher.insert(FrameId(1), p1);
 
   auto snapshot_before = handle.access();
   ASSERT_TRUE(snapshot_before.has_value());
   ASSERT_EQ(snapshot_before->size(), 1u);
 
-  publisher.insert(2, p2);
+  publisher.insert(FrameId(2), p2);
 
   // Old snapshot must remain unchanged
   EXPECT_EQ(snapshot_before->size(), 1u);
-  EXPECT_TRUE(snapshot_before->count(1));
-  EXPECT_FALSE(snapshot_before->count(2));
+  EXPECT_TRUE(snapshot_before->count(FrameId(1)));
+  EXPECT_FALSE(snapshot_before->count(FrameId(2)));
 
   // New snapshot must contain both
   auto snapshot_after = handle.access();
@@ -228,9 +229,9 @@ TEST(SharedGroundTruth, ClearRemovesData) {
   auto handle = publisher.handle();
 
   GroundTruthInputPacket p;
-  p.frame_id_ = 7;
+  p.frame_id_ = FrameId(7);
 
-  publisher.insert(1, p);
+  publisher.insert(FrameId(1), p);
 
   ASSERT_TRUE(handle.access().has_value());
 
@@ -254,8 +255,8 @@ TEST(SharedGroundTruth, ConcurrentReaderWriter) {
   std::thread writer([&]() {
     for (int i = 0; i < num_inserts; ++i) {
       GroundTruthInputPacket p;
-      p.frame_id_ = i;
-      publisher.insert(i, p);
+      p.frame_id_ = FrameId(i);
+      publisher.insert(FrameId(i), p);
     }
     writer_done = true;
   });
@@ -298,14 +299,14 @@ TEST(SharedGroundTruth, DelayedConstructionThenAssignment) {
 
   // Step 3: publish data
   GroundTruthInputPacket packet;
-  packet.frame_id_ = 123;
+  packet.frame_id_ = FrameId(123);
 
-  publisher.insert(42, packet);
+  publisher.insert(FrameId(42), packet);
 
   // Step 4: delayed handle should now see the data
   auto snapshot = delayed.access();
 
   ASSERT_TRUE(snapshot.has_value());
   ASSERT_EQ(snapshot->size(), 1u);
-  EXPECT_EQ(snapshot->at(42).frame_id_, 123);
+  EXPECT_EQ(snapshot->at(FrameId(42)).frame_id_, 123);
 }

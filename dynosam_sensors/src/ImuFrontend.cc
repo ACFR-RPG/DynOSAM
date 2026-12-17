@@ -73,9 +73,15 @@ CombinedPIMParamPtr ImuFrontend::makeCombinedParams(
   pim_params->setAccelerometerCovariance(accelerometerCovariance);
 
   pim_params->biasAccCovariance =
-      std::pow(imu_calib.gyro_random_walk, 2.0) * Eigen::Matrix3d::Identity();
-  pim_params->biasOmegaCovariance =
       std::pow(imu_calib.acc_random_walk, 2.0) * Eigen::Matrix3d::Identity();
+  pim_params->biasOmegaCovariance =
+      std::pow(imu_calib.gyro_random_walk, 2.0) * Eigen::Matrix3d::Identity();
+
+  // GTSAM (4.1) defaults this to the identity and adds it, divided by dt, at
+  // every integration step like a measurement noise density, which swamps the
+  // accelerometer/gyroscope noise above. The initial bias uncertainty belongs
+  // to the bias variables/priors in the graph instead.
+  pim_params->biasAccOmegaInt = gtsam::Matrix6::Zero();
 
   pim_params->use2ndOrderCoriolis = false;
 
@@ -95,8 +101,8 @@ void ImuFrontend::preintegrateImuMeasurements(
   for (int i = 0; i < stamps.cols() - 1; ++i) {
     const gtsam::Vector3& measured_acc = accgyr.block<3, 1>(0, i);
     const gtsam::Vector3& measured_omega = accgyr.block<3, 1>(3, i);
-    // assume stamps are in seconds
-    const double& delta_t = stamps(i + 1) - stamps(i);
+    // dt in seconds, taken from the exact difference of the two stamps
+    const double delta_t = (stamps(i + 1) - stamps(i)).seconds();
     CHECK_GT(delta_t, 0.0) << "Imu delta is 0!";
     // TODO Shouldn't we use pim_->integrateMeasurements(); for less code
     // and efficiency??

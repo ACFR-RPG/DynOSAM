@@ -41,19 +41,17 @@ def startup_plotting(font_size=14, line_width=1.5, output_dpi=600, tex_backend=T
     """Edited from https://github.com/nackjaylor/formatting_tips-tricks/
     """
     # plt.rcdefaults()
-    if tex_backend:
-        try:
-            plt.rcParams.update({
-                    "text.usetex": True,
-                    "font.family": "serif",
-                    "font.serif": ["Computer Modern Roman"],
-                    "text.latex.unicode": True
-                    })
-        except:
-            print("WARNING: LaTeX backend not configured properly. Not using.")
-            plt.rcParams.update({"font.family": "serif",
-                    "font.serif": ["Computer Modern Roman"],
-                        })
+    # LaTeX text only if a latex binary exists: with usetex on and no latex,
+    # every figure fails when drawn (e.g. in a container without texlive)
+    import shutil
+    use_tex = tex_backend and shutil.which("latex") is not None
+    if tex_backend and not use_tex:
+        print("WARNING: LaTeX not found. Not using the LaTeX text backend.")
+    plt.rcParams.update({
+        "text.usetex": use_tex,
+        "font.family": "serif",
+        "font.serif": ["Computer Modern Roman"],
+    })
 
     # Default settings
     plt.rcParams.update({

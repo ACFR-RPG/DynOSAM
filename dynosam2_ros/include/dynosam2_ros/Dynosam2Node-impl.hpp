@@ -34,6 +34,8 @@ struct Dynosam2Node::Impl {
   bool isOnline();
 
   void shutdown();
+  //! Writes statistics_samples.csv / statistics_summary.csv (+ per module)
+  void writeStatisticsToFiles() const;
   void handleProcessShutdown();
 
   /**
@@ -92,7 +94,13 @@ struct Dynosam2Node::Impl {
   dyno::Spinner::UniquePtr output_trajectory_spinner_;
 
   dyno::ImageDisplayQueue display_queue_;
-  PublicationDataQueue publication_queue_;
+  //! Fans SLAM publication data out to each consumer's own queue so that every
+  //! consumer receives every packet. Owned here; SLAM holds a non-owning
+  //! pointer.
+  PublicationOutputHandler publication_output_;
+  //! Consumer queues (one per consumer thread)
+  PublicationDataQueue viz_publication_queue_;
+  PublicationDataQueue trajectory_publication_queue_;
 
   std::atomic_bool are_pipelines_okay_{true};
   std::atomic_bool shutdown_started_{false};

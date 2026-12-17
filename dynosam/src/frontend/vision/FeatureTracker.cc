@@ -38,6 +38,7 @@
 #include <mutex>
 #include <opencv4/opencv2/opencv.hpp>
 
+#include "dynosam/common/Types.hpp"
 #include "dynosam/frontend/vision/VisionTools.hpp"
 #include "dynosam_common/Types.hpp"
 #include "dynosam_common/anms/NonMaximumSuppression.h"
@@ -204,7 +205,8 @@ Frame::Ptr FeatureTracker::track(FrameId frame_id, Timestamp timestamp,
     // bit of a hacky way to get the object masks as actually they should be
     // provided by the detection directly but also we want the dilated mask
     // TODO: should clone? Really this should all be const
-    observation.mask = boundary_mask_result.labelled_boundary_mask == object_id;
+    observation.mask = boundary_mask_result.labelled_boundary_mask ==
+                       static_cast<int>(object_id);
     // observation.object_features = dynamic_features.getByObject(object_id);
     observation.bounding_box = bb_detection;
 
@@ -519,7 +521,7 @@ void FeatureTracker::trackDynamic(
         cv::circle(
             dynamic_tracking_mask, cv::Point2f(x, y),
             params_.min_distance_btw_tracked_and_detected_dynamic_features,
-            cv::Scalar(predicted_label), cv::FILLED);
+            cv::Scalar(static_cast<int>(predicted_label)), cv::FILLED);
       }
     }
   }
@@ -708,7 +710,7 @@ void FeatureTracker::DynamicTrackerImpl::trackFromPreviousFrame(
         cv::circle(
             labelled_detection_mask, cv::Point2f(x, y),
             params.min_distance_btw_tracked_and_detected_dynamic_features,
-            cv::Scalar(predicted_label), cv::FILLED);
+            cv::Scalar(static_cast<int>(predicted_label)), cv::FILLED);
       }
     }
   }
@@ -785,7 +787,7 @@ void FeatureTracker::DynamicTrackerImpl::detectNewFeatures(
       "dynamic_feature_track_klt.detection.loop");
   for (size_t i = 0; i < need_new_detections.size(); i++) {
     const ObjectId object_id = need_new_detections.at(i);
-    cv::Mat obj_mask = (current_motion_mask == object_id);
+    cv::Mat obj_mask = (current_motion_mask == static_cast<int>(object_id));
     // ignore additonal features from the tracking mask
     cv::Mat combined_mask;
     cv::bitwise_and(obj_mask, detection_mask, combined_mask);
@@ -1382,8 +1384,8 @@ void FeatureTracker::requiresSampling(
 
   {
     // sanity check assert
-    CHECK(equals_with_abs_tol(detected_objects,
-                              boundary_mask_result.objects_detected))
+    // ids compare exactly (was fpEqual on ints, i.e. exact)
+    CHECK(detected_objects == boundary_mask_result.objects_detected)
         << "Explicit detected objects " << container_to_string(detected_objects)
         << " != boundary mask result: "
         << container_to_string(boundary_mask_result.objects_detected)
@@ -1627,7 +1629,8 @@ void FeatureTracker::propogateMask(ImageContainer& image_container) {
     // (1) count duplicates
     std::map<int, int> label_duplicates;
     // k is object label
-    for (int k : temp_label) {
+    for (const ObjectId label : temp_label) {
+      const int k = static_cast<int>(label);
       if (label_duplicates.find(k) == label_duplicates.end()) {
         label_duplicates.insert({k, 0});
       } else {

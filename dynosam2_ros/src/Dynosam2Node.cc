@@ -4,6 +4,7 @@
 
 #include "dynosam2_ros/Dynosam2Node-impl.hpp"
 #include "dynosam2_ros/impl/SystemMonitors.hpp"
+#include "dynosam_common/logger/Logger.hpp"
 #include "dynosam_common/utils/FileSystem.hpp"
 #include "dynosam_common/utils/Statistics.hpp"
 #include "dynosam_ros_common/CameraSystem.hpp"
@@ -145,9 +146,15 @@ Dynosam2Node::Impl::Impl(rclcpp::Node& node) : node_(node), params_path_(node) {
                        "Loading dataset from: " << dataset_path);
 
     lifecycle_monitor->setSensorMode("dataset");
+    const dyno::DatasetType dataset_type =
+        static_cast<dyno::DatasetType>(FLAGS_data_provider_type);
     data_reader_ = dyno::DataProviderFactory::Create(
-        dataset_path, std::string(""),
-        static_cast<dyno::DatasetType>(FLAGS_data_provider_type));
+        dataset_path, std::string(""), dataset_type);
+
+    // hack for now while Usyd4d has no masks!
+    if (dataset_type == dyno::DatasetType::USYD4D) {
+      system_parameters.frontend.prefer_provided_object_detection = false;
+    }
 
     // we assume we are already aligned with the ground truth from the datasets
     // so skip initial alignment step
@@ -171,7 +178,7 @@ Dynosam2Node::Impl::Impl(rclcpp::Node& node) : node_(node), params_path_(node) {
         handleProcessShutdown();
       });
 
-  //   / setup slam
+  // setup slam
   slam_ = std::make_shared<DynamicSlam>(system_parameters, sensor_rig);
   auto slam_diagnostics = slam_->getDiagnostics();
   diagnostics_updater_->registerTask("Dynamic SLAM", slam_diagnostics);
@@ -261,7 +268,8 @@ Dynosam2Node::Impl::Impl(rclcpp::Node& node) : node_(node), params_path_(node) {
   const SlamBackend& estimator = slam_->getEstimator();
   auto viz_node = node_.create_sub_node("output");
   viz_ = std::make_unique<DynamicSlamVisualizerRos>(
-      viz_node, sensor_rig, &estimator, &publication_queue_);
+      viz_node, sensor_rig, &estimator, &viz_publication_queue_);
+  publication_output_.registerQueue(&viz_publication_queue_);
 
   dyno::ImageDisplayQueue* display_queue = &display_queue_;
   viz_->parallelRun(kRunParallel);
@@ -279,15 +287,6 @@ Dynosam2Node::Impl::Impl(rclcpp::Node& node) : node_(node), params_path_(node) {
   ros_image_displayer->setupImageTopic("Tracks", "visual_tracks");
   viz_->addImageDisplay(ros_image_displayer);
 
-  // connect pipeline to viz
-  slam_->setPublicationQueue(&publication_queue_);
-  slam_->setImageDisplayQueue(display_queue);
-
-  // // launch spinners
-  viz_spinner_ = makePipelineSpinner(viz_);
-  data_interface_spinner_ = makePipelineSpinner(data_interface_);
-  pipeline_spinner_ = makePipelineSpinner(pipeline_);
-
   if (system_parameters.debug.log_trajectories) {
     RCLCPP_INFO_STREAM(node_.get_logger(),
                        "Writing output trajectory log files!");
@@ -295,12 +294,26 @@ Dynosam2Node::Impl::Impl(rclcpp::Node& node) : node_(node), params_path_(node) {
     output_trajectory_->setGroundTruth(data_interface_->getSharedGroundTruth());
 
     output_trajectory_pipeline_ = std::make_unique<OutputTrajectoryPipeline>(
-        "trajectory-writer", &publication_queue_,
+        "trajectory-writer", &trajectory_publication_queue_,
         [output_trajectory = output_trajectory_](
             const PublicationData::ConstPtr& input) -> void {
           output_trajectory->logOdometries(input);
         },
         kRunParallel);
+    publication_output_.registerQueue(&trajectory_publication_queue_);
+  }
+
+  // connect pipeline to its consumers (viz and, optionally, trajectory logging)
+  // NOTE: all consumer queues must be registered with publication_output_
+  // before any spinner starts, as the handler is not thread-safe to modify
+  slam_->setPublicationInterface(&publication_output_);
+  slam_->setImageDisplayQueue(display_queue);
+
+  // launch spinners
+  viz_spinner_ = makePipelineSpinner(viz_);
+  data_interface_spinner_ = makePipelineSpinner(data_interface_);
+  pipeline_spinner_ = makePipelineSpinner(pipeline_);
+  if (output_trajectory_pipeline_) {
     output_trajectory_spinner_ =
         makePipelineSpinner(output_trajectory_pipeline_);
   }
@@ -318,18 +331,21 @@ Dynosam2Node::Impl::Impl(rclcpp::Node& node) : node_(node), params_path_(node) {
       return;
     }
 
-    bool should_shutdown{false};
+    std::string shutdown_reason;
     if (!(data_reader_->spin() || pipeline_->isWorking())) {
-      should_shutdown = true;
-      context->shutdown("Dynosam2 pipeline has finished processing all data");
+      shutdown_reason = "Dynosam2 pipeline has finished processing all data";
     }
 
     if (!are_pipelines_okay_.load()) {
-      should_shutdown = true;
-      context->shutdown("Dynosam2 pipelines have failed. Cleaning up!");
+      shutdown_reason = "Dynosam2 pipelines have failed. Cleaning up!";
     }
 
-    if (should_shutdown) {
+    if (!shutdown_reason.empty()) {
+      // context->shutdown runs the pre-shutdown callback synchronously on this
+      // thread, which calls handleProcessShutdown and locks lifecycle_mutex_:
+      // release it first or this thread deadlocks on itself
+      lock.unlock();
+      context->shutdown(shutdown_reason);
       return;
     }
 
@@ -428,8 +444,24 @@ void Dynosam2Node::Impl::shutdown() {
   if (slam_) slam_.reset();
 
   display_queue_.shutdown();
-  publication_queue_.shutdown();
+  viz_publication_queue_.shutdown();
+  trajectory_publication_queue_.shutdown();
   LOG(INFO) << dyno::utils::Statistics::Print();
+
+  // Timing/statistics files in --output_path (after the pipeline has stopped,
+  // so no more samples are added): every sample (long format), and summaries
+  writeStatisticsToFiles();
+}
+
+void Dynosam2Node::Impl::writeStatisticsToFiles() const {
+  try {
+    dyno::writeStatisticsSamplesToFile("statistics_samples.csv");
+    dyno::writeStatisticsSummaryToFile("statistics_summary.csv");
+    dyno::writeStatisticsModuleSummariesToFile();
+    LOG(INFO) << "Wrote statistics to " << dyno::getOutputFilePath("");
+  } catch (const std::exception& e) {
+    LOG(ERROR) << "Failed to write statistics files: " << e.what();
+  }
 }
 
 Dynosam2Node::Impl::ParamterFileSystem::ParamterFileSystem(rclcpp::Node& node)

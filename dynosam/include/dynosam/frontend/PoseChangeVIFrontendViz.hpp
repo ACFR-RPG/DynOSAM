@@ -1,5 +1,7 @@
 #pragma once
 
+#include "dynosam/common/DynamicObjects.hpp"
+#include "dynosam/common/SensorModels.hpp"
 #include "dynosam/frontend/MotionKeyFrame.hpp"
 #include "dynosam/frontend/vision/FeatureTrackerBase.hpp"  //ImageTracksParams
 #include "dynosam/frontend/vision/Frame.hpp"
@@ -39,8 +41,9 @@ class ViTrackingViz {
   struct TemporalObjectState {
     ObjectId object_id;
 
-    Timestamp first_seen_time = -1.0;
-    Timestamp last_seen_time = -1.0;
+    //! negative = not seen yet
+    Timestamp first_seen_time{std::chrono::seconds(-1)};
+    Timestamp last_seen_time{std::chrono::seconds(-1)};
 
     float appear_progress = 0.0f;
 

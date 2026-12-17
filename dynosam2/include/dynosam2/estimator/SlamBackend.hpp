@@ -75,13 +75,12 @@ class SlamBackend {
   size_t getMapPoints(MapPointVector& map_points,
                       const dyno::ObjectIds& objects) const;
 
+  size_t getStaticMapPoints(MapPointVector& map_points) const;
+
   // all VoStates should have a timestamp?
 
-  // add to full problem!
-  void addStaticMeasurements(
-      const std::vector<KeypointIdentifier>& vo_measurements) {
-    full_estimator_.addStaticMeasurements(vio_estimator_, vo_measurements);
-  }
+  //! full graph, for the stagers' commit (single-threaded only)
+  FullGraph& fullGraph() { return full_estimator_; }
 
   inline bool needsFullGraphOptimisation() const {
     return full_estimator_.needsFullGraphOptimisation();
@@ -91,11 +90,18 @@ class SlamBackend {
     return full_estimator_.isRunningFullGraphOptimisation();
   }
 
+  /// See FullGraph::rethrowSolveFailure
+  inline void rethrowFullGraphFailure() const {
+    full_estimator_.rethrowSolveFailure();
+  }
+
   inline bool updateAvaialbleFromFullGraph() const {
     return full_estimator_.isUpdateAvailable();
   }
 
-  void startFullGraphOptimisation() { full_estimator_.optimize(); }
+  void startFullGraphOptimisation() {
+    full_estimator_.optimize(&vio_estimator_);
+  }
 
   bool synchroniseRealtimeAndFullGraph(UpdatedStates& involved_states);
 

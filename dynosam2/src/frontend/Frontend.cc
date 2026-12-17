@@ -1,21 +1,25 @@
 #include "dynosam2/frontend/Frontend.hpp"
 
+#include <gflags/gflags.h>
 #include <gtsam/geometry/CameraSet.h>
 #include <tbb/blocked_range.h>
 #include <tbb/parallel_for.h>
 
+#include <numeric>
 #include <opencv2/features2d.hpp>
-#include <opencv2/xfeatures2d.hpp>
+#include <opencv2/imgproc.hpp>
 #include <opengv/absolute_pose/CentralAbsoluteAdapter.hpp>
 #include <opengv/absolute_pose/methods.hpp>
 #include <opengv/sac/Ransac.hpp>
 #include <opengv/sac_problems/absolute_pose/AbsolutePoseSacProblem.hpp>
+#include <random>
 
+#include "dynosam2/common/SpatialIndex.hpp"
 #include "dynosam2/estimator/ImuError.hpp"
 #include "dynosam2/frontend/FlowRefinement.hpp"
 #include "dynosam2/frontend/GeometryUpdater.hpp"
 #include "dynosam2/frontend/MatchingAdaptor.hpp"
-#include "dynosam_common/anms/anms/nanoflann.hpp"
+#include "dynosam2/frontend/Utils.hpp"
 #include "dynosam_common/utils/Numerical.hpp"
 #include "dynosam_common/utils/TimingStats.hpp"
 #include "dynosam_core/PointCloudProcess.hpp"
@@ -36,13 +40,17 @@ static double computeOpenGvRansacThreshold(const double repr_error,
 }
 
 Frontend::Frontend(const FrontendParameters& parameters,
-                   dyno::Camera::Ptr camera)
-    : camera_(camera),
+                   const DebugParams& debug_params, dyno::Camera::Ptr camera)
+    : debug_params_(debug_params),
+      camera_(camera),
       feature_tracker_(parameters, camera),
       vio_ransac_threshold_3d_2d_(computeOpenGvRansacThreshold(2.0, camera)),
+      // arbitrary (2.5x the P3P threshold)
+      known_rotation_threshold_3d_2d_(
+          computeOpenGvRansacThreshold(5.0, camera)),
       do_ransac_threshold_3d_2d_(computeOpenGvRansacThreshold(2.0, camera)) {
-  // describer_ = cv::BRISK::create();
-  describer_ = cv::xfeatures2d::BriefDescriptorExtractor::create();
+  // descriptor of the VIO map matching (BRIEF was tried once and dropped)
+  describer_ = cv::BRISK::create();
 }
 
 void Frontend::detectAndTrack(FeatureBlockContainer*& features_out,
@@ -57,14 +65,15 @@ void Frontend::detectAndTrack(FeatureBlockContainer*& features_out,
 }
 
 void Frontend::solveVisualOdometry(
-    VioGraphEstimator& estimator, FeatureBlockContainer& features,
-    FeatureBlockGeometry& geometry, AyncVO& async_context,
-    std::vector<FrameId>& frames_updated,
-    std::vector<KeypointIdentifier>& new_measurements,
+    VioGraphEstimator& estimator, VioStager& stager,
+    FeatureBlockContainer& features, FeatureBlockGeometry& geometry,
+    AyncVO& async_context, std::vector<FrameId>& frames_updated,
     std::vector<TrackletId>& correspondences, bool& success,
     const ImageContainer& image_container,
-    const VioMotionPropagation& T_k_km1_propagated) {
+    const VioMotionPropagation& T_k_km1_propagated,
+    std::optional<VioMapMatchingResult>& map_matching) {
   dyno::utils::ChronoTimingStats vo_t("frontend.vo");
+  map_matching.reset();
 
   CHECK(T_k_km1_propagated.success);
 
@@ -82,7 +91,7 @@ void Frontend::solveVisualOdometry(
   CHECK_NOTNULL(vi_frame_previous_ptr);
   const ViFrame& vi_frame_previous = *vi_frame_previous_ptr;
 
-  CHECK_EQ(previous_frame_id, T_k_km1_propagated.relative_motion_error->from());
+  CHECK_EQ(previous_frame_id, T_k_km1_propagated.relative_pose->from());
 
   // reference frame id
   // for now we expect this to be the k-1
@@ -129,17 +138,32 @@ void Frontend::solveVisualOdometry(
   // relative motion from previous frame (j) to current frame (i)
   gtsam::Pose3 T_ij_pnp;
   std::vector<bool> inliers;
+  // With an IMU, the rotation of the predicted relative pose (T_km1_k) is
+  // used to reject outliers: only correspondences consistent with it (a
+  // translation-only RANSAC) go to the P3P RANSAC, so points that do not move
+  // with the camera (e.g. on a dynamic object that fills the view) cannot
+  // pull the pose. The pose itself still comes from P3P, refined by
+  // FlowRefinement below, and initialises the VIO state. If either RANSAC
+  // fails, the state falls back to the predicted pose.
+  std::optional<gtsam::Rot3> R_ij_known;
+  if (T_k_km1_propagated.source == VioMotionPropagation::Source::IMU) {
+    CHECK(T_k_km1_propagated.relative_pose);
+    CHECK_EQ(T_k_km1_propagated.relative_pose->from(), previous_frame_id);
+    R_ij_known = T_k_km1_propagated.relative_pose->deltaXij().rotation();
+  }
   dyno::utils::ChronoTimingStats ransac_t("frontend.vo.ransac");
-  const bool ransac_success = solve3d2dRansac(T_ij_pnp, inliers, adapter,
-                                              vio_ransac_threshold_3d_2d_, 500);
+  const bool ransac_success = solve3d2dRansac(
+      T_ij_pnp, inliers, adapter, vio_ransac_threshold_3d_2d_, 500, R_ij_known);
   ransac_t.stop();
 
   if (!ransac_success) {
     ViFrame::Ptr vi_frame = std::make_shared<ViFrame>(frame_id, timestamp);
     vi_frame->fill(geometry, features);
-    vi_frame->setRelativePose(T_k_km1_propagated.relative_motion_error);
+    // No VO: the frame's relative pose is the predicted one
+    vi_frame->setRelativePose(T_k_km1_propagated.relative_pose);
+    vi_frame->setImuError(T_k_km1_propagated.imu_error);
 
-    estimator.initaliseStates(vi_frame, T_k_km1_propagated.predicted_pv);
+    stager.initaliseState(vi_frame, T_k_km1_propagated.predicted_pv);
 
     success = true;
     async_context.markReadyAndValidAndNotify(
@@ -147,6 +171,7 @@ void Frontend::solveVisualOdometry(
 
     LOG(WARNING) << "3D2D RANSAC failed for VO! k=" << frame_id
                  << " but state propogated via motion!";
+    // LOG(INFO) << "Vel W " << T_k_km1_propagated.predicted_pv.velocity.linear;
     return;
   }
 
@@ -170,22 +195,18 @@ void Frontend::solveVisualOdometry(
   gtsam::Pose3 X_W = X_W_km1 * T_ij.measurement();
   ViFrame::Ptr vi_frame = std::make_shared<ViFrame>(frame_id, timestamp);
   vi_frame->fill(geometry, features);
-
-  // TODO: test!
-  //  if(T_k_km1_propagated.source == VioMotionPropagation::Source::IMU) {
-  //    CHECK_EQ(T_k_km1_propagated.relative_motion_error->to(), frame_id);
-  //    CHECK_EQ(T_k_km1_propagated.relative_motion_error->from(),
-  //    previous_frame_id);
-  //    vi_frame->setRelativePose(T_k_km1_propagated.relative_motion_error);
-  //  }
-  //  else {
-  //     vi_frame->setRelativePose(std::make_shared<RelativePoseError>(
-  //      T_ij, previous_frame_id, vi_frame->getFrameId()));
-  //  }
   vi_frame->setRelativePose(std::make_shared<RelativePoseError>(
       T_ij, previous_frame_id, vi_frame->getFrameId()));
+  vi_frame->setImuError(T_k_km1_propagated.imu_error);
 
-  estimator.initaliseStates(vi_frame, X_W);
+  // initial velocity: the IMU prediction when available (a BA variable on the
+  // IMU path), otherwise a finite difference of the poses
+  if (T_k_km1_propagated.imu_error) {
+    stager.initaliseState(vi_frame, X_W,
+                          T_k_km1_propagated.predicted_pv.velocity);
+  } else {
+    stager.initaliseState(vi_frame, X_W);
+  }
 
   LOG(INFO) << "Solved VO k= " << frame_id;
   async_context.markReadyAndValidAndNotify(X_W);
@@ -197,7 +218,6 @@ void Frontend::solveVisualOdometry(
   observation_ids.reserve(adapter.getNumberCorrespondences());
   correspondences_set.reserve(adapter.getNumberCorrespondences());
 
-  std::unordered_set<KeypointIdentifier> new_measurements_set;
   // Computed flow between tracked points. This is used to help determine if
   // there is a zero velocity update
   std::vector<double> flows;
@@ -218,7 +238,6 @@ void Frontend::solveVisualOdometry(
       //  have this as a map poing
       if (estimator.landmarkExists(id)) {
         observation_ids.push_back(id);
-        new_measurements_set.emplace(frame_id, id, dyno::background_label);
       }
     }
   }
@@ -228,7 +247,6 @@ void Frontend::solveVisualOdometry(
   if (zero_velocity_update) {
     LOG(INFO) << "Zero velocity update found! Skipping adding new points!";
     frames_updated.push_back(frame_id);
-    new_measurements.clear();
     correspondences = dyno::TrackletIds(correspondences_set.begin(),
                                         correspondences_set.end());
     success = true;
@@ -237,7 +255,7 @@ void Frontend::solveVisualOdometry(
 
   // all measurements are for the same frame use this function call which runs a
   // bit faster!
-  estimator.addMeasurements(vi_frame, observation_ids);
+  stager.addMeasurements(vi_frame, observation_ids);
 
   std::set<dyno::FrameId> frames_updated_set;
   frames_updated_set.insert(frame_id);
@@ -245,6 +263,8 @@ void Frontend::solveVisualOdometry(
   if (!vi_tracking_condition_.is_initalized) {
     // as this is the first initalised frame, now also add the previous
     // measurements
+    // into the BA graph only: these were never handed to the full graph
+    // (kept as before; candidate change)
     estimator.addMeasurements(vi_frame_previous_ptr, observation_ids);
     vi_tracking_condition_.is_initalized = true;
     LOG(INFO) << "Initialized VI Map!";
@@ -254,68 +274,49 @@ void Frontend::solveVisualOdometry(
   vi_frame->setImages(image_container);
   const bool should_be_keyframe = shouldBeViKeyFrame(estimator, vi_frame);
   if (should_be_keyframe) {
-    // add images to frame. These will get released when the frame is pruned
-    // vi_frame->setImages(image_container);
-    // vi_frame->describe(describer_);
-    // CHECK(vi_frame->hasDescriptors());
-
-    // //TODO:
-    // std::unordered_map<dyno::TrackletId, dyno::TrackletId> merged_lmks;
-    // matchToVioMap(estimator, image_container, vi_frame, merged_lmks);
-
-    // // hacky and probably slow for the moment
-    // // update tracklet labels in FeatureContainer AND in new measurements AND
-    // in correspences for(size_t i = 0; i < features.ids.size(); i++) {
-    //   auto tid = features.ids[i];
-
-    //   auto it = merged_lmks.find(tid);
-    //   if(it != merged_lmks.end()) {
-    //     LOG(INFO) << "Updatinf tids: " << features.ids[i] << " -> " <<
-    //     it->second; features.ids[i] = it->second;
-    //   }
-    // }
-
-    // for(size_t i = 0; i < correspondences.size(); i++) {
-    //   auto tid = correspondences[i];
-
-    //   auto it = merged_lmks.find(tid);
-    //   if(it != merged_lmks.end()) {
-    //     correspondences[i] = it->second;
-    //   }
-    // }
-
-    // for(size_t i = 0; i < new_measurements.size(); i++) {
-    //   auto tid = new_measurements[i].id;
-
-    //   auto it = merged_lmks.find(tid);
-    //   if(it != merged_lmks.end()) {
-    //     new_measurements[i].id = it->second;
-    //   }
-    // }
+    // Descriptor matching against the previous keyframe's landmarks, to
+    // re-associate tracks that optical flow lost (before triangulation, so
+    // a merged track is not triangulated as a new landmark)
+    if (debug_params_.enable_vio_matching) {
+      // descriptors for this keyframe's tracked keypoints (timed separately:
+      // it is outside frontend.vo.match_to_map)
+      {
+        utils::ChronoTimingStats describe_t("frontend.vo.describe");
+        vi_frame->describe(describer_);
+      }
+      std::unordered_map<dyno::TrackletId, dyno::TrackletId> merged_lmks;
+      // (map_matching is set whenever matching ran, also when it re-found
+      // nothing)
+      VioMapMatchingResult& result = map_matching.emplace();
+      matchToVioMap(estimator, stager, image_container, vi_frame, merged_lmks,
+                    result);
+      {
+        utils::ChronoTimingStats merge_t("frontend.vo.apply_merges");
+        applyMapMatchMerges(estimator, stager, vi_frame, merged_lmks, features,
+                            geometry, correspondences_set);
+      }
+    }
 
     // initlaise new points in the map by attempting to triangulate points
     // at all active keyframes
     const size_t init_triangulation =
-        temporalVioTriangultion(estimator, vi_frame, new_measurements_set);
+        temporalVioTriangultion(estimator, stager, vi_frame);
     (void)(init_triangulation);
     // LOG(INFO) << "Init triangulation: " << init_triangulation;
     LOG(INFO) << "Made VIO keyframe k=" << frame_id;
-    estimator.setKeyframe(frame_id, true);
+    stager.setKeyframe();
   }
 
-  if (estimator.keyFrames().size() > 2) {
+  if (estimator.localKeyframes().size() > 2) {
     std::vector<TrackletId> outliers;
     // we need images at this point in the vi_frame
-    estimator.removeOutliers(vi_frame, outliers);
+    stager.removeOutliers(vi_frame, outliers);
 
     VLOG(20) << "VIO removed " << outliers.size() << " map outliers";
     for (dyno::TrackletId tid : outliers) {
-      new_measurements_set.erase(
-          dyno::KeypointIdentifier(frame_id, tid, dyno::background_label));
-
-      // Index fc_index = geometry.getFeatureContainerIndex(tid);
-      // CHECK_EQ(features.ids[fc_index], tid);
-      // features.inlier[fc_index] = 0;
+      Index fc_index = geometry.getFeatureContainerIndex(tid);
+      CHECK_EQ(features.ids[fc_index], tid);
+      features.inlier[fc_index] = 0;
     }
 
     utils::ChronoTimingStats timer_t("frontend.vo.refine_map");
@@ -341,8 +342,6 @@ void Frontend::solveVisualOdometry(
                                               frames_updated_set.end());
   correspondences =
       dyno::TrackletIds(correspondences_set.begin(), correspondences_set.end());
-  new_measurements = std::vector<KeypointIdentifier>(
-      new_measurements_set.begin(), new_measurements_set.end());
 
   success = true;
 }
@@ -350,9 +349,9 @@ void Frontend::solveVisualOdometry(
 void Frontend::solveObjectOdometry(
     ObjectId object_id, const VioGraphEstimator& vo_estimator,
     const EstimationParameters& params, const ImageContainer& image_container,
-    DoGraphEstimator& estimator, FeatureBlockContainer& features,
-    FeatureBlockGeometry& geometry, AyncVO& async_context,
-    std::vector<FrameId>& frames_updated,
+    DoGraphEstimator& estimator, DoStager& stager,
+    FeatureBlockContainer& features, FeatureBlockGeometry& geometry,
+    AyncVO& async_context, std::vector<FrameId>& frames_updated,
     std::vector<TrackletId>& correspondences, uchar& success) {
   const FrameId frame_id = image_container.frameId();
   const Timestamp timestamp = image_container.timestamp();
@@ -364,7 +363,7 @@ void Frontend::solveObjectOdometry(
     DoFrame::Ptr frame =
         std::make_shared<DoFrame>(frame_id, timestamp, object_id);
     frame->fill(geometry, features);
-    estimator.initaliseFrame(frame);
+    stager.initaliseFrame(frame);
     success = false;
     return;
   }
@@ -392,7 +391,7 @@ void Frontend::solveObjectOdometry(
         std::make_shared<DoFrame>(frame_id, timestamp, object_id);
     // still have to fill frame
     frame->fill(geometry, features);
-    estimator.initaliseFrame(frame);
+    stager.initaliseFrame(frame);
     success = 0;
     return;
   }
@@ -531,8 +530,8 @@ void Frontend::solveObjectOdometry(
     // added
     // TODO: unfortunately we dont have access to image_container_i (previous)
     // do_frame_i->setImages(image_container);
-    estimator.initalizeNewAnchorState(do_frame_i, L_W_i_centroid);
-    estimator.addMeasurements(do_frame_i, measurements_i);
+    stager.initaliseAnchorState(do_frame_i, L_W_i_centroid);
+    stager.addMeasurements(do_frame_i, measurements_i);
     frames_updated_set.insert(frame_id_i);
   }
 
@@ -552,8 +551,8 @@ void Frontend::solveObjectOdometry(
     }
   }
 
-  estimator.initalizeStatesPropogate(do_frame_j, G_i_ij, X_W_j, X_W_i);
-  estimator.addMeasurements(do_frame_j, measurements_j);
+  stager.initaliseStatePropagate(do_frame_j, G_i_ij, X_W_j, X_W_i);
+  stager.addMeasurements(do_frame_j, measurements_j);
   frames_updated_set.insert(frame_id_j);
 
   const bool is_keyframe = shouldBeDoKeyFrame(estimator, do_frame_j);
@@ -563,7 +562,7 @@ void Frontend::solveObjectOdometry(
 
     // set images for this keyframe
     do_frame_j->setImages(image_container);
-    estimator.setRegularKeyframe(frame_id_j);
+    stager.setKeyframe();
 
     // TODO: before adding points do radial outlier rejection
     // TODO: then mark those ones as outliers
@@ -591,7 +590,7 @@ void Frontend::solveObjectOdometry(
       if (!estimator.landmarkExists(id)) {
         const gtsam::Point3& m_C = adapter.getPoint(idx);
         const gtsam::Point3& m_L = T_LC_i * m_C;
-        estimator.setLandmark(id, m_L);
+        stager.setLandmark(id, m_L);
       }
 
       if (!estimator.hasMeasurement(frame_id_i, id)) {
@@ -603,15 +602,15 @@ void Frontend::solveObjectOdometry(
       }
     }
 
-    estimator.addMeasurements(do_frame_i, measurements_i);
-    estimator.addMeasurements(do_frame_j, measurements_j);
+    stager.addMeasurements(do_frame_i, measurements_i);
+    stager.addMeasurements(do_frame_j, measurements_j);
   }
 
   std::vector<dyno::FrameId> affected_in_opt;
   estimator.optimize(frame_id_j, vo_estimator, affected_in_opt,
                      params.num_dynamic_keyframes);
 
-  estimator.removeOutliersByDetection(vo_estimator);
+  stager.removeOutliersByDetection(vo_estimator);
 
   frames_updated_set.insert(affected_in_opt.begin(), affected_in_opt.end());
   frames_updated = std::vector<dyno::FrameId>(frames_updated_set.begin(),
@@ -630,19 +629,32 @@ VioMotionPropagation Frontend::predictFromMotion(
   // TODO: but we add states even when we have no tracks so previous state
   //  will likely always be the previous state!
   const dyno::Timestamp dt = timestamp - vio_state_previous.timestamp;
+  const double dt_s = dt.seconds();
 
   VioMotionPropagation propagation;
   propagation.success = false;
   if (auto imu_params = estimator.getImuConfig()) {
+    // Preintegrate and predict with the current bias estimate (the previous
+    // state's bias)
+    const ImuError::Bias& bias = vio_state_previous.bias;
     ImuError::Ptr imu_error = std::make_shared<ImuError>(
-        imu_measurements, imu_params, last_frame_id, frame_id);
-    // TODO: IMU bias
+        imu_measurements, imu_params, last_frame_id, frame_id, bias);
     const gtsam::NavState predicted_nav_state =
-        imu_error->predict(vio_state_previous.navState(), ImuError::Bias{});
+        imu_error->predict(vio_state_previous.navState(), bias);
     propagation.predicted_pv.pose = predicted_nav_state.pose();
     propagation.predicted_pv.velocity.linear = predicted_nav_state.velocity();
     // TODO: leaving angular blank!
-    propagation.relative_motion_error = imu_error;
+    propagation.imu_error = imu_error;
+
+    // Predicted relative pose T_km1_k. Its covariance is approximated by the
+    // preintegrated (rotation, position) covariance, which ignores the
+    // uncertainty of the previous velocity
+    const gtsam::Pose3 T_km1_k =
+        vio_state_previous.pose_W.inverse() * predicted_nav_state.pose();
+    const gtsam::Matrix66 cov =
+        imu_error->getPim().preintMeasCov().block<6, 6>(0, 0);
+    propagation.relative_pose = std::make_shared<RelativePoseError>(
+        dyno::Pose3Measurement(T_km1_k, cov), last_frame_id, frame_id);
     propagation.success = true;
     propagation.source = VioMotionPropagation::Source::IMU;
   } else if (dt < constant_motion_max_dt) {
@@ -656,7 +668,7 @@ VioMotionPropagation Frontend::predictFromMotion(
     gtsam::Matrix66 sqrt_information;
     sqrt_information.setIdentity();
 
-    const dyno::Timestamp sqrt_dt = sqrt(dt);
+    const double sqrt_dt = std::sqrt(dt_s);
     // fill rotation
     sqrt_information.block<3, 3>(0, 0) *= 0.10 / sqrt_dt;
     // fill translation
@@ -665,7 +677,7 @@ VioMotionPropagation Frontend::predictFromMotion(
         (sqrt_information.transpose() * sqrt_information).inverse();
 
     dyno::Pose3Measurement T_ij(previous_pose_W.inverse() * X_W_k, cov);
-    propagation.relative_motion_error =
+    propagation.relative_pose =
         std::make_shared<RelativePoseError>(T_ij, last_frame_id, frame_id);
     propagation.success = true;
     propagation.source = VioMotionPropagation::Source::PRIOR_MOTION;
@@ -673,83 +685,6 @@ VioMotionPropagation Frontend::predictFromMotion(
 
   return propagation;
 }
-
-class KeypointCloud {
- public:
-  explicit KeypointCloud(gtsam::Point2Vector points)
-      : points_(std::move(points)) {}
-
-  std::size_t kdtree_get_point_count() const { return points_.size(); }
-
-  double kdtree_get_pt(const std::size_t index,
-                       const std::size_t dimension) const {
-    return dimension == 0 ? points_[index].x() : points_[index].y();
-  }
-
-  double kdtree_distance(const double* query_point, const std::size_t index,
-                         std::size_t size) const {
-    double distance = 0.0;
-
-    for (std::size_t i = 0; i < size; ++i) {
-      const double diff = query_point[i] - points_[index](i);
-      distance += diff * diff;
-    }
-
-    return distance;
-  }
-
-  template <class BoundingBox>
-  bool kdtree_get_bbox(BoundingBox&) const {
-    return false;
-  }
-
-  const gtsam::Point2& operator[](std::size_t index) const {
-    return points_[index];
-  }
-
- private:
-  gtsam::Point2Vector points_;
-};
-
-using KeypointKDTree = nanoflann::KDTreeSingleIndexAdaptor<
-    nanoflann::L2_Simple_Adaptor<double, KeypointCloud>, KeypointCloud, 2,
-    std::size_t>;
-
-class KeypointSpatialIndex {
- public:
-  explicit KeypointSpatialIndex(const gtsam::Point2Vector& points)
-      : cloud_(points),
-        tree_(2, cloud_, nanoflann::KDTreeSingleIndexAdaptorParams(10)) {
-    tree_.buildIndex();
-  }
-
-  // Returns keypoint indices within radius (pixels).
-  std::vector<std::size_t> radiusSearch(const gtsam::Point2& query,
-                                        double radius) const {
-    const double query_point[2] = {query.x(), query.y()};
-
-    // nanoflann uses squared L2 distance.
-    const double radius_squared = radius * radius;
-
-    std::vector<std::pair<std::size_t, double>> results;
-
-    nanoflann::SearchParams search_params;
-    tree_.radiusSearch(query_point, radius_squared, results, search_params);
-
-    std::vector<std::size_t> indices;
-    indices.reserve(results.size());
-
-    for (const auto& result : results) {
-      indices.push_back(result.first);
-    }
-
-    return indices;
-  }
-
- private:
-  KeypointCloud cloud_;
-  KeypointKDTree tree_;
-};
 
 inline int hammingDistance(const uint8_t* a, const uint8_t* b,
                            int descriptor_size) {
@@ -762,522 +697,424 @@ inline int hammingDistance(const uint8_t* a, const uint8_t* b,
   return distance;
 }
 
-struct LandmarkDescriptorObservation {
-  dyno::FrameId frame_id;
-  std::vector<uint8_t> descriptor;
+/// A landmark of the support views that can be matched: its world point and
+/// the descriptors of its keypoint in each support view seeing it
+struct ReferenceLandmark {
+  dyno::TrackletId landmark_id;
+  gtsam::Point3 m_W;
+  std::vector<const uint8_t*> descriptors;
+  //! seen in a local keyframe (not only in older ones)
+  bool in_local_keyframe{false};
+  //! the oldest matching keyframe that observed it (visualisation)
+  dyno::FrameId oldest_keyframe{0};
 };
 
-struct LandmarkDescriptorSet {
-  dyno::TrackletId landmark_id;
-  std::vector<LandmarkDescriptorObservation> observations;
-};
+/// Best and second best (distinct) landmark for one keypoint of the frame
+struct BestTwoMatches {
+  int best_distance = std::numeric_limits<int>::max();
+  int second_best_distance = std::numeric_limits<int>::max();
+  dyno::TrackletId best_landmark_id{};
+  bool has_best = false;
 
-struct VioMapMatch {
-  Index keypoint_index;
-  dyno::TrackletId landmark_id;
-  int hamming_distance;
+  void update(int distance, dyno::TrackletId landmark_id) {
+    if (distance < best_distance) {
+      second_best_distance = best_distance;
+      best_distance = distance;
+      best_landmark_id = landmark_id;
+      has_best = true;
+    } else if (distance < second_best_distance) {
+      second_best_distance = distance;
+    }
+  }
 };
 
 void Frontend::matchToVioMap(
-    VioGraphEstimator& estimator, const ImageContainer& container,
-    ViFrame::Ptr frame,
-    std::unordered_map<dyno::TrackletId, dyno::TrackletId>& merged_lmks) {
+    VioGraphEstimator& estimator, VioStager& stager,
+    const ImageContainer& container, ViFrame::Ptr frame,
+    std::unordered_map<dyno::TrackletId, dyno::TrackletId>& merged_lmks,
+    VioMapMatchingResult& map_matching) {
   utils::ChronoTimingStats timer_t("frontend.vo.match_to_map");
+  merged_lmks.clear();
+  map_matching = VioMapMatchingResult();
+
+  // Search radius around the projected landmark (px), Lowe ratio, maximum
+  // descriptor distance (fraction of the bits) and minimum depth (m)
+  constexpr double kSearchRadius = 15.0;
+  constexpr float kRatioThreshold = 0.8f;
+  constexpr float kMaxHammingFraction = 0.25f;
+  constexpr double kMinDepth = 0.2;
+  // Geometric gates on a candidate (OKVIS2's outlier threshold is 4 px):
+  // reprojection of the landmark against the keypoint, and the landmark's
+  // predicted disparity against the keypoint's measured one (stereo noise is
+  // roughly constant in disparity, not in depth). The reprojection gate makes
+  // the effective search radius 4 px: a larger pose error loses matches
+  // (to be handled by a 3D-2D RANSAC over the frame's associations).
+  constexpr double kMaxReprojectionError = 4.0;
+  constexpr double kMaxDisparityError = 2.0;
+
+  const dyno::FrameId frame_id = frame->getFrameId();
   if (!frame->hasDescriptors()) {
     return;
   }
-
-  std::vector<VioMapMatch> matches;
-
-  // ah this should probably smaller than the feature detection min distance
-  // between detected and tracked points so we dont try and search for lmks that
-  // are already tracked alternatively we will just explicitly exclude from
-  // matching observations in the current frame with an associated map point!
-  constexpr float kSearchRadius = 15.0f;
-  constexpr float kRatioThreshold = 0.8f;
-  constexpr float kMaxHammingFraction = 0.25f;
-  constexpr float kMinDepth = 0.2f;
-
-  constexpr size_t kMaxObservationsPerLandmark = 5;
-
   const int descriptor_size = frame->descriptorSize();
-  CHECK_GT(descriptor_size, 0);
-
   const int max_hamming_distance =
       static_cast<int>(descriptor_size * 8 * kMaxHammingFraction);
 
-  // search last 'hopefully covisible' keyframe and most recent keyframe
-  //  that is not this keyframe
-  const std::set<dyno::FrameId> keyframes = estimator.keyFrames();
-
-  if (keyframes.empty()) {
+  // Reference keyframes: the support views (the local keyframes plus the
+  // recent and spatial support views, selected after the previous frame's BA,
+  // see VioGraph::selectSupportViews). The frame itself is not a keyframe yet.
+  const std::set<dyno::FrameId>& support_views = estimator.supportViews();
+  if (support_views.empty()) {
     return;
   }
+  CHECK(support_views.find(frame_id) == support_views.end());
 
-  const dyno::FrameId oldest_fid = *keyframes.begin();
-  const dyno::FrameId latest_fid = *keyframes.rbegin();
-
-  CHECK_NE(latest_fid, frame->getFrameId());
-
-  VLOG(10) << "Matching against local map KF's: " << oldest_fid << " "
-           << latest_fid << " to fid=" << frame->getFrameId();
-
-  const ViFrame::Ptr oldest_kf = estimator.getFramePtr(oldest_fid);
-  const ViFrame::Ptr latest_kf = estimator.getFramePtr(latest_fid);
-
-  // ---------------------------------------------------------------------------
-  // 2. Collect multiple descriptors per landmark
-  // ---------------------------------------------------------------------------
-
-  std::vector<LandmarkDescriptorSet> landmark_descriptors;
-
-  std::unordered_map<dyno::TrackletId, size_t> landmark_lookup;
-
-  auto collectDescriptors = [&](const ViFrame::Ptr& keyframe) {
-    if (!keyframe || !keyframe->hasDescriptors()) {
-      return;
+  // 1. Landmarks of the support views that the frame does not already
+  // track (optical flow kept those, nothing to re-associate), with one
+  // descriptor per reference keyframe seeing them
+  std::vector<ReferenceLandmark> reference_landmarks;
+  std::unordered_map<dyno::TrackletId, size_t> reference_index;
+  for (const dyno::FrameId keyframe_id : support_views) {
+    const ViFrame::Ptr reference_kf = estimator.getFramePtr(keyframe_id);
+    if (!reference_kf || !reference_kf->hasDescriptors()) {
+      continue;
     }
-
-    CHECK_EQ(keyframe->descriptorSize(), descriptor_size);
-
-    for (size_t i = 0; i < keyframe->numKeypoints(); ++i) {
-      const dyno::TrackletId tid = keyframe->ids[i];
-
+    CHECK_EQ(reference_kf->descriptorSize(), descriptor_size);
+    for (size_t i = 0; i < reference_kf->numKeypoints(); ++i) {
+      const dyno::TrackletId landmark_id = reference_kf->ids[i];
       MapPoint map_point;
-
-      if (!estimator.getMapPoint(tid, map_point)) {
+      if (frame->observedLandmark(landmark_id) ||
+          !estimator.getMapPoint(landmark_id, map_point)) {
         continue;
       }
-
-      const auto [valid, descriptor] = keyframe->getDescriptorByIndex(i);
-
+      const auto [valid, descriptor] = reference_kf->getDescriptorByIndex(i);
       if (!valid || descriptor == nullptr) {
         continue;
       }
-
-      // Find or create the landmark descriptor set.
-      auto it = landmark_lookup.find(tid);
-
-      if (it == landmark_lookup.end()) {
-        const size_t index = landmark_descriptors.size();
-
-        landmark_lookup.emplace(tid, index);
-
-        landmark_descriptors.push_back({tid, {}});
-
-        it = landmark_lookup.find(tid);
+      auto [it, inserted] =
+          reference_index.emplace(landmark_id, reference_landmarks.size());
+      if (inserted) {
+        // (support views are visited oldest first: this is its oldest)
+        reference_landmarks.push_back(
+            {landmark_id, map_point.p_W, {}, false, keyframe_id});
       }
+      reference_landmarks[it->second].descriptors.push_back(descriptor);
+      reference_landmarks[it->second].in_local_keyframe |=
+          estimator.localKeyframes().count(keyframe_id) > 0;
+    }
+  }
 
-      auto& observations = landmark_descriptors[it->second].observations;
-
-      // Don't store duplicate observations from the same frame.
-      const bool already_observed =
-          std::any_of(observations.begin(), observations.end(),
-                      [&](const LandmarkDescriptorObservation& observation) {
-                        return observation.frame_id == keyframe->getFrameId();
-                      });
-
-      if (already_observed) {
-        continue;
-      }
-
-      LandmarkDescriptorObservation observation;
-      observation.frame_id = keyframe->getFrameId();
-      observation.descriptor.assign(descriptor, descriptor + descriptor_size);
-
-      observations.push_back(std::move(observation));
-
-      // Retain the most recent observations.
-      if (observations.size() > kMaxObservationsPerLandmark) {
-        observations.erase(observations.begin());
+  // 2. Frames whose ids would be renamed by a merge (those used by the next
+  // BA): a merge is rejected if any of them observed both ids, since the two
+  // are then distinct landmarks
+  std::set<dyno::FrameId> window_frames = estimator.localKeyframes();
+  window_frames.insert(frame_id);
+  window_frames.insert(frame_id - 1u);
+  const auto coObserved = [&](dyno::TrackletId id_a, dyno::TrackletId id_b) {
+    for (const dyno::FrameId fid : window_frames) {
+      const ViFrame::Ptr window_frame = estimator.getFramePtr(fid);
+      if (window_frame && window_frame->observedLandmark(id_a) &&
+          window_frame->observedLandmark(id_b)) {
+        return true;
       }
     }
+    return false;
   };
 
-  // Oldest first, latest second.
-  // The latest descriptor is therefore included when a landmark appears
-  // in both keyframes.
-  collectDescriptors(oldest_kf);
-
-  if (latest_fid != oldest_fid) {
-    collectDescriptors(latest_kf);
-  }
-
-  if (landmark_descriptors.empty()) {
-    return;
-  }
-
-  // ---------------------------------------------------------------------------
-  // 3. Build KD-tree over the new frame's keypoints
-  // ---------------------------------------------------------------------------
-
+  // 3. KD-tree over the frame's keypoints
   gtsam::Point2Vector keypoint_locations;
   keypoint_locations.reserve(frame->numKeypoints());
-
   for (size_t i = 0; i < frame->numKeypoints(); ++i) {
     gtsam::Point2 pt;
     frame->getKeypointByIndex(i, pt);
     keypoint_locations.push_back(pt);
   }
-
-  CHECK_EQ(keypoint_locations.size(), frame->numKeypoints());
-
   const KeypointSpatialIndex spatial_index(keypoint_locations);
 
-  // ---------------------------------------------------------------------------
-  // 4. Project landmarks and perform spatially constrained matching
-  // ---------------------------------------------------------------------------
-
-  struct BestTwoMatches {
-    int best_distance = std::numeric_limits<int>::max();
-    int second_best_distance = std::numeric_limits<int>::max();
-
-    dyno::TrackletId best_landmark_id{};
-    bool has_best = false;
-  };
-
-  // Record all keyframes in which each landmark/tracklet ID was observed.
-  std::unordered_map<dyno::TrackletId, std::unordered_set<dyno::FrameId>>
-      observation_frames;
-
-  // recomputing covisability again...
-  std::set<FrameId> keyframes_and_current = keyframes;
-  // add which ever frames are used for BA!
-  // TODO: this should just be a function insoide VioEstimator! (also allows us
-  // to retrieve frames involved in the ba!)
-  keyframes_and_current.insert(frame->getFrameId());
-  keyframes_and_current.insert(frame->getFrameId() - 1u);
-  for (const dyno::FrameId fid : keyframes_and_current) {
-    const ViFrame::Ptr keyframe = estimator.getFramePtr(fid);
-    LOG(INFO) << "Adding fid= " << fid << " to observration frame check";
-
-    for (const dyno::TrackletId id : keyframe->ids) {
-      observation_frames[id].insert(fid);
-    }
-  }
-  // Reject associations if the two IDs have ever been observed together
-  // in a keyframe. Such observations indicate distinct landmarks.
-  const auto coObservedInKeyframe = [&observation_frames](
-                                        dyno::TrackletId id_a,
-                                        dyno::TrackletId id_b) {
-    const auto it_a = observation_frames.find(id_a);
-    const auto it_b = observation_frames.find(id_b);
-
-    if (it_a == observation_frames.end() || it_b == observation_frames.end()) {
-      return false;
-    }
-
-    // Iterate over the smaller set for efficiency.
-    const auto* smaller = &it_a->second;
-    const auto* larger = &it_b->second;
-
-    if (smaller->size() > larger->size()) {
-      std::swap(smaller, larger);
-    }
-
-    for (const dyno::FrameId fid : *smaller) {
-      if (larger->count(fid)) {
-        return true;
-      }
-    }
-
-    return false;
-  };
-
-  // Indexed by original frame keypoint index.
-  std::vector<BestTwoMatches> best_matches(frame->numKeypoints());
-  const gtsam::Pose3 T_W_C = estimator.getPose(frame->getFrameId());
-  const gtsam::Pose3 T_C_W = T_W_C.inverse();
-
+  // 4. Project each reference landmark into the frame (pose from VO, before
+  // the BA) and compare descriptors with the untracked keypoints nearby
+  const gtsam::Pose3 X_C_W = estimator.getPose(frame_id).inverse();
+  // rejects projections outside the image or onto an object
   const BoundsChecker bounds_checker(container.objectMotionMask());
-
+  std::vector<BestTwoMatches> best_matches(frame->numKeypoints());
   std::unordered_map<dyno::TrackletId, Keypoint> projected_landmarks;
-  projected_landmarks.reserve(landmark_descriptors.size());
-
-  const auto& cam_params = camera_->getParams();
-  const double vfov = cam_params.vFov();
-  const double hfov = cam_params.hFov();
-
-  const double max_rad_fov = (hfov > vfov) ? std::atan(hfov) : std::atan(vfov);
-  const double view_th = std::cos(max_rad_fov);
-
-  for (const auto& landmark_set : landmark_descriptors) {
-    MapPoint map_point;
-
-    if (!estimator.getMapPoint(landmark_set.landmark_id, map_point)) {
+  size_t num_in_view = 0;
+  size_t num_rejected_descriptor = 0, num_rejected_reprojection = 0,
+         num_rejected_disparity = 0;
+  for (const ReferenceLandmark& landmark : reference_landmarks) {
+    const gtsam::Point3 m_C = X_C_W * landmark.m_W;
+    if (m_C.z() <= kMinDepth) {
       continue;
     }
-
-    // avoid trying to match against landmarks that have a tracked point in them
-    // this helps avoid the case where a well tracked feature and an initalised
-    // landmark gets matched aginast a different tracklet!
-    if (frame->observedLandmark(landmark_set.landmark_id)) {
+    Keypoint projected;
+    camera_->project(m_C, &projected);
+    if (!bounds_checker(projected, dyno::background_label)) {
       continue;
     }
+    num_in_view++;
+    projected_landmarks.emplace(landmark.landmark_id, projected);
 
-    // Transform world landmark into the new camera frame.
-    const gtsam::Point3 p_C = T_C_W * map_point.p_W;
-
-    // Reject points behind or too close to the camera.
-    if (p_C.z() <= kMinDepth) {
-      continue;
-    }
-
-    const double view_angle = p_C.z() / p_C.norm();
-    if (std::abs(view_angle) < view_th) {
-      continue;
-    }
-
-    // Project into the image.
-    Keypoint projected_keypoint;
-    camera_->project(p_C, &projected_keypoint);
-
-    if (!bounds_checker(projected_keypoint)) {
-      continue;
-    }
-
-    // Find nearby keypoints.
-    const auto nearby_indices =
-        spatial_index.radiusSearch(projected_keypoint, kSearchRadius);
-
-    // maybe expand search radius and try again?
-    if (nearby_indices.empty()) {
-      continue;
-    }
-
-    projected_landmarks.emplace(landmark_set.landmark_id, projected_keypoint);
-
-    // Compare against each nearby keypoint.
-    for (const size_t keypoint_idx : nearby_indices) {
-      // check none of these are already in the map?
-      dyno::TrackletId tid = frame->ids[keypoint_idx];
-      // for now skip already mapped keypoints since we only initalise
-      // map-points on a keyframe!
-      if (estimator.landmarkExists(tid)) {
+    for (const size_t keypoint_idx :
+         spatial_index.radiusSearch(projected, kSearchRadius)) {
+      // only keypoints that are not landmarks yet (new tracks since the
+      // reference keyframe)
+      const dyno::TrackletId tid = frame->ids[keypoint_idx];
+      if (estimator.landmarkExists(tid) ||
+          coObserved(tid, landmark.landmark_id)) {
         continue;
       }
-
-      // reject candiates that have already been observed alongside the
-      // projected map landmark in any historical keyframe.
-      if (coObservedInKeyframe(tid, landmark_set.landmark_id)) {
-        continue;
-      }
-
       const auto [valid, query_descriptor] =
           frame->getDescriptorByIndex(keypoint_idx);
-
       if (!valid || query_descriptor == nullptr) {
         continue;
       }
-
-      // Find the best descriptor distance across all observations
-      // of this landmark.
-      int landmark_distance = std::numeric_limits<int>::max();
-
-      for (const auto& observation : landmark_set.observations) {
-        const int distance = hammingDistance(
-            query_descriptor, observation.descriptor.data(), descriptor_size);
-
-        landmark_distance = std::min(landmark_distance, distance);
+      // best distance over the landmark's reference descriptors
+      int distance = std::numeric_limits<int>::max();
+      for (const uint8_t* descriptor : landmark.descriptors) {
+        distance = std::min(
+            distance,
+            hammingDistance(query_descriptor, descriptor, descriptor_size));
       }
-
-      if (landmark_distance > max_hamming_distance) {
+      if (distance > max_hamming_distance) {
+        num_rejected_descriptor++;
         continue;
       }
-
-      // Update the best two DISTINCT landmark candidates for this
-      // new-frame keypoint.
-      auto& best = best_matches[keypoint_idx];
-
-      if (landmark_distance < best.best_distance) {
-        best.second_best_distance = best.best_distance;
-        best.best_distance = landmark_distance;
-        best.best_landmark_id = landmark_set.landmark_id;
-        best.has_best = true;
-
-      } else if (landmark_distance < best.second_best_distance) {
-        best.second_best_distance = landmark_distance;
+      if ((projected - keypoint_locations[keypoint_idx]).norm() >
+          kMaxReprojectionError) {
+        num_rejected_reprojection++;
+        continue;
       }
+      // fx * b from the keypoint's own stereo measurement (disparity * depth)
+      const gtsam::StereoPoint2& stereo = frame->measurements[keypoint_idx];
+      const double disparity = stereo.uL() - stereo.uR();
+      const double fx_b = disparity * frame->lmks_C[keypoint_idx].z();
+      if (std::abs(fx_b / m_C.z() - disparity) > kMaxDisparityError) {
+        num_rejected_disparity++;
+        continue;
+      }
+      best_matches[keypoint_idx].update(distance, landmark.landmark_id);
     }
   }
 
-  // ---------------------------------------------------------------------------
-  // 5. Ratio test
-  // ---------------------------------------------------------------------------
-
-  struct AcceptedMatch {
-    size_t keypoint_idx;
-    dyno::TrackletId landmark_id;
-    int distance;
-  };
-
-  std::vector<AcceptedMatch> accepted_matches;
-
+  // 5. Ratio test (when a second distinct candidate exists), then one-to-one
+  // associations, best descriptor distance first
+  std::vector<VioMapMatch> candidates;
   for (size_t i = 0; i < best_matches.size(); ++i) {
-    const auto& best = best_matches[i];
-
+    const BestTwoMatches& best = best_matches[i];
     if (!best.has_best) {
       continue;
     }
+    if (best.second_best_distance != std::numeric_limits<int>::max() &&
+        best.best_distance >= kRatioThreshold * best.second_best_distance) {
+      continue;
+    }
+    candidates.push_back(
+        {static_cast<Index>(i), best.best_landmark_id, best.best_distance});
+  }
+  std::sort(candidates.begin(), candidates.end(),
+            [](const VioMapMatch& a, const VioMapMatch& b) {
+              return a.hamming_distance < b.hamming_distance;
+            });
+  std::vector<VioMapMatch> associated;
+  std::unordered_set<dyno::TrackletId> matched_landmarks;
+  for (const VioMapMatch& match : candidates) {
+    if (matched_landmarks.insert(match.landmark_id).second) {
+      associated.push_back(match);
+    }
+  }
 
-    // Ratio test, when a second distinct landmark candidate exists.
-    if (best.second_best_distance != std::numeric_limits<int>::max()) {
-      if (best.best_distance >= kRatioThreshold * best.second_best_distance) {
+  // 6. Verification: the matches must agree on one camera pose (3D-2D
+  // RANSAC), independently of the VO pose used for the gates above
+  std::unordered_map<dyno::TrackletId, gtsam::Point3> landmarks_W;
+  std::unordered_map<dyno::TrackletId, bool> landmark_in_local_keyframe;
+  for (const ReferenceLandmark& landmark : reference_landmarks) {
+    if (matched_landmarks.count(landmark.landmark_id)) {
+      landmarks_W.emplace(landmark.landmark_id, landmark.m_W);
+      landmark_in_local_keyframe.emplace(landmark.landmark_id,
+                                         landmark.in_local_keyframe);
+    }
+  }
+  const std::vector<VioMapMatch> matches =
+      verifyMapMatches(estimator, *frame, associated, landmarks_W);
+  size_t num_from_older = 0;
+  for (const VioMapMatch& match : matches) {
+    num_from_older += landmark_in_local_keyframe.at(match.landmark_id) ? 0 : 1;
+  }
+
+  // 7. Statistics: descriptor distance and distance (px) between the
+  // projected landmark and the matched keypoint
+  std::vector<double> hamming, pixel;
+  for (const VioMapMatch& match : matches) {
+    hamming.push_back(match.hamming_distance);
+    pixel.push_back((projected_landmarks.at(match.landmark_id) -
+                     keypoint_locations[match.keypoint_index])
+                        .norm());
+  }
+  LOG(INFO) << "VIO map matching k=" << frame_id
+            << " support views=" << dyno::container_to_string(support_views)
+            << ": reference landmarks=" << reference_landmarks.size()
+            << " in view=" << num_in_view
+            << " rejected (descriptor=" << num_rejected_descriptor
+            << " reprojection=" << num_rejected_reprojection
+            << " disparity=" << num_rejected_disparity
+            << ") candidates=" << candidates.size()
+            << " associated=" << associated.size()
+            << " matches=" << matches.size()
+            << " (from older kfs only=" << num_from_older << ") hamming med="
+            << (hamming.empty() ? 0.0 : dyno::calculateMedian(hamming))
+            << " max="
+            << (hamming.empty()
+                    ? 0.0
+                    : *std::max_element(hamming.begin(), hamming.end()))
+            << " px med="
+            << (pixel.empty() ? 0.0 : dyno::calculateMedian(pixel))
+            << " bits=" << descriptor_size * 8;
+
+  // 8. Merge: the keypoint's new track takes the landmark's id in every frame
+  // of the next BA (older frames keep the old id). The new track has no BA
+  // observations yet (it is not a landmark), so nothing else to combine.
+  for (const VioMapMatch& match : matches) {
+    const dyno::TrackletId from_id = frame->ids[match.keypoint_index];
+    const dyno::TrackletId to_id = match.landmark_id;
+    for (const dyno::FrameId fid : window_frames) {
+      const ViFrame::Ptr window_frame = estimator.getFramePtr(fid);
+      if (!window_frame) {
         continue;
       }
-    }
-
-    accepted_matches.push_back({i, best.best_landmark_id, best.best_distance});
-  }
-
-  // ---------------------------------------------------------------------------
-  // 6. Enforce one-to-one associations
-  // ---------------------------------------------------------------------------
-
-  std::sort(accepted_matches.begin(), accepted_matches.end(),
-            [](const AcceptedMatch& a, const AcceptedMatch& b) {
-              return a.distance < b.distance;
-            });
-
-  std::unordered_set<size_t> matched_keypoints;
-  std::unordered_set<dyno::TrackletId> matched_landmarks;
-
-  for (const auto& match : accepted_matches) {
-    if (!matched_keypoints.insert(match.keypoint_idx).second) {
-      continue;
-    }
-
-    if (!matched_landmarks.insert(match.landmark_id).second) {
-      continue;
-    }
-
-    matches.push_back({static_cast<Index>(match.keypoint_idx),
-                       match.landmark_id, match.distance});
-  }
-
-  cv::Mat debug_image = container.rgb().clone();
-
-  CHECK_EQ(debug_image.type(), CV_8UC3);
-
-  // make copy of orignial allowing merging of lmk ids
-  const std::vector<dyno::TrackletId> original_tids = frame->ids;
-  for (const auto& match : matches) {
-    const size_t keypoint_idx = static_cast<size_t>(match.keypoint_index);
-
-    CHECK_LT(keypoint_idx, frame->numKeypoints());
-
-    MapPoint map_point;
-
-    if (!estimator.getMapPoint(match.landmark_id, map_point)) {
-      continue;
-    }
-
-    const auto projected_it = projected_landmarks.find(match.landmark_id);
-
-    if (projected_it == projected_landmarks.end()) {
-      continue;
-    }
-
-    const Keypoint& projected = projected_it->second;
-    const gtsam::Point2& observed = keypoint_locations[keypoint_idx];
-
-    const cv::Point projected_pt(cvRound(projected.x()),
-                                 cvRound(projected.y()));
-
-    const cv::Point observed_pt(cvRound(observed.x()), cvRound(observed.y()));
-
-    // Colour corresponds to the map point's object ID.
-    const dyno::Color color = dyno::Color::uniqueId(map_point.id);
-
-    const cv::Scalar cv_color(color.b, color.g, color.r);
-
-    // Draw the projected map point.
-    cv::circle(debug_image, projected_pt, 5, cv_color, 2, cv::LINE_AA);
-
-    // Draw the observed keypoint.
-    cv::circle(debug_image, observed_pt, 4, cv_color, -1, cv::LINE_AA);
-
-    // Connect projection and observation.
-    cv::line(debug_image, projected_pt, observed_pt, cv_color, 1, cv::LINE_AA);
-
-    // A tracklet ID different from the map point ID indicates that
-    // the frontend track has not yet been associated with this map point.
-    if (original_tids[keypoint_idx] != map_point.id) {
-      // ++stats.tracklet_id_mismatches;
-
-      // merge landmarks
-      // we assume we only need to iterate since the last keyframe to the
-      // current frame to reset keypoints
-      dyno::TrackletId from_id = original_tids[keypoint_idx];
-      dyno::TrackletId to_id = map_point.id;
-
-      VLOG(30) << "Matched VO keypoint: " << from_id << " -> " << to_id;
-
-      // need to do it for all these frames becuase the BA will include the most
-      // recent frames
-      //  too not just the keyframes
-      //  for(dyno::FrameId k0 = latest_fid; k0 <= frame->getFrameId(); k0++) {
-
-      // hack for now! dont update all frames just the ones that will be in the
-      // next bundle adjustmnet this will result in inconsistent ids in older
-      // frames
-      for (dyno::FrameId k0 : keyframes_and_current) {
-        auto vi_frame = estimator.getFramePtr(k0);
-        auto& idx_map = vi_frame->local_indices;
-
-        const auto from_it = idx_map.find(from_id);
-        const auto to_it = idx_map.find(to_id);
-
-        // TODO: not a permanent slution as if both IDS exist in the same frame,
-        // we will need
-        //  somehow to resovle diplicate observations and retain one!
-
-        if (from_it != idx_map.end()) {
-          if (to_it != idx_map.end()) {
-            // we have a match but this frame has somehow seen both ids!
-            auto from_idx = from_it->second;
-            auto to_idx = to_it->second;
-
-            Keypoint from_kp;
-            vi_frame->getKeypointByIndex(from_idx, from_kp);
-            Keypoint to_kp;
-            vi_frame->getKeypointByIndex(to_idx, to_kp);
-
-            std::cout << "from_id: " << from_id << ", index: " << from_idx
-                      << ", measurement: " << from_kp.transpose() << std::endl;
-
-            std::cout << "to_id: " << to_id << ", index: " << to_idx
-                      << ", measurement: " << to_kp.transpose() << std::endl;
-          }
-          CHECK(to_it == idx_map.end())
-              << "Cannot merge tracklets: both IDs already exist in frame "
-              << k0 << ". from_id=" << from_id << ", to_id=" << to_id;
-
-          const Index index = from_it->second;
-
-          idx_map.erase(from_it);
-          idx_map.emplace(to_id, index);
-
-          CHECK_EQ(vi_frame->ids[index], from_id);
-          vi_frame->ids[index] = to_id;
-        }
+      auto& local_indices = window_frame->local_indices;
+      const auto from_it = local_indices.find(from_id);
+      if (from_it == local_indices.end()) {
+        continue;
       }
-
-      merged_lmks[from_id] = to_id;
-      // merge observations of from into to, and remove the from landmark from
-      // the map!
-      estimator.mergeLandmark(from_id, to_id);
-
-      // Red cross around the observed keypoint.
-      cv::drawMarker(debug_image, observed_pt, cv::Scalar(0, 0, 255),
-                     cv::MARKER_CROSS, 14, 2, cv::LINE_AA);
+      // checked in step 4 (coObserved)
+      CHECK(local_indices.find(to_id) == local_indices.end());
+      const Index index = from_it->second;
+      local_indices.erase(from_it);
+      local_indices.emplace(to_id, index);
+      CHECK_EQ(window_frame->ids[index], from_id);
+      window_frame->ids[index] = to_id;
     }
+    stager.mergeLandmark(from_id, to_id);
+    merged_lmks.emplace(from_id, to_id);
   }
 
-  // stats.accepted_matches = matches.size();
+  // 9. What was re-found, for visualisation: each landmark links the frame
+  // to the oldest matching keyframe that observed it
+  for (const VioMapMatch& match : matches) {
+    const ReferenceLandmark& landmark =
+        reference_landmarks[reference_index.at(match.landmark_id)];
+    map_matching.merged.emplace(match.landmark_id, landmark.oldest_keyframe);
+    VioMapMatchingResult::KeyframeLink& link =
+        map_matching.keyframe_links[landmark.oldest_keyframe];
+    link.num_landmarks++;
+    link.outside_window =
+        estimator.localKeyframes().count(landmark.oldest_keyframe) == 0;
+  }
+}
 
-  cv::imshow("VIO Map Matches", debug_image);
-  cv::waitKey(1);
+std::vector<VioMapMatch> Frontend::verifyMapMatches(
+    const VioGraphEstimator& estimator, const ViFrame& frame,
+    const std::vector<VioMapMatch>& matches,
+    const std::unordered_map<dyno::TrackletId, gtsam::Point3>& landmarks_W)
+    const {
+  // Below kMinMatches the RANSAC cannot tell a consistent set from chance, so
+  // no match is kept. The inlier threshold is the reprojection gate's (4 px);
+  // the set is trusted only if most of it is consistent (kMinInlierRatio).
+  // Arbitrary constants (OKVIS2-like, not tuned).
+  constexpr size_t kMinMatches = 6;
+  constexpr double kMinInlierRatio = 0.7;
+  constexpr int kMaxIterations = 50;
+  constexpr double kInlierReprojectionError = 4.0;
+  dyno::utils::ChronoTimingStats timer_t("frontend.vo.map_matching_ransac");
+  if (matches.size() < kMinMatches) {
+    VLOG(10) << "Map matching RANSAC: " << matches.size()
+             << " matches, too few to verify (none kept)";
+    return {};
+  }
+
+  // correspondences: landmark (world) <-> keypoint bearing (camera)
+  const ComputeBearing compute_bearing(camera_->getParams());
+  opengv::bearingVectors_t bearings;
+  opengv::points_t points;
+  bearings.reserve(matches.size());
+  points.reserve(matches.size());
+  for (const VioMapMatch& match : matches) {
+    gtsam::Point2 keypoint;
+    frame.getKeypointByIndex(match.keypoint_index, keypoint);
+    bearings.push_back(compute_bearing(keypoint));
+    points.push_back(landmarks_W.at(match.landmark_id));
+  }
+
+  // P3P (Kneip) RANSAC: the model is the camera pose in the world
+  using AbsolutePoseProblem =
+      opengv::sac_problems::absolute_pose::AbsolutePoseSacProblem;
+  opengv::absolute_pose::CentralAbsoluteAdapter adapter(bearings, points);
+  opengv::sac::Ransac<AbsolutePoseProblem> ransac;
+  ransac.sac_model_ = std::make_shared<AbsolutePoseProblem>(
+      adapter, AbsolutePoseProblem::KNEIP);
+  ransac.threshold_ =
+      computeOpenGvRansacThreshold(kInlierReprojectionError, camera_);
+  ransac.max_iterations_ = kMaxIterations;
+  ransac.computeModel(0);
+
+  const double inlier_ratio =
+      static_cast<double>(ransac.inliers_.size()) / matches.size();
+  const gtsam::Pose3 X_W_ransac =
+      utils::openGvTfToGtsamPose3(ransac.model_coefficients_);
+  const gtsam::Pose3 vo_to_ransac =
+      estimator.getPose(frame.getFrameId()).between(X_W_ransac);
+  VLOG(5) << "Map matching RANSAC k=" << frame.getFrameId() << ": "
+          << ransac.inliers_.size() << "/" << matches.size()
+          << " inliers, pose vs VO "
+          << vo_to_ransac.translation().norm() * 100.0 << " cm "
+          << vo_to_ransac.rotation().axisAngle().second * 180.0 / M_PI
+          << " deg";
+  if (inlier_ratio < kMinInlierRatio) {
+    return {};
+  }
+
+  std::vector<VioMapMatch> inliers;
+  inliers.reserve(ransac.inliers_.size());
+  for (const int index : ransac.inliers_) {
+    inliers.push_back(matches.at(static_cast<size_t>(index)));
+  }
+  return inliers;
+}
+
+void Frontend::applyMapMatchMerges(
+    VioGraphEstimator& estimator, VioStager& stager, ViFrame::Ptr frame,
+    const std::unordered_map<dyno::TrackletId, dyno::TrackletId>& merged_lmks,
+    FeatureBlockContainer& features, FeatureBlockGeometry& geometry,
+    std::unordered_set<TrackletId>& correspondences) const {
+  if (merged_lmks.empty()) {
+    return;
+  }
+  const dyno::FrameId frame_id = frame->getFrameId();
+  std::vector<dyno::TrackletId> observed_landmarks;
+  observed_landmarks.reserve(merged_lmks.size());
+  for (const auto& [from_id, to_id] : merged_lmks) {
+    // tracker state: the track continues under the landmark's id from the
+    // next frame on
+    const Index fc_index = geometry.getFeatureContainerIndex(from_id);
+    CHECK_EQ(features.ids[fc_index], from_id);
+    features.ids[fc_index] = to_id;
+
+    // this frame's geometry (used by outlier removal below)
+    const Index local_index = geometry.local_indices.at(from_id);
+    CHECK_EQ(geometry.ids[local_index], from_id);
+    geometry.ids[local_index] = to_id;
+    geometry.local_indices.erase(from_id);
+    geometry.local_indices.emplace(to_id, local_index);
+
+    if (correspondences.erase(from_id) > 0) {
+      correspondences.insert(to_id);
+    }
+    // the frame now observes an existing landmark: add it to the BA
+    observed_landmarks.push_back(to_id);
+  }
+  stager.addMeasurements(frame, observed_landmarks);
+  VLOG(10) << "Merged " << merged_lmks.size()
+           << " tracks into landmarks at k=" << frame_id;
 }
 
 struct StereoMeasurementFiller {
@@ -1316,9 +1153,9 @@ struct StereoMeasurementFiller {
   }
 };
 
-size_t Frontend::temporalVioTriangultion(
-    VioGraphEstimator& estimator, ViFrame::Ptr frame,
-    std::unordered_set<KeypointIdentifier>& new_measurements) {
+size_t Frontend::temporalVioTriangultion(VioGraphEstimator& estimator,
+                                         VioStager& stager,
+                                         ViFrame::Ptr frame) {
   const size_t num_threads = std::max(1u, std::thread::hardware_concurrency());
   const size_t num_tracklets = frame->numKeypoints();
   const size_t chunk_size = (num_tracklets + num_threads - 1) / num_threads;
@@ -1333,7 +1170,7 @@ size_t Frontend::temporalVioTriangultion(
   triangulation_params.dynamicOutlierRejectionThreshold = 2.0;
 
   // get active keyframes
-  const std::set<dyno::FrameId> all_frames = estimator.keyFrames();
+  const std::set<dyno::FrameId> all_frames = estimator.localKeyframes();
   std::vector<FrameId> query_frames_for_triangulation(all_frames.begin(),
                                                       all_frames.end());
 
@@ -1409,28 +1246,94 @@ size_t Frontend::temporalVioTriangultion(
     }
 
     CHECK(!estimator.landmarkExists(match_info.id));
-    estimator.setLandmark(match_info.id, match_info.m_W);
+    stager.setLandmark(match_info.id, match_info.m_W);
 
     // keyframes used for triangulation
     const dyno::FrameIds& matched_frames = matching_frames[i];
     for (dyno::FrameId k0 : matched_frames) {
       // check we havent already added this measurement
       if (!estimator.hasMeasurement(k0, match_info.id)) {
-        observations.push_back(dyno::KeypointIdentifier{k0, match_info.id, 0});
+        observations.push_back(dyno::KeypointIdentifier{
+            k0, match_info.id, dyno::background_label});
       }
     }
   }
-  estimator.addMeasurements(observations);
-  new_measurements.insert(observations.begin(), observations.end());
+  stager.addMeasurements(observations);
   triangulate_t.stop();
 
   return observations.size();
 }
 
-bool Frontend::solve3d2dRansac(gtsam::Pose3& pose, std::vector<bool>& inliers,
-                               FrameAbsoluteAdaptor& adaptor,
-                               double ransac_threshold,
-                               int max_iterations) const {
+namespace {
+/// Least-squares translation t for a known rotation R from correspondences
+/// (point P in the reference frame, bearing f in the current camera): each
+/// gives (R f) x (P - t) = 0, i.e. [R f]_x t = [R f]_x P (two independent
+/// equations). False if the system is degenerate.
+bool translationFromKnownRotation(const FrameAbsoluteAdaptor& adaptor,
+                                  const gtsam::Matrix3& R,
+                                  const std::vector<size_t>& indices,
+                                  gtsam::Vector3& t) {
+  gtsam::Matrix3 A = gtsam::Matrix3::Zero();
+  gtsam::Vector3 b = gtsam::Vector3::Zero();
+  for (size_t i : indices) {
+    const gtsam::Vector3 ray = R * adaptor.getBearingVector(i);
+    const gtsam::Matrix3 S = gtsam::skewSymmetric(ray);
+    // normal equations of S t = S P
+    A += S.transpose() * S;
+    b += S.transpose() * S * adaptor.getPoint(i);
+  }
+  const Eigen::FullPivLU<gtsam::Matrix3> lu(A);
+  if (lu.rank() < 3) {
+    return false;
+  }
+  t = lu.solve(b);
+  return t.allFinite();
+}
+
+/// Inlier test used by OpenGV's absolute pose RANSAC: 1 - cos(angle) between
+/// the measured bearing and the direction to the transformed point
+double bearingError(const FrameAbsoluteAdaptor& adaptor, size_t i,
+                    const gtsam::Matrix3& R, const gtsam::Vector3& t) {
+  const gtsam::Vector3 p_cur = R.transpose() * (adaptor.getPoint(i) - t);
+  return 1.0 - adaptor.getBearingVector(i).dot(p_cur.normalized());
+}
+}  // namespace
+
+std::vector<int> Frontend::knownRotationInliers(
+    const FrameAbsoluteAdaptor& adaptor, const gtsam::Rot3& known_rotation,
+    double ransac_threshold, int max_iterations) const {
+  const size_t num_matches = adaptor.getNumberCorrespondences();
+  const gtsam::Matrix3 R = known_rotation.matrix();
+
+  // RANSAC: translation from 2 random correspondences, keep the hypothesis
+  // with the most inliers (fixed seed: repeatable)
+  std::mt19937 rng(42);
+  std::uniform_int_distribution<size_t> pick(0, num_matches - 1);
+  std::vector<int> best_inliers;
+  for (int it = 0; it < max_iterations; it++) {
+    const size_t i0 = pick(rng);
+    const size_t i1 = pick(rng);
+    if (i0 == i1) continue;
+    gtsam::Vector3 t;
+    if (!translationFromKnownRotation(adaptor, R, {i0, i1}, t)) continue;
+
+    std::vector<int> hypothesis_inliers;
+    for (size_t i = 0; i < num_matches; i++) {
+      if (bearingError(adaptor, i, R, t) < ransac_threshold) {
+        hypothesis_inliers.push_back(int(i));
+      }
+    }
+    if (hypothesis_inliers.size() > best_inliers.size()) {
+      best_inliers = std::move(hypothesis_inliers);
+    }
+  }
+  return best_inliers;
+}
+
+bool Frontend::solve3d2dRansac(
+    gtsam::Pose3& pose, std::vector<bool>& inliers,
+    FrameAbsoluteAdaptor& adaptor, double ransac_threshold, int max_iterations,
+    const std::optional<gtsam::Rot3>& known_rotation) const {
   dyno::utils::ChronoTimingStats pnp_t("frontend.pnp");
   const size_t num_matches = adaptor.getNumberCorrespondences();
   if (num_matches < 5) {
@@ -1440,8 +1343,27 @@ bool Frontend::solve3d2dRansac(gtsam::Pose3& pose, std::vector<bool>& inliers,
 
   using AbsolutePoseProblem =
       opengv::sac_problems::absolute_pose::AbsolutePoseSacProblem;
+  // Candidate correspondences for the P3P RANSAC: all of them, or with a
+  // known (predicted) rotation only those consistent with it. This rejects
+  // points that do not move with the camera; P3P still estimates the pose.
+  std::vector<int> candidates;
+  if (known_rotation) {
+    candidates =
+        knownRotationInliers(adaptor, *known_rotation,
+                             known_rotation_threshold_3d_2d_, max_iterations);
+  } else {
+    candidates.resize(num_matches);
+    std::iota(candidates.begin(), candidates.end(), 0);
+  }
+  if (candidates.size() < 5) {
+    VLOG(10) << "3D2D RANSAC failed: not enough candidate matches ("
+             << candidates.size() << ")";
+    return false;
+  }
+
+  // minimal P3P (Kneip) RANSAC over the candidates
   auto problem = std::make_shared<AbsolutePoseProblem>(
-      adaptor, AbsolutePoseProblem::KNEIP);
+      adaptor, AbsolutePoseProblem::KNEIP, candidates);
 
   opengv::sac::Ransac<AbsolutePoseProblem> ransac;
   ransac.sac_model_ = problem;
@@ -1451,6 +1373,8 @@ bool Frontend::solve3d2dRansac(gtsam::Pose3& pose, std::vector<bool>& inliers,
   // run the ransac
   ransac.computeModel(0);
 
+  // acceptance relative to all matches (not only the candidates), as without
+  // a known rotation
   int ransac_inliers = int(ransac.inliers_.size());
   float ransac_ratio = float(ransac_inliers) / float(num_matches);
   const bool ransac_success = ransac_inliers > 10 && ransac_ratio > 0.6;
@@ -1490,7 +1414,7 @@ bool Frontend::shouldBeViKeyFrame(const VioGraphEstimator& estimator,
 
   // TODO: careful this does not grow forever as this will just take up more and
   // more time!
-  std::set<FrameId> all_frames = estimator.keyFrames();
+  std::set<FrameId> all_frames = estimator.localKeyframes();
 
   const size_t num_keypoints = frame->numKeypoints();
 
@@ -1514,7 +1438,11 @@ bool Frontend::shouldBeViKeyFrame(const VioGraphEstimator& estimator,
       cv::circle(matches, keypoint * 0.1, int(radius), cv::Scalar(255),
                  cv::FILLED);
     }
+  }
 
+  // IoU of the current frame's map-matched coverage against its detections
+  // (computed once, after all keypoints have been drawn)
+  {
     cv::Mat intersectionMask, unionMask;
     cv::bitwise_and(matches, detections, intersectionMask);
     cv::bitwise_or(matches, detections, unionMask);

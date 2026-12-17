@@ -2,6 +2,8 @@
 
 #include <config_utilities/config_utilities.h>
 
+#include "dynosam/common/DynamicObjects.hpp"
+#include "dynosam/common/SensorModels.hpp"
 #include "dynosam/frontend/Frontend-Definitions.hpp"
 #include "dynosam/frontend/MotionKeyFrame.hpp"
 #include "dynosam/frontend/solvers/HybridObjectMotionSRIF.hpp"

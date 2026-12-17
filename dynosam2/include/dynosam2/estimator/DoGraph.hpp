@@ -5,7 +5,7 @@
 #include "dynosam2/frontend/Frame.hpp"
 #include "dynosam_common/StructuredContainers.hpp"
 #include "dynosam_common/Types.hpp"
-#include "dynosam_core/DynoState.hpp"
+#include "dynosam_core/TrackingState.hpp"
 #include "dynosam_sensors/Camera.hpp"
 #include "dynosam_sensors/ImageContainer.hpp"
 #include "dynosam_sensors/RGBDCamera.hpp"
@@ -15,7 +15,7 @@ namespace dyno2 {
 // remember this is a motion from a frame to a frame
 // TODO: hold factors so we dont need to rebuild them!?
 struct DOGraphState {
-  dyno::Timestamp timestamp{0.0};
+  dyno::Timestamp timestamp{};
   //! Object pose
   gtsam::Pose3 L_W_k;
   //! Object motion in W from k-1 to k
@@ -98,7 +98,11 @@ class DoGraph : public BaGraphStates<DOGraphState> {
   Timestamp getTimestamp(dyno::FrameId frame_id) const;
 
   // TODo: and how to remove in the full graph as well?
-  size_t removeOutliersByDetection(const VioGraph& vio_graph);
+  // Optionally returns the landmarks removed entirely and the individual
+  // measurements removed (of landmarks that were kept)
+  size_t removeOutliersByDetection(
+      const VioGraph& vio_graph, dyno::TrackletIds* removed_landmarks = nullptr,
+      std::vector<dyno::KeypointIdentifier>* removed_measurements = nullptr);
 
  protected:
   /** Adds a frame if it does not exist, otherwise checks that the incoming
@@ -131,6 +135,13 @@ class DoGraphEstimator : public DoGraph, public BaProblemInterface {
   void optimize(dyno::FrameId frame_id, const VioGraph& vi_graph,
                 std::vector<dyno::FrameId>& frames_affected,
                 size_t keyframes_to_include = 1);
+
+ private:
+  //! Cauchy loss parameter for the object BA stereo motion factors, in units
+  //! of the whitened error (i.e. multiples of the stereo measurement sigma).
+  //! Residuals well below k are weighted ~quadratically; larger ones are
+  //! down-weighted as 1 / (1 + (r/k)^2).
+  double cauchy_k_{1.0};
 };
 
 }  // namespace dyno2

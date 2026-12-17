@@ -1,7 +1,9 @@
 #include "dynosam/frontend/PoseChangeVIFrontendViz.hpp"
 
+#include "dynosam/common/DynamicObjects.hpp"
+#include "dynosam/common/DynoState.hpp"
 #include "dynosam_common/viz/Colour.hpp"
-#include "dynosam_core/DynoState.hpp"
+#include "dynosam_core/TrackingState.hpp"
 
 namespace dyno {
 
@@ -113,7 +115,8 @@ void ViTrackingViz::drawDynamicTracks(cv::Mat& img, std::string& info,
         frame_km1.dynamic_features_.getByTrackletId(feature->trackletId());
     if (prev_feature) {
       const auto px_prev = utils::gtsamPointToCv(prev_feature->keypoint());
-      const cv::Scalar colour = Color::uniqueId(feature->objectId()).bgra();
+      const cv::Scalar colour =
+          Color::uniqueObjectId(feature->objectId()).bgra();
 
       // cv::arrowedLine(img, px_prev,px_cur,colour, 1, 8, 0, 0.1);
       // cv::circle(img, utils::gtsamPointToCv(px_cur), 2, colour, -1);
@@ -138,7 +141,7 @@ void ViTrackingViz::drawDynamicTracks(cv::Mat& img, std::string& info,
   }
 
   std::vector<ObjectId> objects_to_print;
-  double now = frame_k.getTimestamp();
+  Timestamp now = frame_k.getTimestamp();
 
   for (const auto& [object_id, motion_track_status] :
        data.object_tracking_statuses) {
@@ -159,7 +162,7 @@ void ViTrackingViz::drawDynamicTracks(cv::Mat& img, std::string& info,
     auto& state = states_[object_id];
     objects_to_print.push_back(object_id);
 
-    if (state.first_seen_time < 0.0) {
+    if (state.first_seen_time < Timestamp()) {
       state.first_seen_time = now;
       state.object_id = object_id;
     }
@@ -167,7 +170,7 @@ void ViTrackingViz::drawDynamicTracks(cv::Mat& img, std::string& info,
     state.last_seen_time = now;
 
     // time-based progress
-    double elapsed = now - state.first_seen_time;
+    double elapsed = (now - state.first_seen_time).seconds();
     state.appear_progress =
         std::min(static_cast<float>(elapsed / appear_duration_sec_), 1.0f);
 
@@ -280,7 +283,7 @@ void ViTrackingViz::drawAnimatedBox(cv::Mat& img, const cv::Rect& bbox,
   // ----------------------------
   const float flash = std::exp(-4.0f * t);
 
-  const cv::Scalar base_color = Color::uniqueId(state.object_id).bgra();
+  const cv::Scalar base_color = Color::uniqueObjectId(state.object_id).bgra();
 
   cv::Scalar color(std::min(255.0, base_color[0] + 255.0 * flash),
                    std::min(255.0, base_color[1] + 255.0 * flash),

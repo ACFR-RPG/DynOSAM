@@ -11,7 +11,7 @@ FrontendViz::FrontendViz(const SlamBackend& estimator)
 cv::Mat FrontendViz::draw(FrontendViz::Data::Ptr data) {
   dyno::utils::ChronoTimingStats timer("frontend.viz-tracking");
   const dyno::FrameId fid = data->images->frameId();
-  const dyno::FrameId timestamp = data->images->timestamp();
+  const dyno::Timestamp timestamp = data->images->timestamp();
 
   const ImageWrapper<ImageType::RGBMono>& img_wrapper = data->images->rgb();
   cv::Mat img_rgb = img_wrapper.toRGB().clone();
@@ -70,6 +70,12 @@ cv::Mat FrontendViz::draw(FrontendViz::Data::Ptr data) {
     }
   }
 
+  if (vi_frame_tracks.map_matching) {
+    frame_info_ss << " "
+                  << drawMapMatches(img_rgb, *vi_frame,
+                                    *vi_frame_tracks.map_matching);
+  }
+
   const dyno::ObjectDetectionResult& object_detection = data->object_detection;
   const std::unordered_map<dyno::ObjectId, DoFrameTracks>& do_tracks =
       data->do_tracks;
@@ -98,7 +104,7 @@ cv::Mat FrontendViz::draw(FrontendViz::Data::Ptr data) {
     const DoFrame::Ptr ref_do_frame = do_estimator.getFramePtr(ref_frame);
     CHECK_NOTNULL(ref_do_frame);
 
-    const dyno::Color object_colour = dyno::Color::uniqueId(oid);
+    const dyno::Color object_colour = dyno::Color::uniqueObjectId(oid);
     const cv::Scalar lmk_colour = object_colour.brightness(0.9f).bgra();
     const cv::Scalar tracked_colour = object_colour.brightness(0.5f).bgra();
 
@@ -131,6 +137,36 @@ cv::Mat FrontendViz::draw(FrontendViz::Data::Ptr data) {
 
   writeFrameInfo(img_rgb, frame_info_ss.str());
   return img_rgb;
+}
+
+std::string FrontendViz::drawMapMatches(
+    cv::Mat& img_rgb, const ViFrame& frame,
+    const VioMapMatchingResult& map_matching) const {
+  // number of re-found landmarks linked to a keyframe outside the window
+  size_t num_outside_window = 0;
+  for (const auto& [keyframe_id, link] : map_matching.keyframe_links) {
+    if (link.outside_window) {
+      num_outside_window += link.num_landmarks;
+    }
+  }
+  // Rings on the re-found landmarks: disabled for now (owner: not helpful in
+  // the image); only the text below is shown
+  (void)img_rgb;
+  (void)frame;
+  // for (const auto& [landmark_id, keyframe_id] : map_matching.merged) {
+  //   if (!frame.observedLandmark(landmark_id)) {
+  //     continue;
+  //   }
+  //   const cv::Point2f pt_cv =
+  //       dyno::utils::gtsamPointToCv(frame.keypointById(landmark_id));
+  //   const int thickness =
+  //       map_matching.keyframe_links.at(keyframe_id).outside_window ? 2 : 1;
+  //   cv::circle(img_rgb, pt_cv, 5, yellow, thickness, cv::LINE_AA);
+  // }
+  std::stringstream ss;
+  ss << "[map matches: " << map_matching.merged.size()
+     << " (older KFs: " << num_outside_window << ")]";
+  return ss.str();
 }
 
 void FrontendViz::updateKeyframeCount(ObjectId oid, bool is_keyframe) {
@@ -194,16 +230,16 @@ void FrontendViz::updateObjectTrackingBox(
 
   const dyno::ObjectId oid = detection.object_id;
   TemporalObjectState& state = states_[oid];
-  if (state.first_seen_time < 0.0) {
+  if (!state.first_seen_time) {
     state.first_seen_time = now;
     state.object_id = oid;
   }
 
   state.last_seen_time = now;
   // time-based progress
-  const dyno::Timestamp elapsed = now - state.first_seen_time;
-  state.appear_progress =
-      std::min(static_cast<float>(elapsed / appear_duration_sec_), 1.0f);
+  const dyno::Timestamp elapsed = now - *state.first_seen_time;
+  state.appear_progress = std::min(
+      static_cast<float>(elapsed.seconds() / appear_duration_sec_), 1.0f);
 
   const float t = state.appear_progress;
 
@@ -257,7 +293,7 @@ void FrontendViz::updateObjectTrackingBox(
   // ----------------------------
   const float flash = std::exp(-4.0f * t);
 
-  const cv::Scalar base_color = Color::uniqueId(oid).bgra();
+  const cv::Scalar base_color = Color::uniqueObjectId(oid).bgra();
 
   cv::Scalar color(std::min(255.0, base_color[0] + 255.0 * flash),
                    std::min(255.0, base_color[1] + 255.0 * flash),

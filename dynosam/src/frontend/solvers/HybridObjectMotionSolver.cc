@@ -2,6 +2,8 @@
 
 #include <gflags/gflags.h>
 
+#include "dynosam/common/DynamicObjects.hpp"
+#include "dynosam/common/SensorModels.hpp"
 #include "dynosam/frontend/vision/FeatureTrackerBase.hpp"  // just for tracklet mananger
 #include "dynosam_core/PointCloudProcess.hpp"
 
@@ -567,8 +569,8 @@ bool HybridObjectMotionSolver::getObjectStructureinL(
   for (const auto& [tracklet_id, m_L] : fixed_points) {
     object_points.push_back(LandmarkStatus::Dynamic(
         // currently no covariance!
-        Point3Measurement(m_L), LandmarkStatus::MeaninglessFrame, NaN,
-        tracklet_id, object_id, ReferenceFrame::OBJECT));
+        Point3Measurement(m_L), LandmarkStatus::MeaninglessFrame,
+        InvalidTimestamp, tracklet_id, object_id, ReferenceFrame::OBJECT));
   }
 
   return true;

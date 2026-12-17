@@ -835,10 +835,10 @@ bool DepthUpdaterFast::computeStereoMatching(
   const int cols = wrapped_left.image().cols;
 
   // the image wrapper will cache the image pyramid!
-  const ImagePyramid left_image_pyr = wrapped_left.computeImagePyramid(
+  const ImagePyramid left_image_pyr = wrapped_left->computeImagePyramid(
       optical_flow.win_size, optical_flow.max_level);
 
-  const ImagePyramid right_image_pyr = wrapped_right.computeImagePyramid(
+  const ImagePyramid right_image_pyr = wrapped_right->computeImagePyramid(
       optical_flow.win_size, optical_flow.max_level);
 
   // track left to right
@@ -1424,18 +1424,18 @@ int LocalBAGraph::covisibilities(FrameId frame_i, FrameId frame_j) const {
     return 0;
   }
 
-  size_t a = frame_i;
-  size_t b = frame_j;
+  FrameId a = frame_i;
+  FrameId b = frame_j;
 
   if (frame_i < frame_j) {
     b = frame_i;
     a = frame_j;
   }
 
-  auto it0 = covisibilities_.find(a);
+  auto it0 = covisibilities_.find(FrameId(a));
   if (it0 != covisibilities_.end()) {
     const FrameCovisibilities& frame_co = it0->second;
-    auto it1 = frame_co.find(b);
+    auto it1 = frame_co.find(FrameId(b));
     if (it1 != frame_co.end()) {
       // tracklet ids
       return it1->second.size();
@@ -1592,7 +1592,7 @@ void LocalVIOGraph::optimize(FrameId frame_id,
 
     CHECK(poseExists(frame_id)) << frame_id;
 
-    const gtsam::Symbol pose_sym('x', frame_id);
+    const gtsam::Symbol pose_sym('x', static_cast<std::uint64_t>(frame_id));
 
     // Each frame appears once in frames_to_try.
     values.insert(pose_sym, getPose(frame_id));
@@ -1615,7 +1615,8 @@ void LocalVIOGraph::optimize(FrameId frame_id,
             measurement, model, pose_sym, lmk, K_stereo_);
       } else {
         // Insert each landmark variable only once.
-        const gtsam::Symbol lmk_sym('l', tracklet_id);
+        const gtsam::Symbol lmk_sym('l',
+                                    static_cast<std::uint64_t>(tracklet_id));
 
         if (!values.exists(lmk_sym)) {
           values.insert(lmk_sym, lmk);
@@ -1637,7 +1638,8 @@ void LocalVIOGraph::optimize(FrameId frame_id,
 
     CHECK(poseExists(anchor_frame)) << anchor_frame;
 
-    const gtsam::Symbol anchor_sym('x', anchor_frame);
+    const gtsam::Symbol anchor_sym('x',
+                                   static_cast<std::uint64_t>(anchor_frame));
 
     // The anchor may have no selected observations, so ensure its value exists.
     if (!values.exists(anchor_sym)) {
@@ -1675,7 +1677,7 @@ void LocalVIOGraph::optimize(FrameId frame_id,
 
   frames_affected.reserve(poses_with_update.size());
   for (FrameId frame_id : poses_with_update) {
-    gtsam::Symbol pose_sym('x', frame_id);
+    gtsam::Symbol pose_sym('x', static_cast<std::uint64_t>(frame_id));
     gtsam::Pose3 pose = optimised_values.at<gtsam::Pose3>(pose_sym);
     setPose(frame_id, pose);
 
@@ -1683,7 +1685,7 @@ void LocalVIOGraph::optimize(FrameId frame_id,
   }
 
   for (TrackletId id : tracklets_with_update) {
-    gtsam::Symbol lmk_sym('l', id);
+    gtsam::Symbol lmk_sym('l', static_cast<std::uint64_t>(id));
     gtsam::Point3 lmk = optimised_values.at<gtsam::Point3>(lmk_sym);
     setLandmark(id, lmk);
   }
@@ -1843,7 +1845,7 @@ TrackingResult FeatureTrackerFast::track(
   // this allows us to cache the computation of the pyramid within the
   // image_container to save comptutation between frames as long as we keep the
   // same image pyramid around!
-  const ImagePyramid image_pyramid = wrapped_rgb.computeImagePyramid(
+  const ImagePyramid image_pyramid = wrapped_rgb->computeImagePyramid(
       optical_flow_impl_.win_size, optical_flow_impl_.max_level);
   const cv::Mat current_mono = image_pyramid.mono;
   curr_mono_pyr_ = image_pyramid.levels;
@@ -2088,7 +2090,7 @@ FeatureTrackerFast::ObjectDetectionImpl::detectionViaObjectMask(
     const auto object_id = object_ids[i];
 
     TrackedObjectDetection detection_result;
-    detection_result.mask = object_masks == object_id;
+    detection_result.mask = object_masks == static_cast<int>(object_id);
     detection_result.bounding_box = bounding_boxes[i];
     detection_result.confidence = 1.0;
     detection_result.object_id = object_id;

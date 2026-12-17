@@ -72,10 +72,14 @@ size_t SlamBackend::getMapPoints(MapPointVector& map_points) const {
     MapPointVector object_map_points;
     estimator.getMapPoints(estimator.currentFrameId(), object_map_points);
 
-    map_points.insert(map_points.begin(), object_map_points.begin(),
+    map_points.insert(map_points.end(), object_map_points.begin(),
                       object_map_points.end());
   }
   return map_points.size();
+}
+
+size_t SlamBackend::getStaticMapPoints(MapPointVector& map_points) const {
+  return getMapPoints(map_points, dyno::ObjectIds{});
 }
 
 size_t SlamBackend::getMapPoints(MapPointVector& map_points,
@@ -87,7 +91,7 @@ size_t SlamBackend::getMapPoints(MapPointVector& map_points,
 
     MapPointVector object_map_points;
     estimator.getMapPoints(estimator.currentFrameId(), object_map_points);
-    map_points.insert(map_points.begin(), object_map_points.begin(),
+    map_points.insert(map_points.end(), object_map_points.begin(),
                       object_map_points.end());
   }
   return map_points.size();

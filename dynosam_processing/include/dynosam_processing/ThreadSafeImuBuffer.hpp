@@ -100,8 +100,9 @@ class ThreadsafeImuBuffer {
     kTooFewMeasurementsAvailable
   };
 
-  explicit ThreadsafeImuBuffer(const Timestamp& buffer_length_ns)
-      : buffer_(buffer_length_ns), shutdown_(false) {}
+  /// @param buffer_length kInfiniteBufferLength or positive
+  explicit ThreadsafeImuBuffer(const Timestamp& buffer_length)
+      : buffer_(buffer_length), shutdown_(false) {}
 
   ~ThreadsafeImuBuffer() { shutdown(); }
 

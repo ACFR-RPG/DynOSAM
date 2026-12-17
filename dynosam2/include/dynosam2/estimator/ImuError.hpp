@@ -11,35 +11,20 @@
 
 namespace dyno2 {
 
-class RelativePoseErrorBase {
- public:
-  DYNO_POINTER_TYPEDEFS(RelativePoseErrorBase)
-  virtual ~RelativePoseErrorBase() {}
-  virtual dyno::FrameId from() const = 0;
-  virtual dyno::FrameId to() const = 0;
-
-  /// @brief Relative pose measurement from i to j in i
-  /// @return
-  virtual gtsam::Pose3 deltaXij() const = 0;
-
-  /// @brief Relative uncertainty from i to j in i
-  /// @return
-  virtual gtsam::Matrix66 covariance() const = 0;
-
-  /// @brief Get the relative pose as a Pose3Measurement with bundled
-  /// uncertainty
-  /// @return
-  virtual dyno::Pose3Measurement asMeasurement() const;
-};
-
 /**
  * @brief A wrapper around a Printegration IMU measurement containing extra
- * information, the PIM itself, and the raw measurements.
+ * information, the PIM itself, and the raw measurements, for the interval
+ * k0 -> k1 (possibly merged over several frames, see append).
+ *
+ * This is NOT a relative pose: the preintegrated position delta excludes
+ * gravity and the initial velocity, so a relative pose T_k0_k1 can only be
+ * obtained by predicting from a full state (predict). Use the PIM directly
+ * for IMU factors.
  *
  * Loosly inspired by okvis::ceres::ImuError
  *
  */
-class ImuError : public RelativePoseErrorBase {
+class ImuError {
  public:
   typedef gtsam::imuBias::ConstantBias Bias;
   ImuError(const dyno::ImuMeasurements& measurements,
@@ -48,12 +33,8 @@ class ImuError : public RelativePoseErrorBase {
 
   DYNO_POINTER_TYPEDEFS(ImuError)
 
-  inline dyno::FrameId from() const override { return k0(); }
-  inline dyno::FrameId to() const override { return k1(); }
-
-  // TODO: must provide delta after bias correction!?
-  gtsam::Pose3 deltaXij() const override;
-  gtsam::Matrix66 covariance() const override;
+  inline dyno::FrameId from() const { return k0(); }
+  inline dyno::FrameId to() const { return k1(); }
 
   /// @brief The starting (from) frame.
   /// @return
@@ -104,22 +85,27 @@ class ImuError : public RelativePoseErrorBase {
 };
 
 /**
- * @brief Relative pose constructed directly from a relative pose measurement
+ * @brief Relative pose T_ij (frame j expressed in frame i) with its covariance
+ * (tangent space of T_ij, [rotation, translation]), between frames i = from()
+ * and j = to().
  *
  */
-class RelativePoseError : public RelativePoseErrorBase {
+class RelativePoseError {
  public:
   DYNO_POINTER_TYPEDEFS(RelativePoseError)
 
   RelativePoseError(const dyno::Pose3Measurement& T_ij, dyno::FrameId from,
                     dyno::FrameId to);
 
-  inline dyno::FrameId from() const override { return impl_.from(); }
-  inline dyno::FrameId to() const override { return impl_.to(); }
+  inline dyno::FrameId from() const { return impl_.from(); }
+  inline dyno::FrameId to() const { return impl_.to(); }
 
-  gtsam::Pose3 deltaXij() const override;
-  gtsam::Matrix66 covariance() const override;
-  dyno::Pose3Measurement asMeasurement() const override;
+  /// @brief Relative pose measurement from i to j in i
+  gtsam::Pose3 deltaXij() const;
+  /// @brief Relative uncertainty from i to j in i
+  gtsam::Matrix66 covariance() const;
+  /// @brief The relative pose as a Pose3Measurement with bundled uncertainty
+  dyno::Pose3Measurement asMeasurement() const;
 
  private:
   HeavyPose3Measurement impl_;

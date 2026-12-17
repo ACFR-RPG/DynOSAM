@@ -18,6 +18,7 @@ using UnorderedFlatMap = phmap::parallel_flat_hash_map<Key, Value>;
 #error "No supported unordered container implementation"
 #endif
 
+#include <map>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -55,6 +56,23 @@ struct PoseVelocity3 {
   Velocity3 velocity{};
 
   Velocity3 bodyVelocity() const;
+};
+
+/// What the VIO map matching of one keyframe re-found (verified matches
+/// only). The keyframe is the frame being processed (e.g. the
+/// PublicationData's frame_id)
+struct VioMapMatchingResult {
+  //! A link from the keyframe back to an older keyframe: there are
+  //! num_landmarks re-found landmarks whose oldest observation among the
+  //! support views is that keyframe
+  struct KeyframeLink {
+    size_t num_landmarks{0};
+    //! not in the VIO window when the match happened (a long-range re-find)
+    bool outside_window{false};
+  };
+  //! each landmark re-found -> the keyframe it links to
+  std::map<dyno::TrackletId, dyno::FrameId> merged;
+  std::map<dyno::FrameId, KeyframeLink> keyframe_links;
 };
 
 struct UpdatedStates {

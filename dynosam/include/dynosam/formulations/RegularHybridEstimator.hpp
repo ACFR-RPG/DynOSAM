@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dynosam/common/SensorModels.hpp"
 #include "dynosam/formulations/HybridEstimator.hpp"
 #include "dynosam_opt/Map.hpp"
 

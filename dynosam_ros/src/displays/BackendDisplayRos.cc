@@ -35,6 +35,8 @@
 #include <pcl/point_types.h>
 #include <pcl/surface/concave_hull.h>
 
+#include "dynosam/common/DynoState.hpp"
+#include "dynosam/common/PointCloudProcess.hpp"
 #include "dynosam_common/utils/Timing.hpp"
 
 namespace dyno {
@@ -92,7 +94,7 @@ void BackendDisplayRos::spinOnce(const DynoState::ConstPtr& backend_output) {
   // //   for(const auto& [object_id, per_frame_motion] : object_motions) {
   // //    // this is awful
   // //    // hack for now to make frames consecutaive. may not be the same for
-  // //    each object/pose!! FrameId key_frame_id = 0; for(const auto&
+  // //    each object/pose!! FrameId key_frame_id = FrameId(0); for(const auto&
   // [frame_id,
   // //    motion] : per_frame_motion) {
 
@@ -101,7 +103,7 @@ void BackendDisplayRos::spinOnce(const DynoState::ConstPtr& backend_output) {
   // // }
 
   // // this is awful
-  // // FrameId key_frame_id = 0;
+  // // FrameId key_frame_id = FrameId(0);
   // std::stringstream ss;
   // for (const auto& [object_id, per_frame_motion] : object_poses) {
   //   ss << "j= " << object_id << " appeared at ";
@@ -286,13 +288,13 @@ void BackendDisplayRos::publishTemporalDynamicMapsAsWireFrames(
     pcl::fromPCLPointCloud2(mesh.cloud, vertices);
 
     std_msgs::msg::ColorRGBA colour_msg;
-    convert(Color::uniqueId(object_id), colour_msg);
+    convert(Color::uniqueObjectId(object_id), colour_msg);
 
     visualization_msgs::msg::Marker marker;
     marker.header.frame_id = odom_frame;
     marker.header.stamp = ros::toRosTime(latest_backend_output->timestamp);
     marker.ns = "object_wireframe";
-    marker.id = object_id;
+    marker.id = static_cast<decltype(marker.id)>(object_id);
     marker.type = visualization_msgs::msg::Marker::LINE_LIST;
     marker.action = visualization_msgs::msg::Marker::ADD;
     marker.scale.x = 0.02;  // line width

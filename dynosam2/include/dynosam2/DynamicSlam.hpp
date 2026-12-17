@@ -36,6 +36,15 @@ class DynamicSlam : public DynamicSlamInterface {
   bool initPoseImu(const dyno::ImuMeasurements& imu_measurements,
                    gtsam::Pose3& T_WC) const;
 
+  /// @brief Check that the IMU gravity (n_gravity, expressed in W) agrees with
+  /// the initial camera pose T_WC: the mean accelerometer direction, rotated
+  /// into W, should oppose n_gravity. After initPoseImu (which aligns to the
+  /// fixed W up axis) this checks n_gravity against the W definition; for
+  /// datasets (W = first camera frame) it checks that the first frame is level.
+  /// Warns if they disagree by more than a few degrees.
+  void checkInitialGravity(const dyno::ImuMeasurements& imu_measurements,
+                           const gtsam::Pose3& T_WC) const;
+
   void shutdownThreads();
 
   /// @brief Performs FrontendViz processing in the background

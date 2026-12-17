@@ -29,7 +29,7 @@ HybridObjectMotionSmoother::HybridObjectMotionSmoother(ObjectId object_id,
                                                        double smootherLag)
     : HybridObjectMotionSolverImpl(object_id, camera),
       gtsam::FixedLagSmoother(smootherLag),
-      logger_prefix_("hms_j" + std::to_string(object_id)),
+      logger_prefix_("hms_j" + dyno::to_string(object_id)),
       isam_(DefaultISAM2Params()),
       smoother_interface_(&isam_),
       kf_decision_logger_(CsvHeader("timestamp", "frame_id", "is_keyframe",
@@ -480,9 +480,9 @@ bool HybridObjectMotionSmoother::resetWithNewKeyedMotion(
     const gtsam::Pose3& L_KF, Frame::Ptr frame, const TrackletIds& tracklets) {
   if (VLOG_IS_ON(10)) {
     const std::string current_frame =
-        active_frame_ids_.empty() ? "None" : std::to_string(frameId());
+        active_frame_ids_.empty() ? "None" : dyno::to_string(frameId());
     const std::string current_KF =
-        active_frame_ids_.empty() ? "None" : std::to_string(keyFrameId());
+        active_frame_ids_.empty() ? "None" : dyno::to_string(keyFrameId());
     VLOG(10) << "Creating new KeyMotion "
              << info_string(frame->getFrameId(), object_id_)
              << " current k=" << current_frame << " KF=" << current_KF;
@@ -772,7 +772,7 @@ HybridObjectMotionSmoother::Result HybridObjectMotionSmoother::updateSmoother(
   utils::ChronoTimingStats update_timer(logger_prefix_ + ".isam_update", 10);
 
   auto error_hooks = getDefaultILSErrorHandlingHooks();
-  error_hooks.identifier = "hybrid_smoother_j" + std::to_string(object_id_);
+  error_hooks.identifier = "hybrid_smoother_j" + dyno::to_string(object_id_);
 
   // std::cout << "Keys before: ";
   // for (const auto& key : isam_.getLinearizationPoint().keys()) {

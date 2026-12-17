@@ -2,6 +2,7 @@
 
 #include <gtsam/geometry/triangulation.h>
 
+#include "dynosam/common/SensorModels.hpp"
 #include "dynosam/formulations/VIOFormulation.hpp"
 #include "dynosam_cv/CvUtils.hpp"
 
@@ -122,7 +123,7 @@ class PTPUpdater : public VIOUpdaterImpl<MAP> {
               pose_key, point_key, measured_point_local,
               measurement_covariance);
       graph.add(factor);
-      result.updateAffectedObject(frame_k, 0);
+      result.updateAffectedObject(frame_k, ObjectId(0));
       return true;
     } else {
       if (lmk->numObservations() < params.min_static_observations) {
@@ -161,7 +162,7 @@ class PTPUpdater : public VIOUpdaterImpl<MAP> {
             pose_key, point_key, measured_point_local, measurement_covariance);
 
         graph.add(factor);
-        result.updateAffectedObject(seen_frame_id, 0);
+        result.updateAffectedObject(seen_frame_id, ObjectId(0));
       }
 
       const Landmark& measured =
@@ -172,7 +173,7 @@ class PTPUpdater : public VIOUpdaterImpl<MAP> {
       Landmark initial_point = X_W_k * measured;
 
       initial = initial_point;
-      result.updateAffectedObject(frame_k, 0);
+      result.updateAffectedObject(frame_k, ObjectId(0));
 
       values.insert(point_key, initial_point);
       this->markPointAsAdded(point_key);
@@ -252,7 +253,7 @@ class StereoProjectionUpdater : public VIOUpdaterImpl<MAP> {
           measurement, model, pose_key, point_key, K_stereo_);
 
       graph.add(factor);
-      result.updateAffectedObject(frame_k, 0);
+      result.updateAffectedObject(frame_k, ObjectId(0));
       return true;
     } else {
       // CHECK(!lmk->added_to_opt);
@@ -350,7 +351,7 @@ class StereoProjectionUpdater : public VIOUpdaterImpl<MAP> {
         }
 
         for (const auto good_frame_id : frames_with_good_factors) {
-          result.updateAffectedObject(good_frame_id, 0);
+          result.updateAffectedObject(good_frame_id, ObjectId(0));
         }
         graph += stereo_factors;
 

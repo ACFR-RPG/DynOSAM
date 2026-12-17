@@ -63,12 +63,15 @@ add_library(${PROJECT_NAME} SHARED
   src/common/DynamicSlamInterface.cc
   src/common/Parameters.cc
   src/common/OutputTrajectory.cc
+  src/common/SpatialIndex.cc
 
   src/estimator/BaGraph.cc
   src/estimator/VioGraph.cc
   src/estimator/DoGraph.cc
   src/estimator/FullGraph.cc
   src/estimator/SlamBackend.cc
+  src/estimator/GraphStager.cc
+  src/estimator/TrajectoryRecovery.cc
   src/estimator/ImuError.cc
 
   src/DynamicSlam.cc
@@ -180,6 +183,10 @@ if(BUILD_TESTING)
     test/test_optical_flow_benchmark.cc
     test/test_concepts.cc
     test/test_types.cc
+    test/test_frame.cc
+    test/test_pending_measurements.cc
+    test/test_trajectory_recovery.cc
+    test/test_spatial_index.cc
 )
 
   target_include_directories(${PROJECT_NAME}_test

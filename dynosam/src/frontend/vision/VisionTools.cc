@@ -104,8 +104,8 @@ void computeObjectMaskBoundaryMaskHelper(
                                 detected_contours));
 
     CHECK_LE(object_id, 255);  // works only with uint8 types...
-    cv::drawContours(thicc_boarder, detected_contours, -1, object_id,
-                     cv::FILLED);
+    cv::drawContours(thicc_boarder, detected_contours, -1,
+                     cv::Scalar(static_cast<int>(object_id)), cv::FILLED);
     result.object_bounding_boxes.push_back(detected_rect);
   }
 
@@ -186,7 +186,7 @@ gtsam::FastMap<ObjectId, Histogram> makeTrackletLengthHistorgram(
     auto [object_id, feature_per_object] = *itr;
 
     Histogram hist(bh::make_histogram(bh::axis::variable<>(bins)));
-    hist.name_ = "tacklet-length-" + std::to_string(object_id);
+    hist.name_ = "tacklet-length-" + dyno::to_string(object_id);
 
     for (auto feature : feature_per_object) {
       // const Feature::Ptr feature =
@@ -295,7 +295,7 @@ void writeOutProjectMaskAndDepthMap(
   createDirectory(output_folder);
 
   const std::string file_name =
-      output_folder + "/" + std::to_string(frame_id) + ".yml";
+      output_folder + "/" + dyno::to_string(frame_id) + ".yml";
   cv::FileStorage file(file_name, cv::FileStorage::WRITE);
   file << "matrix" << projected_cloud;
   file.release();

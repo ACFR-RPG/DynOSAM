@@ -35,6 +35,8 @@
 #include <unordered_set>
 #include <vector>
 
+#include "dynosam/common/StructuredContainers.hpp"
+#include "dynosam/common/Types.hpp"
 #include "dynosam_common/StructuredContainers.hpp"
 #include "dynosam_common/Types.hpp"
 #include "dynosam_common/utils/GtsamUtils.hpp"
@@ -88,9 +90,11 @@ class Feature {
  public:
   DYNO_POINTER_TYPEDEFS(Feature)
 
-  constexpr static TrackletId invalid_id =
-      -1;  //! can refer to and invalid id label (of type int)
-           //!  including tracklet id, instance and tracking label
+  //! Invalid tracklet id (a feature with it is invalid)
+  constexpr static TrackletId invalid_id = TrackletId(-1);
+  //! Invalid object label (instance/tracking label not yet set)
+  constexpr static ObjectId invalid_label = ObjectId(-1);
+  //!  including tracklet id, instance and tracking label
 
   constexpr static auto invalid_depth =
       NaN;  //! nan is used to indicate the absense of a depth value (since we
@@ -265,10 +269,10 @@ class Feature {
     FrameId frame_id{0u};
     bool inlier{true};  //! Starts as inlier
     ObjectId instance_label{
-        invalid_id};  //! instance label as provided by the input mask
+        invalid_label};  //! instance label as provided by the input mask
     ObjectId tracking_label{
-        invalid_id};  //! object tracking label that should indicate the same
-                      //! tracked object between frames
+        invalid_label};  //! object tracking label that should indicate the same
+                         //! tracked object between frames
     Depth depth{invalid_depth};  //! Depth as provided by a depth image (not Z).
                                  //! Initalised as invalid_depth (NaN)
     //! Possible stereo keypoint in the right image

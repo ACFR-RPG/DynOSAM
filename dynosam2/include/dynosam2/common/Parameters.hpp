@@ -12,6 +12,11 @@ struct DebugParams {
   bool use_fullgraph;
   bool estimate_dynamic_objects;
   bool log_trajectories;
+  //! VIO map matching of new keyframes (Frontend::matchToVioMap)
+  bool enable_vio_matching;
+  //! Map matching also against spatial support views: older keyframes near
+  //! the current pose (VioGraph::selectSupportViews)
+  bool vio_matching_spatial_support_views;
 
   DebugParams();
 };
@@ -19,6 +24,10 @@ struct DebugParams {
 struct EstimationParameters {
   //! Number of keyframes in the optimisation window
   int num_static_keyframes{5};
+  //! Map matching: number of most recent keyframes (local keyframes
+  //! included) the recent support views are chosen from, by visibility from
+  //! the current pose (VioGraph::selectSupportViews)
+  int num_recent_keyframes{10};
   //! Number of previous dynamic keyframes to the BA window too
   int num_dynamic_keyframes{1};
   bool enforce_realtime{false};

@@ -45,6 +45,9 @@
 #include "dynosam_common/Cuda.hpp"
 #include "dynosam_common/Exceptions.hpp"
 #include "dynosam_common/Flags.hpp"  //for common glags DECLARATIONS
+#include "dynosam_common/NamedId.hpp"
+#include "dynosam_common/Timestamp.hpp"
+#include "dynosam_common/TimestampEigen.hpp"
 #include "dynosam_common/utils/Macros.hpp"
 #include "dynosam_common/utils/Numerical.hpp"
 
@@ -67,28 +70,36 @@ std::string to_string(const T& t);
 
 static constexpr auto NaN = std::numeric_limits<double>::quiet_NaN();
 
-using Timestamp = double;
+// Timestamp (dynosam_common/Timestamp.hpp): exact integer nanoseconds. Build
+// one from a double only at a boundary (Timestamp::fromSeconds) and take
+// seconds() for maths on time differences (dt).
+
+/// @brief Row vector of Timestamps (e.g. IMU stamps, column-aligned with the
+/// ImuAccGyrs matrix). Needs Eigen::NumTraits<Timestamp> (TimestampEigen.hpp).
 using Timestamps = Eigen::Matrix<Timestamp, 1, Eigen::Dynamic>;
-constexpr static Timestamp InvalidTimestamp = 0;
+constexpr static Timestamp InvalidTimestamp{};
+
+// Ids are strongly typed (NamedId): a FrameId, ObjectId and TrackletId cannot
+// be mixed with each other, and convert to and from their underlying number
+// only explicitly (FrameId(3), static_cast<size_t>(k)).
 
 /// @brief Discrete object id, j.
-using ObjectId = int;
+using ObjectId = NamedId<struct ObjectIdTag, int>;
 using ObjectIds = std::vector<ObjectId>;
 
 /// @brief Discrete time-step k.
-using FrameId = size_t;
+using FrameId = NamedId<struct FrameIdTag, std::size_t>;
 using FrameIds = std::vector<FrameId>;
 
 using Depth = double;
 using Depths = std::vector<double>;
 
-/// @brief Unique tracklet/landmark id, i.
-using TrackletId = long int;  // -1 for invalid landmarks. // int would be too
-                              // small if it is 16 bits!
+/// @brief Unique tracklet/landmark id, i. (long int: int could be only 16
+/// bits)
+using TrackletId = NamedId<struct TrackletIdTag, long int>;
 using TrackletIds = std::vector<TrackletId>;
-
-using BearingVectors =
-    std::vector<gtsam::Vector3, Eigen::aligned_allocator<gtsam::Vector3>>;
+/// @brief Tracklet id of an invalid landmark/feature
+constexpr static TrackletId InvalidTrackletId{-1};
 
 /// \brief Eigen aligned std::vector.
 template <typename VALUE_T>
@@ -99,10 +110,6 @@ template <typename KEY_T, typename VALUE_T>
 using AlignedMap =
     std::map<KEY_T, VALUE_T, std::less<KEY_T>,
              Eigen::aligned_allocator<std::pair<const KEY_T, VALUE_T>>>;
-
-/// \brief Eigen aligned std::set.
-template <typename VALUE_T>
-using AlignedSet = std::set<VALUE_T, Eigen::aligned_allocator<VALUE_T>>;
 
 using Landmark = gtsam::Point3;
 using Landmarks = gtsam::Point3Vector;  //! Vector of Landmarks using gtsam's
@@ -120,16 +127,6 @@ using KeypointCV = cv::KeyPoint;
 using KeypointsCV = std::vector<KeypointCV>;
 
 using Motion3 = gtsam::Pose3;
-using MotionMap =
-    gtsam::FastMap<TrackletId,
-                   Motion3>;  //! Map of tracklet ids to Motion3 (gtsam::Pose3)
-
-/// @brief Map of FrameIds (k) to Timestamps
-using FrameIdTimestampMap = gtsam::FastMap<FrameId, Timestamp>;
-
-/// @brief Alias to a map of object ids to a vector of tracklet/point pairs
-using TrackedPointsPerObject =
-    gtsam::FastMap<ObjectId, std::vector<std::pair<TrackletId, gtsam::Point3>>>;
 
 // T is expected to have (at least) bitwise | (OR) support
 template <typename T>
@@ -174,15 +171,6 @@ class Flags {
   Storage bits_;
 };
 
-/* Seconds to nano-seconds */
-inline uint64_t toNSec(Timestamp seconds) {
-  return static_cast<uint64_t>(std::llround(seconds * 1e9));
-}
-/* Nanoseconds to seconds */
-inline Timestamp fromNSec(uint64_t nanoseconds) {
-  return static_cast<Timestamp>(nanoseconds) * 1e-9;
-}
-
 /**
  * @brief Get demangled class name
  *
@@ -214,7 +202,7 @@ std::string type_name() {
 }
 
 //! Expected label for the background in a semantic or motion mask
-constexpr static ObjectId background_label = 0u;
+constexpr static ObjectId background_label{0};
 // TODO: really should use this class a lot more but was only recently
 // introduced (~April 2026)
 //  ie in the object frame generic map raher than using nested maps!
@@ -224,7 +212,8 @@ struct TemporalObjectId {
 
   TemporalObjectId() : frame_id(0), object_id(background_label) {}
 
-  explicit TemporalObjectId(FrameId fi = 0, ObjectId oi = background_label)
+  explicit TemporalObjectId(FrameId fi = FrameId(0),
+                            ObjectId oi = background_label)
       : frame_id(fi), object_id(oi) {}
 
   inline FrameId frameId() const noexcept { return frame_id; }
@@ -242,15 +231,6 @@ struct TemporalObjectId {
                     const TemporalObjectId& b) const noexcept {
       return std::tie(a.frame_id, a.object_id) <
              std::tie(b.frame_id, b.object_id);
-    }
-  };
-
-  /// @brief Comparator that orders primarily by object id
-  struct ObjectOrderedComparator {
-    bool operator()(const TemporalObjectId& a,
-                    const TemporalObjectId& b) const noexcept {
-      return std::tie(a.object_id, a.frame_id) <
-             std::tie(b.object_id, b.frame_id);
     }
   };
 
@@ -273,7 +253,9 @@ struct KeypointIdentifier {
   TrackletId id;
   ObjectId object;
 
-  explicit KeypointIdentifier(FrameId fi = 0, TrackletId ti = 0, ObjectId o = 0)
+  explicit KeypointIdentifier(FrameId fi = FrameId(0),
+                              TrackletId ti = TrackletId(0),
+                              ObjectId o = background_label)
       : frame(fi), id(ti), object(o) {}
 
   inline FrameId frameId() const noexcept { return frame; }
@@ -301,8 +283,6 @@ struct KeypointIdentifier {
     return os;
   }
 };
-
-enum KeyPointType { STATIC, DYNAMIC };
 
 enum ReferenceFrame { GLOBAL, LOCAL, OBJECT };
 
@@ -448,7 +428,7 @@ class MotionReferenceFrame : public HeavyReferenceFrameValue<E> {
       checkAndThrow(gtsam::traits<E>::Equals(
                         this->estimate(), gtsam::traits<E>::Identity(), 1e-4),
                     "MotionReferenceFrame from == to (" +
-                        std::to_string(this->from()) +
+                        dyno::to_string(this->from()) +
                         "), but estimate is not Identity!");
     }
 
@@ -465,7 +445,7 @@ class MotionReferenceFrame : public HeavyReferenceFrameValue<E> {
   }
 
   static Style inferStyle(FrameId from, FrameId to) {
-    if (to == from || to == from - 1) {
+    if (to == from || to == from + 1) {
       return Style::F2F;
     } else {
       return Style::KF;
@@ -485,7 +465,8 @@ class GenericValueTrack {
   // therefore meaingless NOTE:this is possibly dangerous if we are not careful
   // with casting (e.g. int to FrameId) since the overflow coulld land us at a
   // meaningless frame
-  static constexpr auto MeaninglessFrame = std::numeric_limits<FrameId>::max();
+  static constexpr FrameId MeaninglessFrame{
+      std::numeric_limits<std::size_t>::max()};
 
   // for IO
   GenericValueTrack() {}
@@ -688,15 +669,6 @@ class GenericTrackedStatusVector : public std::vector<DERIVEDSTATUS> {
   }
 };
 
-/**
- * @brief Map of key to an estimate containting a reference frame
- *
- * @tparam Key
- * @tparam Estimate
- */
-template <typename Key, typename Estimate>
-using EstimateMap = gtsam::FastMap<Key, ReferenceFrameValue<Estimate>>;
-
 /// @brief Map of key to a MotionReferenceFrame. Used specifically for motions.
 /// @tparam Key
 /// @tparam Estimate
@@ -710,135 +682,6 @@ using MotionEstimateMap = MotionReferenceEstimateMap<ObjectId, Motion3>;
 /// @brief Alias of a MotionReferenceFrame using Motion3 (Pose3)
 using Motion3ReferenceFrame = MotionReferenceFrame<Motion3>;
 
-/// @brief Map of object id's to gtsam::Pose3
-using PoseEstimateMap = gtsam::FastMap<ObjectId, gtsam::Pose3>;
-
-// TODO: outer layer should be a unorderd map!
-// TODO: should be more generic than encoding a FrameId!
-template <typename VALUE, typename KEY>
-class GenericObjectCentricMap
-    : public gtsam::FastMap<ObjectId, gtsam::FastMap<KEY, VALUE>> {
- public:
-  using Base = gtsam::FastMap<ObjectId, gtsam::FastMap<KEY, VALUE>>;
-  using NestedBase = gtsam::FastMap<KEY, VALUE>;
-
-  using This = GenericObjectCentricMap<VALUE, KEY>;
-  using Value = VALUE;
-  using Key = KEY;
-
-  using Base::at;
-  using Base::Base;  // all the stl map stuff
-  using Base::exists;
-  using Base::insert2;
-
-  /** Conversion to a gtsam::FastMap container */
-  operator Base() const { return Base(this->begin(), this->end()); }
-
-  operator typename Base::Base() const {
-    return typename Base::Base(this->begin(), this->end());
-  }
-
-  /**
-   * @brief Handy insert function allowing direct insertion to the nested map
-   * structure.
-   *
-   * @param object_id
-   * @param key
-   * @param value
-   * @return true
-   * @return false
-   */
-  bool insert22(ObjectId object_id, Key key, const Value& value) {
-    if (!this->exists(object_id)) {
-      this->insert2(object_id, NestedBase{});
-    }
-
-    NestedBase& frame_map = this->at(object_id);
-    return frame_map.insert2(key, value);
-  }
-
-  bool exists(ObjectId object_id, Key key) const {
-    static size_t out_of_range_flag;
-    return existsImpl(object_id, key, out_of_range_flag);
-  }
-
-  const Value& at(ObjectId object_id, Key key) const {
-    return atImpl<const This, const Value&>(this, object_id, key);
-  }
-
-  Value& at(ObjectId object_id, Key key) {
-    return atImpl<This, Value&>(const_cast<This*>(this), object_id, key);
-  }
-
-  // wont update key if exists?
-  This& operator+=(const This& rhs) {
-    for (const auto& [key, value] : rhs) {
-      this->operator[](key).insert(value.begin(), value.end());
-    }
-    return *this;
-  }
-
-  ObjectIds gatherInvolvedObjects() const {
-    ObjectIds object_ids;
-    object_ids.reserve(this->size());
-    for (const auto& [object_id, _] : *this) {
-      object_ids.emplace_back(object_id);
-    }
-    return object_ids;
-  }
-
- private:
-  template <typename Container, typename Return>
-  static Return atImpl(Container* container, ObjectId object_id, Key key) {
-    size_t out_of_range_flag;
-    const bool result =
-        container->existsImpl(object_id, key, out_of_range_flag);
-    if (result) {
-      CHECK_EQ(out_of_range_flag, 2u);
-      return container->at(object_id).at(key);
-    } else {
-      std::stringstream ss;
-      ss << "Index out of range: "
-         << ((out_of_range_flag == 0) ? " object id " : " frame id")
-         << " missing. Full query - (object id " << object_id << ", frame id "
-         << key << ").";
-      throw std::out_of_range(ss.str());
-    }
-  }
-
-  /**
-   * @brief Helper function to determine if the query exists.
-   * Operates like a regular exists function but also sets out_of_range_flag
-   * to indicate which query (object_id or frame_id) is out of range:
-   * out_of_range_flag = 0, object_id out of range
-   * out_of_range_flag = 1, frame_id out of range
-   * out_of_range_flag = 2 both queries exist and the function should return
-   * true
-   *
-   * @param object_id
-   * @param key
-   * @param out_of_range_flag
-   * @return true
-   * @return false
-   */
-  bool existsImpl(ObjectId object_id, Key key,
-                  size_t& out_of_range_flag) const {
-    if (!this->exists(object_id)) {
-      out_of_range_flag = 0;
-      return false;
-    }
-
-    const auto& frame_map = this->at(object_id);
-    if (!frame_map.exists(key)) {
-      out_of_range_flag = 1;
-      return false;
-    } else {
-      out_of_range_flag = 2;
-      return true;
-    }
-  }
-};
-
 /**
  * @brief Generic mapping of Object Id to FrameId to VALUE within a nested
  * gtsam::FastMap structure. This is a common datastrcture used to
@@ -848,79 +691,6 @@ class GenericObjectCentricMap
  *
  * @tparam VALUE Value type to be stored
  */
-template <typename VALUE>
-class TemporalObjectCentricMap
-    : public GenericObjectCentricMap<VALUE, FrameId> {
- public:
-  using Base = GenericObjectCentricMap<VALUE, FrameId>;
-  using NestedBase = typename Base::NestedBase;
-  using EstimateMap = gtsam::FastMap<ObjectId, VALUE>;
-
-  using This = TemporalObjectCentricMap<VALUE>;
-  using Value = VALUE;
-
-  /** Conversion to a gtsam::FastMap container */
-  operator Base() const { return Base(this->begin(), this->end()); }
-
-  operator typename Base::Base() const {
-    return typename Base::Base(this->begin(), this->end());
-  }
-
-  // construct from an estimate map
-  bool insert2(FrameId frame_id, const EstimateMap& estimate_map) {
-    bool result = true;
-    for (const auto& [object_id, estimate_value] : estimate_map) {
-      result &= this->insert22(object_id, frame_id, estimate_value);
-    }
-    return result;
-  }
-
-  /**
-   * @brief Collect all objects that appear in the query frame, as well as their
-   * value.
-   *
-   * @param frame_id FrameId
-   * @return gtsam::FastMap<ObjectId, Value>
-   */
-  gtsam::FastMap<ObjectId, Value> collectByFrame(FrameId frame_id) const {
-    return this->toEstimateMap(frame_id);
-  }
-
-  EstimateMap toEstimateMap(FrameId frame_id) const {
-    EstimateMap object_map;
-    for (const auto& [object_id, frame_map] : *this) {
-      if (frame_map.exists(frame_id)) {
-        object_map.insert2(object_id, frame_map.at(frame_id));
-      }
-    }
-    return object_map;
-  }
-
-  // maybe slow!!
-  // TODO: maybe remove and cache frames somewhere else if necessary!!!
-  FrameIds getInvovledFrameIds() const {
-    FrameIds frame_ids;
-    for (const auto& [_, frame_map] : *this) {
-      for (const auto& [frame_id, _] : frame_map) {
-        frame_ids.push_back(frame_id);
-      }
-    }
-    return frame_ids;
-  }
-};
-
-/// @brief Map of object poses per object per frame
-using ObjectPoseMap = TemporalObjectCentricMap<gtsam::Pose3>;
-/// @brief Map of object motions per object per frame
-using ObjectMotionMap = TemporalObjectCentricMap<Motion3ReferenceFrame>;
-
-// Optional string that can be modified directly (similar to old-stype
-// boost::optional) to access the mutable reference the internal string must be
-// accessed with get()
-//  e.g. optional->get() = "updated string value";
-// This is to overcome the fact that the stdlib does not support
-// std::optional<T&> directly
-using OptionalString = std::optional<std::reference_wrapper<std::string>>;
 
 // template <typename T>
 // std::string to_string(const T& t) {
@@ -945,11 +715,12 @@ inline std::string container_to_string(const Container& container,
 
 inline std::string info_string(FrameId frame_id, const ObjectIds& object_ids) {
   return "j={" + container_to_string(object_ids) +
-         "}, k=" + std::to_string(frame_id);
+         "}, k=" + dyno::to_string(frame_id);
 }
 
 inline std::string info_string(FrameId frame_id, ObjectId object_id) {
-  return "j= " + std::to_string(object_id) + ", k=" + std::to_string(frame_id);
+  return "j= " + dyno::to_string(object_id) +
+         ", k=" + dyno::to_string(frame_id);
 }
 
 // template<typename T>

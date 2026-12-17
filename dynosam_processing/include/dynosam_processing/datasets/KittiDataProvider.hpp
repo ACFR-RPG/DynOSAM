@@ -162,16 +162,16 @@ class KittiObjectPoseFolder : public dyno::DataFolder<GroundTruthInputPacket> {
            "timestamps from it since they are preloaded!!";
     const size_t n_times = timestamp_loader_->size();
     CHECK(n_times > 0u);
-    object_ids_vector_.resize(
+    object_pose_indices_per_frame_.resize(
         n_times);  // only load up to the number of timestamps given
     for (size_t i = 0; i < object_poses_.size(); i++) {
       const ObjectPoseGT& obect_pose_gt = object_poses_[i];
-      size_t frame_id = obect_pose_gt.frame_id_;
-      if (frame_id >= object_ids_vector_.size()) {
+      const size_t frame_id = static_cast<size_t>(obect_pose_gt.frame_id_);
+      if (frame_id >= object_pose_indices_per_frame_.size()) {
         break;
       }
 
-      object_ids_vector_[frame_id].push_back(i);
+      object_pose_indices_per_frame_[frame_id].push_back(i);
     }
   }
 
@@ -188,27 +188,28 @@ class KittiObjectPoseFolder : public dyno::DataFolder<GroundTruthInputPacket> {
     const Timestamp timestamp = timestamp_loader_->getItem(idx);
 
     // use cahce to avoid calculating every time
-    if (gt_packets_.exists(idx)) {
-      return gt_packets_.at(idx);
+    if (gt_packets_.exists(FrameId(idx))) {
+      return gt_packets_.at(FrameId(idx));
     }
 
     //  frame_id < nTimes - 1??
     GroundTruthInputPacket gt_packet;
     gt_packet.timestamp_ = timestamp;
-    gt_packet.frame_id_ = idx;
+    gt_packet.frame_id_ = FrameId(idx);
     // add ground truths for this fid
-    for (size_t i = 0; i < object_ids_vector_[idx].size(); i++) {
-      ObjectPoseGT object_pose_gt = object_poses_[object_ids_vector_[idx][i]];
+    for (size_t i = 0; i < object_pose_indices_per_frame_[idx].size(); i++) {
+      ObjectPoseGT object_pose_gt =
+          object_poses_[object_pose_indices_per_frame_[idx][i]];
       object_pose_gt.L_world_ = camera_pose * object_pose_gt.L_camera_;
       gt_packet.object_poses_.push_back(object_pose_gt);
       // sanity check
       CHECK_EQ(gt_packet.object_poses_[i].frame_id_, idx);
     }
     gt_packet.X_world_ = camera_pose;
-    gt_packets_.insert({idx, gt_packet});
+    gt_packets_.insert({FrameId(idx), gt_packet});
 
     // must return the actual stored one
-    return gt_packets_.at(idx);
+    return gt_packets_.at(FrameId(idx));
   }
 
   ObjectPoseGT constructObjectPoseGT(
@@ -219,8 +220,9 @@ class KittiObjectPoseFolder : public dyno::DataFolder<GroundTruthInputPacket> {
     // B1-4 is 2D bounding box of object in the image, used for visualization.
     CHECK(obj_pose_gt.size() == 10);
     ObjectPoseGT object_pose;
-    object_pose.frame_id_ = obj_pose_gt[0];
-    object_pose.object_id_ = obj_pose_gt[1];
+    // ids are stored as numbers in the file (read as double)
+    object_pose.frame_id_ = FrameId(static_cast<size_t>(obj_pose_gt[0]));
+    object_pose.object_id_ = ObjectId(static_cast<int>(obj_pose_gt[1]));
 
     double b1 = obj_pose_gt[2];
     double b2 = obj_pose_gt[3];
@@ -297,7 +299,8 @@ class KittiObjectPoseFolder : public dyno::DataFolder<GroundTruthInputPacket> {
  private:
   TimestampFile::Ptr timestamp_loader_;
   KittiCameraPoseFolder::Ptr camera_pose_loader_;
-  std::vector<ObjectIds> object_ids_vector_;
+  //! Per frame: indices into object_poses_ of the objects seen at that frame
+  std::vector<std::vector<size_t>> object_pose_indices_per_frame_;
   std::vector<ObjectPoseGT> object_poses_;
   gtsam::FastMap<FrameId, GroundTruthInputPacket> gt_packets_;
 
@@ -448,7 +451,7 @@ class KittiDataLoader : public DatasetReader<cv::Mat, cv::Mat, gtsam::Pose3,
       if (ground_truth_packet_callback_)
         ground_truth_packet_callback_(gt_object_pose_gt);
 
-      ImageContainer image_container(frame_id, timestamp);
+      ImageContainer image_container(FrameId(frame_id), timestamp);
       image_container.rgb(rgb)
           .depth(depth)
           .opticalFlow(optical_flow)

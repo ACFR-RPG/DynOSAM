@@ -68,16 +68,6 @@ namespace dyno {
 
 namespace fs = std::filesystem;
 
-fs::path ensurePcdExtension(const std::string& input) {
-  fs::path p(input);
-
-  if (p.extension() != ".pcd") {
-    p.replace_extension(".pcd");
-  }
-
-  return p;
-}
-
 void point3ToCloud(const gtsam::Point3Vector& points,
                    pcl::PointCloud<pcl::PointXYZ>& cloud_out) {
   cloud_out.reserve(points.size());
@@ -115,15 +105,6 @@ void statisticalOutlierRemoval(const gtsam::Point3Vector& points,
   }
 }
 
-void saveAsPointCloud(const StatusLandmarkVector& landmarks,
-                      const std::string& filepath) {
-  pcl::PointCloud<pcl::PointXYZRGB> object_map_cloud;
-  convert(landmarks, object_map_cloud);
-
-  std::string file_path_pcd = ensurePcdExtension(filepath);
-  pcl::io::savePCDFileASCII(file_path_pcd, object_map_cloud);
-}
-
 ObjectBBX findAABBFromCloud(
     const pcl::PointCloud<pcl::PointXYZRGB>::Ptr obj_cloud_ptr) {
   pcl::PointCloud<pcl::PointXYZRGB> filtered_cloud;
@@ -154,37 +135,6 @@ ObjectBBX findAABBFromCloud(
                                       static_cast<double>(max_point_AABB.z));
 
   return aabb;
-}
-
-CloudPerObject groupObjectCloud(
-    const StatusLandmarkVector& landmarks,
-    std::function<Color(ObjectId)> colour_generator,
-    std::function<void(const pcl::PointXYZRGB&, ObjectId)> point_cb) {
-  CHECK(colour_generator);
-  CloudPerObject clouds_per_obj;
-
-  for (const auto& status_estimate : landmarks) {
-    Landmark lmk_world = status_estimate.value();
-    const ObjectId object_id = status_estimate.objectId();
-
-    // TODO: use convert in header!!
-    pcl::PointXYZRGB pt;
-    if (status_estimate.isStatic()) {
-      // publish static lmk's as white
-      pt = pcl::PointXYZRGB(lmk_world(0), lmk_world(1), lmk_world(2), 0, 0, 0);
-    } else {
-      // NOTE(jesse): colour generator not ysed?
-      const cv::Scalar colour = Color::uniqueId(object_id);
-      pt = pcl::PointXYZRGB(lmk_world(0), lmk_world(1), lmk_world(2), colour(0),
-                            colour(1), colour(2));
-    }
-
-    if (point_cb) point_cb(pt, object_id);
-
-    clouds_per_obj[object_id].push_back(pt);
-  }
-
-  return clouds_per_obj;
 }
 
 }  // namespace dyno

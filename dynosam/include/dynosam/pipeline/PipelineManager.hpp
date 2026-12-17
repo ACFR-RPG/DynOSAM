@@ -32,6 +32,7 @@
 
 #include "dynosam/backend/BackendModuleFactory.hpp"
 // TODO : try and delete
+#include "dynosam/common/DynoState.hpp"
 #include "dynosam/frontend/VIFrontend.hpp"
 #include "dynosam/pipeline/PipelineParams.hpp"
 #include "dynosam/visualizer/VisualizerPipelines.hpp"

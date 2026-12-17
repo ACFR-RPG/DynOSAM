@@ -33,6 +33,7 @@
 #include <nlohmann/json.hpp>
 #include <opencv4/opencv2/core.hpp>
 
+#include "dynosam/common/Types.hpp"
 #include "dynosam_common/Types.hpp"
 
 namespace dyno {

@@ -97,7 +97,7 @@ cv::Mat SegMaskFolder::getItem(size_t idx) {
 
 std::string TimestampFile::getFolderName() const { return "times.txt"; }
 
-double TimestampFile::getItem(size_t idx) { return times.at(idx); }
+Timestamp TimestampFile::getItem(size_t idx) { return times.at(idx); }
 
 void TimestampFile::onPathInit() {
   std::ifstream times_stream((std::string)getAbsolutePath(), std::ios::in);
@@ -108,9 +108,10 @@ void TimestampFile::onPathInit() {
     if (!s.empty()) {
       std::stringstream ss;
       ss << s;
+      // times.txt holds seconds as text
       double t;
       ss >> t;
-      times.push_back(t);
+      times.push_back(Timestamp::fromSeconds(t));
     }
   }
   times_stream.close();

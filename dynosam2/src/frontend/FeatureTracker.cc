@@ -291,7 +291,7 @@ FeatureTracker::ObjectDetectionImpl::detectionViaObjectMask(
     const auto object_id = object_ids[i];
 
     TrackedObjectDetection detection_result;
-    detection_result.mask = object_masks == object_id;
+    detection_result.mask = object_masks == static_cast<int>(object_id);
     detection_result.bounding_box = bounding_boxes[i];
     detection_result.confidence = 1.0;
     detection_result.object_id = object_id;

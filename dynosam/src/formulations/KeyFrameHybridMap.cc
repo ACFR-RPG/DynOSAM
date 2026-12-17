@@ -1,5 +1,7 @@
 #include "dynosam/formulations/KeyFrameHybridMap.hpp"
 
+#include "dynosam/common/SensorModels.hpp"
+
 namespace dyno {
 
 void LandmarkKFNode::add(SharedFrame frame_node,
@@ -75,7 +77,7 @@ void FrameKFNode::updateLandmarksWithKF(const Base::Landmarks& lmks) {
 
 std::optional<FrameId> SharedModuleStates::getLatestOptimizedFrame() const {
   // shortcut to the camera (j=0)
-  return getLatestOptimizedFrame(0);
+  return getLatestOptimizedFrame(ObjectId(0));
 }
 std::optional<FrameId> SharedModuleStates::getLatestOptimizedFrame(
     ObjectId object_id) const {

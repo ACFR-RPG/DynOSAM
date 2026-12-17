@@ -131,32 +131,45 @@ inline gtsam::Key L(unsigned char label, std::uint64_t j) {
   return gtsam::LabeledSymbol(kObjectPoseSymbolChar, label, j);
 }
 
+/// @brief gtsam::Symbol from a character and a strong id (FrameId,
+/// TrackletId, ...): the key index is the id's number.
+/// Object keys do not use this: they encode the object id j in the label
+/// character (ObjectMotionSymbol, ObjectPoseSymbol)
+template <typename Tag, typename T>
+inline gtsam::Symbol IdSymbol(unsigned char c, NamedId<Tag, T> id) {
+  return gtsam::Symbol(c, static_cast<std::uint64_t>(id));
+}
+
 inline gtsam::Symbol CameraPoseSymbol(FrameId frame_id) {
-  return gtsam::Symbol(kPoseSymbolChar, frame_id);
+  return IdSymbol(kPoseSymbolChar, frame_id);
 }
 inline gtsam::Symbol StaticLandmarkSymbol(TrackletId tracklet_id) {
-  return gtsam::Symbol(kStaticLandmarkSymbolChar, tracklet_id);
+  return IdSymbol(kStaticLandmarkSymbolChar, tracklet_id);
 }
 inline DynamicPointSymbol DynamicLandmarkSymbol(FrameId frame_id,
                                                 TrackletId tracklet_id) {
   return DynamicPointSymbol(kDynamicLandmarkSymbolChar, tracklet_id, frame_id);
 }
 inline gtsam::Key ObjectMotionSymbol(ObjectId object_label, FrameId frame_id) {
-  unsigned char label = object_label + '0';
+  // the object id is encoded as the label character ('0' + j)
+  const unsigned char label =
+      static_cast<unsigned char>(static_cast<int>(object_label) + '0');
   return H(label, static_cast<std::uint64_t>(frame_id));
 }
 
 inline gtsam::Key ObjectPoseSymbol(ObjectId object_label, FrameId frame_id) {
-  unsigned char label = object_label + '0';
+  // the object id is encoded as the label character ('0' + j)
+  const unsigned char label =
+      static_cast<unsigned char>(static_cast<int>(object_label) + '0');
   return L(label, static_cast<std::uint64_t>(frame_id));
 }
 
 inline gtsam::Key ImuBiasSymbol(FrameId frame_id) {
-  return gtsam::Symbol(kImuBiasSymbolChar, frame_id);
+  return IdSymbol(kImuBiasSymbolChar, frame_id);
 }
 
 inline gtsam::Key CameraVelocitySymbol(FrameId frame_id) {
-  return gtsam::Symbol(kVelocitySymbolChar, frame_id);
+  return IdSymbol(kVelocitySymbolChar, frame_id);
 }
 
 /**

@@ -1,6 +1,10 @@
 from dynosam_utils.evaluation.runner import run
 
 output_path = "/root/results/Dynosam2/"
+# Evaluation after each run (run_analysis), written to output_path/name:
+#   "html": metrics.json + interactive report.html
+#   "pdf":  the original PDF plots/tables (needs LaTeX for the tables)
+ANALYSIS_FORMAT = "html"
 
 kitti_dataset = 0
 virtual_kitti_dataset = 1
@@ -16,13 +20,15 @@ def run_sequnce(path, name, data_loader_num, *args, **kwargs):
         "dataset_path": path,
         "output_path": output_path,
         "name": name,
-        "run_pipeline": True,
-        "run_analysis": False,
+        "run_pipeline": kwargs.get("run_pipeline", True),
+        "run_analysis": kwargs.get("run_analysis", True),
+        "analysis_format": kwargs.get("analysis_format", ANALYSIS_FORMAT),
     }
 
     additional_args = [
         "--data_provider_type={}".format(data_loader_num),
-        "--v=30"
+        "--v=30",
+        "--log_trajectories=true"
     ]
 
 

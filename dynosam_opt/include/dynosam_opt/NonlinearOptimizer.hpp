@@ -71,16 +71,17 @@ class IterationCallback {
 class TimeBudgetOptimizationCallback : public IterationCallback {
  public:
   DYNO_POINTER_TYPEDEFS(TimeBudgetOptimizationCallback)
-  TimeBudgetOptimizationCallback(Timestamp time_limit, int minimum_iterations);
+  /// @param time_limit seconds (compared with the solver's *_in_seconds)
+  TimeBudgetOptimizationCallback(double time_limit, int minimum_iterations);
 
   CallbackReturnType operator()(const IterationSummary& summary) override;
 
-  void setTimeLimit(Timestamp time_limit);
+  void setTimeLimit(double time_limit);
   void setMinimumIterations(int minimum_iterations);
 
  private:
   //! Limit in seconds
-  Timestamp time_limit_;
+  double time_limit_;
   int minimum_iterations_;
 };
 

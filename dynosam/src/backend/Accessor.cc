@@ -3,6 +3,8 @@
 #include <glog/logging.h>
 #include <pcl/common/centroid.h>
 
+#include "dynosam/common/PointCloudProcess.hpp"
+#include "dynosam/common/SensorModels.hpp"
 #include "dynosam_core/PointCloudProcess.hpp"
 
 namespace dyno {

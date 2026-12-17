@@ -2,6 +2,8 @@
 
 #include <gtsam/nonlinear/NonlinearFactor.h>
 
+#include <algorithm>
+
 #include "dynosam2/common/Types.hpp"
 #include "dynosam2/frontend/Frame.hpp"
 #include "dynosam_common/SensorModels.hpp"
@@ -213,9 +215,6 @@ class BaGraph {
   void addMeasurements(Frame::Ptr frame,
                        const std::vector<dyno::TrackletId>& ids);
 
-  bool computeCovisibilities();
-  int covisibilities(dyno::FrameId frame_i, dyno::FrameId frame_j) const;
-
  protected:
   inline Frame::Ptr getFrame(dyno::TemporalObjectId id) const {
     auto it = frames_.find(id);
@@ -233,7 +232,6 @@ class BaGraph {
 
   inline void addStereoMeasurements(
       const dyno::StereoMeasurementStatusVector& measurements) {
-    covisibilities_computed_ = false;
     observations_->updateObservations(measurements);
   }
 
@@ -248,42 +246,6 @@ class BaGraph {
                                    frame->getObjectId(), ReferenceFrame::LOCAL);
   }
 
-  // TODO:
-  //   inline StereoMeasurementCovariance computeStereoCovariance(
-  //     double depth,
-  //     double focal_length,
-  //     double baseline,
-  //     double keypoint_sigma,
-  //     double depth_sigma)
-  // {
-  //     // Input uncertainty: [u_left, v_left, depth].
-  //     Eigen::Matrix3d input_covariance =
-  //         Eigen::Matrix3d::Zero();
-
-  //     input_covariance(0, 0) = keypoint_sigma * keypoint_sigma;
-  //     input_covariance(1, 1) = keypoint_sigma * keypoint_sigma;
-  //     input_covariance(2, 2) = depth_sigma * depth_sigma;
-
-  //     // Jacobian of [u_left, v_left, u_right] w.r.t.
-  //     // [u_left, v_left, depth].
-  //     Eigen::Matrix3d J = Eigen::Matrix3d::Zero();
-
-  //     J(0, 0) = 1.0;
-  //     J(1, 1) = 1.0;
-
-  //     J(2, 0) = 1.0;
-  //     J(2, 2) = focal_length * baseline / (depth * depth);
-
-  //     // Propagate covariance.
-  //     StereoMeasurementCovariance result;
-  //     result.covariance = J * input_covariance * J.transpose();
-
-  //     return result;
-  // }
-  // const double depth_sigma = min_depth_sigma + depth_uncertainty_scale *
-  // depth; const double min_depth_sigma = 0.01;          // 1 cm const double
-  // depth_uncertainty_scale = 0.01;  // 1% of depth
-
  protected:
   dyno::Camera::Ptr camera_;
   dyno::StereoCalibPtr K_stereo_;
@@ -291,8 +253,6 @@ class BaGraph {
   //! Not all keypoint observations, these are stored in Frame::Ptr
   StereoBaMap::Ptr observations_;
 
-  bool covisibilities_computed_{false};
-  Covisibilities covisibilities_;
   std::set<dyno::FrameId> visible_frames_;
 
   //! Measurement model used when constructing measurements
@@ -376,7 +336,64 @@ struct BaGraphStates : public BaGraph,
   inline const LandmarkMap& asLandmarkMap() const {
     return static_cast<const LandmarkMap&>(*this);
   }
+
+  /**
+   * @brief Tracklets with a BA measurement at frame_id that are also
+   * initialised in the map, sorted ascending.
+   *
+   * Reads the frame node's landmark set rather than scanning every landmark,
+   * so the cost depends only on the observations at this frame (not on the
+   * size of the map).
+   *
+   * @param frame_id
+   * @param object_id background_label for static landmarks, otherwise the
+   * object whose landmarks are requested
+   * @return dyno::TrackletIds
+   */
+  dyno::TrackletIds observedMapTracklets(dyno::FrameId frame_id,
+                                         dyno::ObjectId object_id) const;
 };
+
+template <typename STATE>
+dyno::TrackletIds BaGraphStates<STATE>::observedMapTracklets(
+    dyno::FrameId frame_id, dyno::ObjectId object_id) const {
+  dyno::TrackletIds observed;
+  if (!BaGraph::observations_->frameExists(frame_id)) {
+    return observed;
+  }
+
+  const auto& frame_node = *BaGraph::observations_->getFrame(frame_id);
+  const auto& landmarks = object_id == dyno::background_label
+                              ? frame_node.staticLandmarks()
+                              : frame_node.dynamicLandmarks(object_id);
+
+  // keep only landmarks that have been initialised in the map
+  observed.reserve(landmarks.size());
+  for (const auto& lmk_node : landmarks) {
+    const dyno::TrackletId tracklet_id = lmk_node->trackletId();
+    if (this->landmarkExists(tracklet_id)) {
+      observed.push_back(tracklet_id);
+    }
+  }
+  std::sort(observed.begin(), observed.end());
+  return observed;
+}
+
+/**
+ * @brief Landmarks shared between each pair of frames in an optimisation
+ * window.
+ *
+ * @param frames Window frames, ascending and unique.
+ * @param observed_by_frame For each window frame, its observed map tracklets,
+ * sorted ascending (see BaGraphStates::observedMapTracklets).
+ * @return BaGraph::Covisibilities Shared tracklets keyed [later][earlier]. A
+ * pair is present only if the two frames share at least one tracklet (no
+ * self-edges).
+ */
+BaGraph::Covisibilities computeWindowCovisibilities(
+    const std::vector<dyno::FrameId>& frames,
+    const dyno::FastUnorderedMap<dyno::FrameId, dyno::TrackletIds>&
+        observed_by_frame);
 
 template <typename STATE>
 bool BaGraphStates<STATE>::mergeLandmark(dyno::TrackletId from_id,

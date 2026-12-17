@@ -17,6 +17,11 @@
 
 namespace dyno {
 
+/// @brief Buffer length that keeps every value (no time-based pruning). The
+/// only non-positive length a buffer accepts; any other length must be
+/// positive (the constructor throws otherwise).
+inline constexpr Timestamp kInfiniteBufferLength{std::chrono::seconds(-1)};
+
 template <typename ValueType,
           typename AllocatorType =
               std::allocator<std::pair<const Timestamp, ValueType> > >
@@ -27,13 +32,13 @@ class ThreadsafeTemporalBuffer {
   using This = ThreadsafeTemporalBuffer<ValueType, AllocatorType>;
   using Type = ValueType;
 
-  // Create buffer of infinite length (buffer_length_seconds = -1)
+  // Create buffer of infinite length (kInfiniteBufferLength)
   ThreadsafeTemporalBuffer();
 
-  // Buffer length in nanoseconds defines after which time old entries get
-  // dropped. (buffer_length_seonds == -1: infinite length.). Tested with
-  // doubles
-  explicit ThreadsafeTemporalBuffer(Timestamp buffer_length_seonds);
+  // Values older than buffer_length (relative to the newest value) are
+  // dropped. buffer_length is kInfiniteBufferLength (keep everything) or
+  // positive; anything else throws std::invalid_argument
+  explicit ThreadsafeTemporalBuffer(Timestamp buffer_length);
 
   ThreadsafeTemporalBuffer(const ThreadsafeTemporalBuffer& other);
 

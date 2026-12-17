@@ -5,6 +5,7 @@
 #include "dynosam/backend/BackendDefinitions.hpp"
 #include "dynosam/backend/BackendModule.hpp"
 #include "dynosam/backend/Formulation.hpp"
+#include "dynosam/common/DynoState.hpp"
 #include "dynosam/formulations/KeyFrameHybridEstimator.hpp"
 #include "dynosam_opt/IncrementalOptimization.hpp"
 

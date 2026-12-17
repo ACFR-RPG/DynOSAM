@@ -31,6 +31,7 @@
 #pragma once
 
 #include "dynosam/backend/Accessor.hpp"
+#include "dynosam/common/SensorModels.hpp"
 #include "dynosam/formulations/VIOFormulation.hpp"
 #include "dynosam_opt/Map.hpp"
 

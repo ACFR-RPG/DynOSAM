@@ -15,6 +15,7 @@
  <depend>dynosam_sensors</depend>
  <depend>dynosam_cv</depend>
  <depend>dynosam_core</depend>
+ <depend>yaml-cpp</depend>
 
   <export>
     <build_type>ament_cmake</build_type>

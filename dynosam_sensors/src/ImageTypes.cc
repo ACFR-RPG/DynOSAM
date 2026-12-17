@@ -336,7 +336,8 @@ void ImageType::SemanticMask::validate(const cv::Mat& input) {
 cv::Mat ImageType::SemanticMask::toRGB(
     const ImageWrapper<SemanticMask>& image) {
   const cv::Mat& semantic_mask = image;
-  return utils::labelMaskToRGB(semantic_mask, background_label);
+  return utils::labelMaskToRGB(semantic_mask,
+                               static_cast<int>(background_label));
 }
 
 void ImageType::MotionMask::validate(const cv::Mat& input) {
@@ -345,7 +346,7 @@ void ImageType::MotionMask::validate(const cv::Mat& input) {
 
 cv::Mat ImageType::MotionMask::toRGB(const ImageWrapper<MotionMask>& image) {
   const cv::Mat motion_mask = image.clone();
-  return utils::labelMaskToRGB(motion_mask, background_label);
+  return utils::labelMaskToRGB(motion_mask, static_cast<int>(background_label));
 }
 
 void ImageType::ClassSegmentation::validate(const cv::Mat& input) {

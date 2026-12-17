@@ -30,6 +30,9 @@
 
 #include "dynosam/backend/ParallelObjectISAM.hpp"
 
+#include "dynosam/common/PointCloudProcess.hpp"
+#include "dynosam/common/SensorModels.hpp"
+#include "dynosam/common/Types.hpp"
 #include "dynosam_common/utils/TimingStats.hpp"
 #include "dynosam_core/PointCloudProcess.hpp"
 #include "dynosam_opt/FactorGraphTools.hpp"
@@ -51,7 +54,7 @@ ParallelObjectISAM::ParallelObjectISAM(
   smoother_ = std::make_shared<gtsam::ISAM2>(params_.isam);
 
   FormulationParams formulation_params = params_.formulation;
-  formulation_params.updater_suffix = "object_" + std::to_string(object_id);
+  formulation_params.updater_suffix = "object_" + dyno::to_string(object_id);
   // HACK for now so that we get object motions at every frame!!!?
   formulation_params.min_dynamic_observations = 2u;
 
@@ -319,8 +322,8 @@ void ParallelObjectISAM::updateStates() {
           accessor_->getLocalDynamicLandmarkEstimates(object_id_);
 
       std::string path = dyno::getOutputFilePath(
-          "object_map_k" + std::to_string(result_.frame_id) + "_j" +
-          std::to_string(object_id_) + ".pcd");
+          "object_map_k" + dyno::to_string(result_.frame_id) + "_j" +
+          dyno::to_string(object_id_) + ".pcd");
       VLOG(10) << "Writing object map of size " << object_map.size() << " - "
                << path;
       saveAsPointCloud(object_map, path);

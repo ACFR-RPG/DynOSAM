@@ -32,6 +32,7 @@
 
 #include <glog/logging.h>
 
+#include "dynosam/common/Types.hpp"
 #include "dynosam_common/Exceptions.hpp"
 
 namespace dyno {
@@ -232,12 +233,12 @@ bool Feature::stereoPoint(gtsam::StereoPoint2& stereo) const {
 FeatureContainer::FeatureContainer()
     : feature_map_(),
       object_feature_map_(),
-      empty_object_feature_view_(0, this) {}
+      empty_object_feature_view_(ObjectId(0), this) {}
 
 FeatureContainer::FeatureContainer(const FeatureContainer& other)
     : feature_map_(other.feature_map_),
       object_feature_map_(other.object_feature_map_),
-      empty_object_feature_view_(0, this) {
+      empty_object_feature_view_(ObjectId(0), this) {
   rebindObjectFeatureViews();
 }
 
@@ -253,7 +254,7 @@ FeatureContainer& FeatureContainer::operator=(const FeatureContainer& other) {
 FeatureContainer::FeatureContainer(FeatureContainer&& other) noexcept
     : feature_map_(std::move(other.feature_map_)),
       object_feature_map_(std::move(other.object_feature_map_)),
-      empty_object_feature_view_(0, this) {
+      empty_object_feature_view_(ObjectId(0), this) {
   rebindObjectFeatureViews();
 }
 
@@ -300,7 +301,7 @@ void FeatureContainer::add(Feature::Ptr feature) {
 void FeatureContainer::remove(TrackletId tracklet_id) {
   if (!exists(tracklet_id)) {
     throw std::runtime_error("Cannot remove feature with tracklet id " +
-                             std::to_string(tracklet_id) +
+                             dyno::to_string(tracklet_id) +
                              " as feature does not exist!");
   }
 
@@ -399,7 +400,7 @@ const FeatureContainer::ObjectFeatureView& FeatureContainer::featuresByObject(
   checkAndThrow(
       hasObject(object_id),
       "FeatureContainer::featuresByObject error: no features with object " +
-          std::to_string(object_id));
+          dyno::to_string(object_id));
   return object_feature_map_.at(object_id);
 }
 
@@ -408,7 +409,7 @@ FeatureContainer::ObjectFeatureView& FeatureContainer::featuresByObject(
   checkAndThrow(
       hasObject(object_id),
       "FeatureContainer::featuresByObject error: no features with object " +
-          std::to_string(object_id));
+          dyno::to_string(object_id));
   return object_feature_map_.at(object_id);
 }
 

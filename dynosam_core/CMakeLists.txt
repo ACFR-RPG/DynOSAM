@@ -34,7 +34,7 @@ add_library(${PROJECT_NAME} SHARED
     src/GroundTruthPacket.cc
     src/DynamicObjects.cc
     src/PointCloudProcess.cc
-    src/DynoState.cc
+    src/TrackingState.cc
     src/EstimationLogger.cc
 )
 

@@ -30,6 +30,9 @@
 
 #include "dynosam/frontend/VisionImuOutputPacket.hpp"
 
+#include "dynosam/common/SensorModels.hpp"
+#include "dynosam/common/Types.hpp"
+
 namespace dyno {
 
 Timestamp VisionImuPacket::timestamp() const { return timestamp_; }

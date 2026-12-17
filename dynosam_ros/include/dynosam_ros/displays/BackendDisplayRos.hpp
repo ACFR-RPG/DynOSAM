@@ -31,6 +31,7 @@
 
 #include <dynosam/visualizer/VisualizerPipelines.hpp>
 
+#include "dynosam/common/DynoState.hpp"
 #include "dynosam_ros/displays/DSDCommonRos.hpp"
 #include "dynosam_ros/displays/DisplaysCommon.hpp"
 #include "rclcpp/node.hpp"

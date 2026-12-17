@@ -37,7 +37,7 @@ using namespace dyno;
 #include <gtest/gtest.h>
 
 TEST(DynamicObjectSymbol, testReconstructMotionInfo) {
-  gtsam::Key motion_key = ObjectMotionSymbol(12, 10);
+  gtsam::Key motion_key = ObjectMotionSymbol(ObjectId(12), FrameId(10));
 
   ObjectId recovered_object_id;
   FrameId recovered_frame_id;
@@ -49,7 +49,7 @@ TEST(DynamicObjectSymbol, testReconstructMotionInfo) {
 }
 
 TEST(DynamicObjectSymbol, testReconstrucPoseInfo) {
-  gtsam::Key pose_key = ObjectPoseSymbol(12, 12);
+  gtsam::Key pose_key = ObjectPoseSymbol(ObjectId(12), FrameId(12));
 
   ObjectId recovered_object_id;
   FrameId recovered_frame_id;
@@ -62,7 +62,7 @@ TEST(DynamicObjectSymbol, testReconstrucPoseInfo) {
 
 TEST(DynamicObjectSymbol, testReconstructMotionInfoFromOtherSymbol) {
   {
-    gtsam::Key motion_key = CameraPoseSymbol(10);
+    gtsam::Key motion_key = CameraPoseSymbol(FrameId(10));
 
     ObjectId recovered_object_id;
     FrameId recovered_frame_id;
@@ -71,7 +71,7 @@ TEST(DynamicObjectSymbol, testReconstructMotionInfoFromOtherSymbol) {
   }
 
   {
-    gtsam::Key pose_key = ObjectPoseSymbol(10, 12);
+    gtsam::Key pose_key = ObjectPoseSymbol(ObjectId(10), FrameId(12));
     ObjectId recovered_object_id;
     FrameId recovered_frame_id;
     EXPECT_FALSE(reconstructMotionInfo(pose_key, recovered_object_id,
@@ -80,16 +80,17 @@ TEST(DynamicObjectSymbol, testReconstructMotionInfoFromOtherSymbol) {
 }
 
 TEST(BackendDefinitions, testDynoChrExtractor) {
-  gtsam::Key motion_key = ObjectMotionSymbol(12, 10);
+  gtsam::Key motion_key = ObjectMotionSymbol(ObjectId(12), FrameId(10));
   EXPECT_EQ(DynoChrExtractor(motion_key), kObjectMotionSymbolChar);
 
-  gtsam::Key cam_pose_key = CameraPoseSymbol(2);
+  gtsam::Key cam_pose_key = CameraPoseSymbol(FrameId(2));
   EXPECT_EQ(DynoChrExtractor(cam_pose_key), kPoseSymbolChar);
 
-  gtsam::Key dynamic_point_key = DynamicLandmarkSymbol(2, 10);
+  gtsam::Key dynamic_point_key =
+      DynamicLandmarkSymbol(FrameId(2), TrackletId(10));
   EXPECT_EQ(DynoChrExtractor(dynamic_point_key), kDynamicLandmarkSymbolChar);
 
-  gtsam::Key static_point_key = StaticLandmarkSymbol(2);
+  gtsam::Key static_point_key = StaticLandmarkSymbol(TrackletId(2));
   EXPECT_EQ(DynoChrExtractor(static_point_key), kStaticLandmarkSymbolChar);
 }
 

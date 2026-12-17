@@ -114,44 +114,6 @@ bool EstimationModuleLogger::logCameraPoseEntry(
   return true;
 }
 
-void EstimationModuleLogger::logPoints(FrameId frame_id,
-                                       const gtsam::Pose3& T_world_local_k,
-                                       const StatusLandmarkVector& landmarks) {
-  for (const auto& status_lmks : landmarks) {
-    const TrackletId tracklet_id = status_lmks.trackletId();
-    ObjectId object_id = status_lmks.objectId();
-    Landmark lmk_world = status_lmks.value();
-
-    if (status_lmks.referenceFrame() == ReferenceFrame::LOCAL) {
-      lmk_world = T_world_local_k * status_lmks.value();
-    } else if (status_lmks.referenceFrame() == ReferenceFrame::OBJECT) {
-      throw DynosamException(
-          "Cannot log object point in the object reference frame");
-    }
-
-    map_points_csv_ << frame_id << object_id << tracklet_id << lmk_world(0)
-                    << lmk_world(1) << lmk_world(2);
-  }
-}
-
-void EstimationModuleLogger::logMapPoints(
-    const StatusLandmarkVector& landmarks) {
-  for (const auto& status_lmks : landmarks) {
-    const TrackletId tracklet_id = status_lmks.trackletId();
-    ObjectId object_id = status_lmks.objectId();
-    Landmark lmk_world = status_lmks.value();
-    FrameId frame_id = status_lmks.frameId();
-
-    if (status_lmks.referenceFrame() != ReferenceFrame::GLOBAL) {
-      throw DynosamException(
-          "Failure in logMapPoints(): Map point is not in the GLOBAL frame");
-    }
-
-    map_points_csv_ << frame_id << object_id << tracklet_id << lmk_world(0)
-                    << lmk_world(1) << lmk_world(2);
-  }
-}
-
 bool EstimationModuleLogger::logObjectTrajectoryEntry(
     const PoseWithMotionEntry& entry, const ObjectId object_id,
     const std::optional<GroundTruthPacketMap>& gt_packets) {
@@ -226,7 +188,8 @@ void EstimationModuleLogger::logObjectSE3(CsvWriter& writer,
                                           const gtsam::Pose3& se3_gt,
                                           Timestamp timestamp, FrameId frame_id,
                                           ObjectId object_id) {
-  const auto timestamp_nano = timestampToNano(timestamp);
+  // CSV stamps are integer nanoseconds (exact)
+  const int64_t timestamp_nano = timestamp.nanoseconds();
 
   const auto& quat_est = se3_est.rotation().toQuaternion();
   const auto& gt_quat = se3_gt.rotation().toQuaternion();
@@ -243,7 +206,8 @@ void EstimationModuleLogger::logCameraSE3(CsvWriter& writer,
                                           const gtsam::Pose3& se3_gt,
                                           Timestamp timestamp,
                                           FrameId frame_id) {
-  const auto timestamp_nano = timestampToNano(timestamp);
+  // CSV stamps are integer nanoseconds (exact)
+  const int64_t timestamp_nano = timestamp.nanoseconds();
 
   const auto& quat_est = se3_est.rotation().toQuaternion();
   const auto& gt_quat = se3_gt.rotation().toQuaternion();

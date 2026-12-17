@@ -25,9 +25,16 @@ void Frame::releaseImages() {
   }
 }
 
-void ViFrame::setRelativePose(RelativePoseErrorBase::Ptr relative_pose) {
+void ViFrame::setRelativePose(RelativePoseError::Ptr relative_pose) {
   CHECK_EQ(relative_pose->to(), this->getFrameId());
   relative_pose_ = relative_pose;
+}
+
+void ViFrame::setImuError(ImuError::Ptr imu_error) {
+  if (imu_error) {
+    CHECK_EQ(imu_error->to(), this->getFrameId());
+  }
+  imu_error_ = imu_error;
 }
 
 bool ViFrame::describe(cv::Ptr<cv::Feature2D> describer) {
@@ -80,15 +87,16 @@ bool ViFrame::describe(cv::Ptr<cv::Feature2D> describer) {
 }
 
 std::pair<bool, const uint8_t*> ViFrame::getDescriptorByIndex(Index idx) const {
-  const uint8_t* descriptor = descriptors_.ptr<uint8_t>(idx);
+  // check the index (throws std::out_of_range) before taking the row pointer
   const u_char valid = valid_descriptors_.at(idx);
+  const uint8_t* descriptor = descriptors_.ptr<uint8_t>(idx);
   return {static_cast<bool>(valid), descriptor};
 }
 
 bool DoFrame::getBinaryObjectMask(cv::Mat& mask) const {
   cv::Mat object_mask;
   if (getObjectMask(object_mask)) {
-    mask = object_mask == getObjectId();
+    mask = object_mask == static_cast<int>(getObjectId());
     return true;
   }
   return false;

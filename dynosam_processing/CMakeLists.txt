@@ -21,6 +21,13 @@ find_package(dynosam_common REQUIRED)
 find_package(dynosam_sensors REQUIRED)
 find_package(dynosam_cv REQUIRED)
 find_package(dynosam_core REQUIRED)
+find_package(yaml-cpp REQUIRED)
+# yaml-cpp 0.8 exports yaml-cpp::yaml-cpp, 0.7 (JetPack 6) exports yaml-cpp
+if(TARGET yaml-cpp::yaml-cpp)
+  set(DYNO_YAML_CPP_TARGET yaml-cpp::yaml-cpp)
+else()
+  set(DYNO_YAML_CPP_TARGET yaml-cpp)
+endif()
 
 # setup targets
 include_directories(
@@ -49,6 +56,7 @@ add_library(${PROJECT_NAME} SHARED
   src/datasets/TartanAirShibuya.cc
   src/datasets/ViodeDataProvider.cc
   src/datasets/DynopetsDataProvider.cc
+  src/datasets/Usyd4dDataProvider.cc
 
 
 )
@@ -59,6 +67,8 @@ target_link_libraries(${PROJECT_NAME}
     dynosam_sensors::dynosam_sensors
     dynosam_cv::dynosam_cv
     dynosam_core::dynosam_core
+  PRIVATE
+    ${DYNO_YAML_CPP_TARGET}
 )
 
 

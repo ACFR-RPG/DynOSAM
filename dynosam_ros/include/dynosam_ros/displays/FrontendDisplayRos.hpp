@@ -32,6 +32,7 @@
 
 #include <dynosam/visualizer/VisualizerPipelines.hpp>
 
+#include "dynosam/common/DynoState.hpp"
 #include "dynosam_core/GroundTruthPacket.hpp"
 #include "dynosam_ros/displays/DSDCommonRos.hpp"
 #include "dynosam_ros/displays/DisplaysCommon.hpp"

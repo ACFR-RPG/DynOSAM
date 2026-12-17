@@ -31,6 +31,8 @@
 #include "dynosam/formulations/WorldMotionEstimator.hpp"
 
 #include "dynosam/backend/BackendDefinitions.hpp"
+#include "dynosam/common/DynamicObjects.hpp"
+#include "dynosam/common/Types.hpp"
 #include "dynosam_opt/factors/LandmarkMotionTernaryFactor.hpp"
 
 namespace dyno {
@@ -99,6 +101,7 @@ void WorldMotionAccessor::refreshPoseCache() {
     CHECK_EQ(frame_id_k_1 + 1, frame_id_k);
 
     const Timestamp timestamp_k = frame_k_ptr->timestamp();
+    const Timestamp timestamp_k_1 = frame_k_1_ptr->timestamp();
 
     // collect all object centoids from the latest estimate
     gtsam::FastMap<ObjectId, gtsam::Point3> centroids_k =
@@ -132,7 +135,7 @@ void WorldMotionAccessor::refreshPoseCache() {
       //     &propogation_result);
       dyno::propogateObjectTrajectory(
           object_trajectory_cache_, motion_estimates, object_centroids_k_1,
-          object_centroids_k, frame_id_k, timestamp_k, frame_id_k_1,
+          object_centroids_k, frame_id_k, timestamp_k, timestamp_k_1,
           gt_packet_map, &propogation_result);
 
     } else {
@@ -142,7 +145,7 @@ void WorldMotionAccessor::refreshPoseCache() {
       //                            &propogation_result);
       dyno::propogateObjectTrajectory(
           object_trajectory_cache_, motion_estimates, object_centroids_k_1,
-          object_centroids_k, frame_id_k, timestamp_k, frame_id_k_1,
+          object_centroids_k, frame_id_k, timestamp_k, timestamp_k_1,
           std::nullopt, &propogation_result);
     }
 

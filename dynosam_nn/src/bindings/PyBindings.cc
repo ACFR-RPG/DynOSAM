@@ -115,8 +115,6 @@ PYBIND11_MODULE(_core, m) {
   // mask must be CV_32SC1!!
   m.def("mask_to_rgb", [](const cv::Mat &mask, const cv::Mat &rgb) -> cv::Mat {
     return dyno::utils::labelMaskToRGB(
-        mask,
-        dyno::background_label,  // from dynosam_common
-        rgb);
+        mask, static_cast<int>(dyno::background_label), rgb);
   });
 }

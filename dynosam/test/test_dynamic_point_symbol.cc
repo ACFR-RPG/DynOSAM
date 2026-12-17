@@ -78,7 +78,7 @@ TEST(DynamicPointSymbol, testReconstruction) {
   const auto x = 15;
   const auto y = 79;
 
-  DynamicPointSymbol dps('m', x, y);
+  DynamicPointSymbol dps('m', TrackletId(x), FrameId(y));
   gtsam::Symbol sym(dps);
 
   gtsam::Key key(sym);
@@ -89,12 +89,12 @@ TEST(DynamicPointSymbol, testReconstruction) {
 }
 
 TEST(DynamicPointSymbol, testReconstructionSpecialCase) {
-  const TrackletId bad_id =
-      46528;  // tracklet fails at runtime. Special test for this case
-  // const TrackletId bad_id = 46000; //tracklet fails at runtime. Special test
-  // for this case
+  const TrackletId bad_id = TrackletId(
+      46528);  // tracklet fails at runtime. Special test for this case
+  // const TrackletId bad_id = TrackletId(46000); //tracklet fails at runtime.
+  // Special test for this case
 
-  DynamicPointSymbol dps('m', bad_id, 0);
+  DynamicPointSymbol dps('m', bad_id, FrameId(0));
   gtsam::Symbol sym(dps);
 
   gtsam::Key key(sym);
@@ -107,7 +107,7 @@ TEST(DynamicPointSymbol, testPassesChrComparison) {
   const auto x = 15;
   const auto y = 79;
 
-  DynamicPointSymbol dps('m', x, y);
+  DynamicPointSymbol dps('m', TrackletId(x), FrameId(y));
 
   EXPECT_TRUE(gtsam::Symbol::ChrTest('m')(dps));
 }
@@ -116,7 +116,7 @@ TEST(DynamicPointSymbol, testPassesChrComparisonAsKey) {
   const auto x = 15;
   const auto y = 79;
 
-  DynamicPointSymbol dps('m', x, y);
+  DynamicPointSymbol dps('m', TrackletId(x), FrameId(y));
   gtsam::Key key(dps);
 
   EXPECT_TRUE(gtsam::Symbol::ChrTest('m')(key));

@@ -37,6 +37,8 @@
 #include "dynosam/backend/BackendModule.hpp"
 #include "dynosam/backend/Formulation.hpp"
 #include "dynosam/backend/ParallelObjectISAM.hpp"
+#include "dynosam/common/SensorModels.hpp"
+#include "dynosam/common/Types.hpp"
 #include "dynosam_common/Flags.hpp"
 #include "dynosam_opt/Map.hpp"
 

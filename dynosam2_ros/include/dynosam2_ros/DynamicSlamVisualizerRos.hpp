@@ -100,6 +100,12 @@ class DynamicSlamVisualizerRos : public DynamicSlamVisualizerRosBase {
   void publishObjects(const PublicationData& publication_data);
   void publishMap(const PublicationData& publication_data);
   void publishGroundtruth(const PublicationData& publication_data);
+  /// When VIO map matching re-found landmarks at this keyframe: lines from it
+  /// to the keyframes they link to, shown for a few seconds
+  void publishMapMatches(const PublicationData& publication_data);
+  /// The camera trajectory coloured by how far each frame moved at the last
+  /// full-graph sync (last_sync_correction_)
+  void publishTrajectoryCorrections(const PublicationData& publication_data);
 
   /**
    * @brief Publishes a pose like object as a transform.
@@ -162,6 +168,10 @@ class DynamicSlamVisualizerRos : public DynamicSlamVisualizerRosBase {
   MarkerArrayPub::SharedPtr object_keyframes_publisher_;
 
   PointCloud2Pub::SharedPtr map_publisher_;
+  MarkerArrayPub::SharedPtr map_matches_publisher_;
+  MarkerArrayPub::SharedPtr trajectory_corrections_publisher_;
+  //! translation change (m) of each frame at the last full-graph sync
+  std::map<dyno::FrameId, double> last_sync_correction_;
 
   //! TF broadcaster for the odometry.
   std::unique_ptr<tf2_ros::TransformBroadcaster> tf_broadcaster_;

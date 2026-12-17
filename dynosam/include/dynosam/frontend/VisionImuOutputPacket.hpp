@@ -30,13 +30,16 @@
 
 #pragma once
 
+#include "dynosam/common/DynamicObjects.hpp"
+#include "dynosam/common/RealtimeOutput.hpp"
+#include "dynosam/common/SensorModels.hpp"
+#include "dynosam/common/Types.hpp"
 #include "dynosam/frontend/Frontend-Definitions.hpp"
 #include "dynosam_common/SensorModels.hpp"
 #include "dynosam_common/Types.hpp"
 #include "dynosam_core/DynamicObjects.hpp"
 #include "dynosam_core/GroundTruthPacket.hpp"
 #include "dynosam_core/PointCloudProcess.hpp"
-#include "dynosam_core/RealtimeOutput.hpp"
 #include "dynosam_sensors/Camera.hpp"
 #include "dynosam_sensors/ImuFrontend.hpp"
 

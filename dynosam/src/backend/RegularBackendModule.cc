@@ -37,6 +37,7 @@
 #include "dynosam/backend/Accessor.hpp"
 #include "dynosam/backend/BackendFactory.hpp"
 #include "dynosam/backend/Formulation.hpp"
+#include "dynosam/common/SensorModels.hpp"
 #include "dynosam_common/Flags.hpp"
 #include "dynosam_common/logger/Logger.hpp"
 #include "dynosam_common/utils/SafeCast.hpp"
@@ -202,8 +203,8 @@ void RegularVIBackendModule::setupOptimizers() {
   if (optimization_mode == RegularOptimizationType::SLIDING_WINDOW) {
     LOG(INFO) << "Setting up backend for Sliding Window Optimisation";
     SlidingWindowOptimization::Params sw_params;
-    sw_params.window_size = FLAGS_opt_window_size;
-    sw_params.overlap = FLAGS_opt_window_overlap;
+    sw_params.window_size = FrameId(FLAGS_opt_window_size);
+    sw_params.overlap = FrameId(FLAGS_opt_window_overlap);
     sliding_window_opt_ =
         std::make_unique<SlidingWindowOptimization>(sw_params);
   }

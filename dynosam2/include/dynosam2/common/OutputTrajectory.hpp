@@ -3,10 +3,22 @@
 #include "dynosam2/common/DynamicSlamInterface.hpp"
 #include "dynosam2/common/Types.hpp"
 #include "dynosam2/estimator/SlamBackend.hpp"
+#include "dynosam_common/logger/Logger.hpp"
 #include "dynosam_core/EstimationLogger.hpp"
 #include "dynosam_core/GroundTruthPacket.hpp"
 
 namespace dyno2 {
+
+/// @brief The estimation logger with dynosam2's own types (the base,
+/// dynosam_core's EstimationModuleLogger, does not know them)
+class EstimationLogger : public EstimationModuleLogger {
+ public:
+  using EstimationModuleLogger::EstimationModuleLogger;
+
+  /// Map points (world frame) into <module>_map_points_log.csv, each with the
+  /// frame it is logged at
+  void logMapPoints(dyno::FrameId frame_id, const MapPointVector& map_points);
+};
 
 /**
  * @brief Mantains ground truth (if available) and current estimated
@@ -37,7 +49,15 @@ class OutputTrajectory {
  private:
   const SlamBackend* estimator_{nullptr};
   dyno::SharedGroundTruth ground_truth_;
-  EstimationModuleLogger odometry_logger_;
+  EstimationLogger odometry_logger_;
+  //! dynosam2_map_matching_log.csv: one row per landmark re-found by VIO map
+  //! matching (frame_id, tracklet_id, linked_keyframe, outside_window); a
+  //! keyframe where matching ran and found nothing has one row with
+  //! tracklet_id = linked_keyframe = -1
+  dyno::CsvWriterToFile map_matching_csv_;
+
+  void logMapMatching(dyno::FrameId frame_id,
+                      const VioMapMatchingResult& map_matching);
 };
 
 }  // namespace dyno2

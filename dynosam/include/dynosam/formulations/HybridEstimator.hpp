@@ -37,6 +37,8 @@
 #include "dynosam/backend/Accessor.hpp"
 #include "dynosam/backend/BackendDefinitions.hpp"
 #include "dynosam/backend/Formulation.hpp"
+#include "dynosam/common/SensorModels.hpp"
+#include "dynosam/common/StructuredContainers.hpp"
 #include "dynosam/formulations/VIOFormulation.hpp"
 #include "dynosam/frontend/MotionKeyFrame.hpp"
 #include "dynosam_common/StructuredContainers.hpp"  //for FrameRange
@@ -1215,7 +1217,8 @@ using HybridSmartFactor = SmartMotionFactor<3, gtsam::Pose3, gtsam::Pose3>;
 
 struct HybridFormulationProperties {
   static inline gtsam::Symbol makeDynamicKey(TrackletId tracklet_id) {
-    return static_cast<gtsam::Symbol>(DynamicLandmarkSymbol(0u, tracklet_id));
+    return static_cast<gtsam::Symbol>(
+        DynamicLandmarkSymbol(FrameId(0u), tracklet_id));
   }
 };
 

@@ -49,6 +49,11 @@ include_directories(
 
 # build library
 add_library(${PROJECT_NAME} SHARED
+  src/common/DynamicObjects.cc
+  src/common/DynoState.cc
+  src/common/PointCloudProcess.cc
+  src/common/SensorModels.cc
+  src/common/StructuredContainers.cc
   src/frontend/solvers/PnPRansac.cc
   src/frontend/solvers/HybridObjectMotionSRIF.cc
   src/frontend/solvers/ObjectMotionSolver.cc
@@ -240,7 +245,7 @@ if(BUILD_TESTING)
   ament_add_gmock(${PROJECT_NAME}_test
     test/test_main.cc
     test/test_types.cc
-    test/test_code_concepts.cc
+    # test/test_code_concepts.cc  # development scratch code, not unit tests
     test/test_camera_params.cc
     test/test_camera.cc
     test/test_dynamic_point_symbol.cc

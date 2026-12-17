@@ -1,6 +1,9 @@
 #include "dynosam2/estimator/DoGraph.hpp"
 
+#include <gtsam/linear/linearExceptions.h>
 #include <gtsam/nonlinear/DoglegOptimizer.h>
+
+#include <algorithm>
 
 #include "dynosam2/frontend/Utils.hpp"
 #include "dynosam_common/Exceptions.hpp"
@@ -8,6 +11,7 @@
 #include "dynosam_common/utils/TimingStats.hpp"
 #include "dynosam_opt/FactorGraphTools.hpp"
 #include "dynosam_opt/NonlinearOptimizer.hpp"
+#include "dynosam_opt/Symbols.hpp"
 #include "dynosam_opt/factors/HybridFormulationFactors.hpp"
 #include "dynosam_sensors/Camera.hpp"
 #include "dynosam_sensors/RGBDCamera.hpp"
@@ -133,7 +137,10 @@ size_t DoGraph::getMapPoints(dyno::FrameId frame_id,
   const gtsam::Pose3& L_W_k = getPose(frame_id);
   const LandmarkMap& landmark_map = this->asLandmarkMap();
   const size_t n = landmark_map.numLandmarks();
-  map_points = MapPointVector(n);
+  // Replace any existing contents; reserve (not resize) so that only real
+  // landmarks are added
+  map_points.clear();
+  map_points.reserve(n);
   for (const auto& [id, lmk_L] : landmark_map) {
     const dyno::Landmark lmk_W_k = L_W_k * lmk_L;
     map_points.push_back(MapPoint{lmk_W_k, object_id_, id});
@@ -172,7 +179,9 @@ Timestamp DoGraph::getTimestamp(dyno::FrameId frame_id) const {
   return this->state(frame_id).timestamp;
 }
 
-size_t DoGraph::removeOutliersByDetection(const VioGraph& vio_graph) {
+size_t DoGraph::removeOutliersByDetection(
+    const VioGraph& vio_graph, dyno::TrackletIds* removed_landmarks,
+    std::vector<dyno::KeypointIdentifier>* removed_measurements) {
   struct ReprojectionStats {
     // Geometric validity
     size_t num_behind_camera{0};
@@ -294,6 +303,9 @@ size_t DoGraph::removeOutliersByDetection(const VioGraph& vio_graph) {
       observations_->removeLandmark(tid);
       this->removeLandmark(tid);
       ++num_removed;
+      if (removed_landmarks) {
+        removed_landmarks->push_back(tid);
+      }
       continue;
     }
 
@@ -301,12 +313,18 @@ size_t DoGraph::removeOutliersByDetection(const VioGraph& vio_graph) {
     auto lmk_node = observations_->getLandmark(tid);
     for (const auto fid : repr_stat.bad_measurements) {
       lmk_node->remove(fid);
+      if (removed_measurements) {
+        removed_measurements->emplace_back(fid, tid, object_id_);
+      }
     }
 
     // if we happen to have removed all measurements remove the landmark!
     if (lmk_node->numObservations() == 0) {
       this->removeLandmark(tid);
       ++num_removed;
+      if (removed_landmarks) {
+        removed_landmarks->push_back(tid);
+      }
     }
 
     // const double num_seen = static_cast<double>(repr_stat.seen.size());
@@ -434,38 +452,19 @@ void DoGraphEstimator::optimize(dyno::FrameId frame_id,
   }
   LOG(INFO) << "frames to try: " << dyno::container_to_string(frames_to_try);
 
+  // Covisibility within the window: shared landmarks between each pair of
+  // frames, built from the landmarks observed at the window frames only (cost
+  // independent of the map size)
   dyno::utils::ChronoTimingStats covis_t("do_graph.opt.covis");
-
-  Covisibilities covisibilities;
-  // TODO: use covisibilities from the base graph!
-
-  for (const auto& [tracklet_id, lmk_node] : observations_->getLandmarks()) {
-    if (!landmarkExists(tracklet_id)) {
-      continue;
-    }
-
-    // only build covisabilies for the requested frames
-    std::vector<dyno::FrameId> seen_at_frames;
-    seen_at_frames.reserve(frames_to_try.size());
-    for (dyno::FrameId k0 : frames_to_try) {
-      if (lmk_node->seenAtFrame(k0)) {
-        seen_at_frames.push_back(k0);
-      }
-    }
-    // Build undirected covisibility edges.
-    //
-    // Each tracklet is inserted once into each frame-pair edge.
-    // Only distinct frame pairs are stored; there are no self-edges.
-    for (size_t i = 0; i < seen_at_frames.size(); ++i) {
-      const dyno::FrameId frame_i = seen_at_frames[i];
-
-      for (size_t j = 0; j < i; ++j) {
-        const dyno::FrameId frame_j = seen_at_frames[j];
-
-        covisibilities[frame_i][frame_j].push_back(tracklet_id);
-      }
-    }
+  const std::vector<dyno::FrameId> window_frames(frames_to_try.begin(),
+                                                 frames_to_try.end());
+  dyno::FastUnorderedMap<dyno::FrameId, dyno::TrackletIds> observed_by_frame;
+  for (dyno::FrameId k0 : window_frames) {
+    observed_by_frame[k0] = observedMapTracklets(k0, object_id_);
   }
+  const Covisibilities covisibilities =
+      computeWindowCovisibilities(window_frames, observed_by_frame);
+
   covis_t.stop();
 
   dyno::utils::ChronoTimingStats build_t("do_graph.opt.build");
@@ -610,7 +609,7 @@ void DoGraphEstimator::optimize(dyno::FrameId frame_id,
   size_t frames_used{0};
   for (dyno::FrameId frame_id : frames_to_use) {
     CHECK(stateExists(frame_id)) << frame_id;
-    const gtsam::Symbol motion_sym('H', frame_id);
+    const gtsam::Symbol motion_sym = dyno::IdSymbol('H', frame_id);
 
     const gtsam::Pose3& X_W_k = X_W_k_poses.at(frame_id);
     // Each frame appears once in frames_to_try.
@@ -628,10 +627,10 @@ void DoGraphEstimator::optimize(dyno::FrameId frame_id,
       const dyno::Landmark lmk_L = LandmarkMap::getLandmark(tracklet_id);
 
       auto [measurement, model] = lmk_node->getMeasurement(frame_id);
-      model = dyno::factor_graph_tools::robustifyHuber(0.01, model);
+      model = dyno::factor_graph_tools::robustifyCauchy(cauchy_k_, model);
 
       // Insert each landmark variable only once.
-      const gtsam::Symbol lmk_sym('l', tracklet_id);
+      const gtsam::Symbol lmk_sym = dyno::IdSymbol('l', tracklet_id);
       if (!values.exists(lmk_sym)) {
         values.insert(lmk_sym, lmk_L);
         tracklets_with_update.push_back(tracklet_id);
@@ -648,14 +647,14 @@ void DoGraphEstimator::optimize(dyno::FrameId frame_id,
 
   LOG(INFO) << "Motions effected: " << dyno::container_to_string(frames_to_use);
   // add prior on base frame
-  const gtsam::Symbol base_motion_sym('H', base);
+  const gtsam::Symbol base_motion_sym = dyno::IdSymbol('H', base);
   graph.addPrior<gtsam::Pose3>(
       base_motion_sym, gtsam::Pose3::Identity(),
       gtsam::noiseModel::Isotropic::Sigma(6u, 0.00001));
 
-  const gtsam::Symbol head_sym('H', head);
-  const gtsam::Symbol head_m1_sym('H', head - 1);
-  const gtsam::Symbol head_m2_sym('H', head - 2);
+  const gtsam::Symbol head_sym = dyno::IdSymbol('H', head);
+  const gtsam::Symbol head_m1_sym = dyno::IdSymbol('H', head - 1);
+  const gtsam::Symbol head_m2_sym = dyno::IdSymbol('H', head - 2);
 
   if (values.exists(head_sym) && values.exists(head_m1_sym) &&
       values.exists(head_m2_sym)) {
@@ -672,8 +671,19 @@ void DoGraphEstimator::optimize(dyno::FrameId frame_id,
 
   gtsam::Values optimised_values;
   dyno::utils::ChronoTimingStats solve_t("do_graph.opt.solve");
-  dyno::NonlinearOptimizerSummary summary =
-      BaProblemInterface::optimize(optimised_values, 10);
+  dyno::NonlinearOptimizerSummary summary;
+  try {
+    summary = BaProblemInterface::optimize(optimised_values, 10);
+  } catch (const gtsam::IndeterminantLinearSystemException& e) {
+    // An under-constrained variable makes this object's window unsolvable.
+    // Skip the refinement and keep the frontend estimates for this object
+    // rather than aborting the whole pipeline.
+    resetProblem();
+    LOG(WARNING) << "Object BA j=" << objectId() << " at k=" << frame_id
+                 << " skipped: indeterminant system near "
+                 << gtsam::DefaultKeyFormatter(e.nearbyVariable());
+    return;
+  }
   solve_t.stop();
 
   resetProblem();
@@ -695,7 +705,7 @@ void DoGraphEstimator::optimize(dyno::FrameId frame_id,
     const gtsam::Pose3 H_W_KF_k_old = state.H_W_KF_k;
 
     const gtsam::Pose3 H_W_B_k_refined =
-        optimised_values.at<gtsam::Pose3>(gtsam::Symbol('H', k0));
+        optimised_values.at<gtsam::Pose3>(dyno::IdSymbol('H', k0));
     const gtsam::Pose3 L_W_k_refined = H_W_B_k_refined * L_W_B;
     const gtsam::Pose3 H_W_A_k_refined = H_W_B_k_refined * H_W_A_B.estimate();
 
@@ -709,7 +719,7 @@ void DoGraphEstimator::optimize(dyno::FrameId frame_id,
 
   for (dyno::TrackletId id : tracklets_with_update) {
     gtsam::Point3 lmk =
-        optimised_values.at<gtsam::Point3>(gtsam::Symbol('l', id));
+        optimised_values.at<gtsam::Point3>(dyno::IdSymbol('l', id));
     setLandmark(id, lmk);
   }
 }

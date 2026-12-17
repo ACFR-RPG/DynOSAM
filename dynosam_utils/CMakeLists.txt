@@ -18,7 +18,6 @@ find_package(rclcpp REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(eigen3_cmake_module REQUIRED)
 find_package(Eigen3 REQUIRED)
-find_package(dynosam REQUIRED)
 find_package(GTSAM REQUIRED)
 find_package(TBB REQUIRED)
 

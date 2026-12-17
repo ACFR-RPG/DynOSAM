@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include "dynosam2/common/StateEstimate.hpp"
 #include "dynosam2/common/Types.hpp"
 #include "dynosam_common/ModuleBase.hpp"
@@ -7,9 +9,10 @@
 #include "dynosam_common/Types.hpp"
 #include "dynosam_common/utils/Diagnostics.hpp"
 #include "dynosam_common/utils/RollingInterval.hpp"
-#include "dynosam_core/DynoState.hpp"
 #include "dynosam_core/EstimationLogger.hpp"
+#include "dynosam_core/TrackingState.hpp"
 #include "dynosam_processing/ImageViewer.hpp"
+#include "dynosam_processing/PipelineBase.hpp"
 #include "dynosam_processing/ThreadSafeQueue.hpp"
 #include "dynosam_sensors/VIFrontendInput.hpp"
 
@@ -33,9 +36,20 @@ struct PublicationData {
   //! This also indicates well-tracked/observed objects!
   std::vector<dyno::DoTrackingState> do_tracking_states;
 
-  // TODO: draw links between affected objects: covisible!
   UpdatedStates updated_states;
+
+  //! what the VIO map matching re-found at this frame; unset when matching
+  //! did not run (not a keyframe, or disabled), empty when it found nothing
+  std::optional<VioMapMatchingResult> map_matching;
+
+  //! this publication carries a full-graph sync (its updated states are the
+  //! frames the sync corrected), not a regular frame
+  bool full_graph_sync{false};
 };
+
+/// @brief Fans each PublicationData out to every registered consumer queue
+/// (e.g. ROS visualisation and trajectory logging) without copying it.
+using PublicationOutputHandler = dyno::PipelineOutputHandler<PublicationData>;
 
 class DynamicSlamDiagnostics;
 
@@ -47,7 +61,10 @@ class DynamicSlamInterface
   DynamicSlamInterface();
   virtual ~DynamicSlamInterface() = default;
 
-  void setPublicationQueue(ThreadsafeQueue<PublicationData::ConstPtr>* queue);
+  /// @brief Set the (non-owning) output handler that publication data is
+  /// pushed to. All consumer queues must be registered with the handler before
+  /// the pipeline starts spinning, as the handler is not thread-safe to modify.
+  void setPublicationInterface(const PublicationOutputHandler* handler);
   void setImageDisplayQueue(dyno::ImageDisplayQueue* queue);
 
   bool pushImageToDisplayQueue(const std::string& wname, const cv::Mat& image);
@@ -77,7 +94,7 @@ class DynamicSlamInterface
       const dyno::VIFrontendInput::ConstPtr& input) const override;
 
  private:
-  ThreadsafeQueue<PublicationData::ConstPtr>* publication_queue_{nullptr};
+  const PublicationOutputHandler* publication_output_{nullptr};
   dyno::ImageDisplayQueue* image_display_queue_{nullptr};
 
  protected:
@@ -86,9 +103,9 @@ class DynamicSlamInterface
 
 struct TimeDetail {
   /// @brief Most recent actual time according to the ROS clock
-  dyno::Timestamp real_time{0};
+  dyno::Timestamp real_time{};
   /// @brief Most recent time of the incoming (synced) image container
-  dyno::Timestamp image_time{0};
+  dyno::Timestamp image_time{};
   /// @brief Associated frame id
   dyno::FrameId fid{0};
 };
@@ -113,7 +130,7 @@ class DynamicSlamDiagnostics : public dyno::DiagnosticTaskRunner {
   /// @name Thread-safe tick functions
   /// @{
   void tickFrameProcessed(dyno::Timestamp frame_timestamp,
-                          dyno::Timestamp compute_dt);
+                          double compute_dt_ms);
   inline void tickDetectAndTrack(double dt_ms) {
     detect_and_track_ri_.tickDelta(dt_ms);
   }

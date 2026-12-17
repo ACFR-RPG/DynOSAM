@@ -38,6 +38,9 @@
 #include "dynosam_processing/ThreadSafeTemporalBuffer.hpp"
 
 namespace dyno {
+
+// stamps in these tests are in seconds
+static Timestamp Sec(double s) { return Timestamp::fromSeconds(s); }
 struct TestData {
   explicit TestData(Timestamp time) : timestamp(time) {}
   TestData() = default;
@@ -46,15 +49,15 @@ struct TestData {
 };
 
 TEST(ThreadsafeTemporalBuffer, testEqualsOverloading) {
-  ThreadsafeTemporalBuffer<TestData> buffer_1(-1);
-  ThreadsafeTemporalBuffer<TestData> buffer_2(100);
+  ThreadsafeTemporalBuffer<TestData> buffer_1(kInfiniteBufferLength);
+  ThreadsafeTemporalBuffer<TestData> buffer_2(Sec(100));
 
-  EXPECT_EQ(buffer_1.bufferLength(), -1);
-  EXPECT_EQ(buffer_2.bufferLength(), 100);
+  EXPECT_EQ(buffer_1.bufferLength(), kInfiniteBufferLength);
+  EXPECT_EQ(buffer_2.bufferLength(), Sec(100));
 
-  buffer_1.addValue(0, TestData(0));
-  buffer_1.addValue(1, TestData(1));
-  buffer_1.addValue(2, TestData(2));
+  buffer_1.addValue(Sec(0), TestData(Sec(0)));
+  buffer_1.addValue(Sec(1), TestData(Sec(1)));
+  buffer_1.addValue(Sec(2), TestData(Sec(2)));
 
   EXPECT_EQ(buffer_1.size(), 3u);
   EXPECT_EQ(buffer_2.size(), 0u);
@@ -63,50 +66,52 @@ TEST(ThreadsafeTemporalBuffer, testEqualsOverloading) {
   EXPECT_EQ(buffer_1.size(), 3u);
   EXPECT_EQ(buffer_2.size(), 3u);
 
-  EXPECT_EQ(buffer_1.bufferLength(), -1);
-  EXPECT_EQ(buffer_2.bufferLength(), -1);
+  EXPECT_EQ(buffer_1.bufferLength(), kInfiniteBufferLength);
+  EXPECT_EQ(buffer_2.bufferLength(), kInfiniteBufferLength);
 
   // change buffer1 and buffer 2 should not change
-  buffer_1.addValue(3, TestData(3));
+  buffer_1.addValue(Sec(3), TestData(Sec(3)));
   EXPECT_EQ(buffer_1.size(), 4u);
   EXPECT_EQ(buffer_2.size(), 3u);
 }
 
 TEST(ThreadsafeTemporalBuffer, testLagSizeInfinite) {
-  ThreadsafeTemporalBuffer<TestData> buffer_(-1);
-  buffer_.addValue(0, TestData(0));
+  ThreadsafeTemporalBuffer<TestData> buffer_(kInfiniteBufferLength);
+  buffer_.addValue(Sec(0), TestData(Sec(0)));
   EXPECT_EQ(buffer_.size(), 1u);
-  buffer_.addValue(1271839713, TestData(1271839713));
+  buffer_.addValue(Sec(1271839713), TestData(Sec(1271839713)));
   EXPECT_EQ(buffer_.size(), 2u);
-  buffer_.addValue(10000, TestData(10000));
+  buffer_.addValue(Sec(10000), TestData(Sec(10000)));
   EXPECT_EQ(buffer_.size(), 3u);
 }
 
 TEST(ThreadsafeTemporalBuffer, testLagSize10) {
-  ThreadsafeTemporalBuffer<TestData> buffer_(10);
-  buffer_.addValue(0, TestData(0));
+  ThreadsafeTemporalBuffer<TestData> buffer_(Sec(10));
+  buffer_.addValue(Sec(0), TestData(Sec(0)));
 
-  const double kMaxDelta = 0.01;
+  const Timestamp kMaxDelta = Sec(0.01);
   TestData retrieved_item;
   // check that we can retrieve this value now so wer can be sure we cannot
   // retrieve it later
-  EXPECT_TRUE(buffer_.getNearestValueToTime(0, kMaxDelta, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 0);
+  EXPECT_TRUE(
+      buffer_.getNearestValueToTime(Sec(0), kMaxDelta, &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(0));
 
   EXPECT_EQ(buffer_.size(), 1u);
-  buffer_.addValue(4.3, TestData(4.3));
+  buffer_.addValue(Sec(4.3), TestData(Sec(4.3)));
   EXPECT_EQ(buffer_.size(), 2u);
-  buffer_.addValue(9.9, TestData(9.9));
+  buffer_.addValue(Sec(9.9), TestData(Sec(9.9)));
   EXPECT_EQ(buffer_.size(), 3u);
 
   // add time past the buffer -> this data should stay in the buffer but push
   // out the 0th value
-  buffer_.addValue(10.3, TestData(10.3));
+  buffer_.addValue(Sec(10.3), TestData(Sec(10.3)));
   EXPECT_EQ(buffer_.size(), 3u);
-  EXPECT_FALSE(buffer_.getNearestValueToTime(0, kMaxDelta, &retrieved_item));
+  EXPECT_FALSE(
+      buffer_.getNearestValueToTime(Sec(0), kMaxDelta, &retrieved_item));
   EXPECT_TRUE(
-      buffer_.getNearestValueToTime(10.2999, kMaxDelta, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 10.3);
+      buffer_.getNearestValueToTime(Sec(10.2999), kMaxDelta, &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(10.3));
 }
 
 class ThreadsafeTemporalBufferFixture : public ::testing::Test {
@@ -120,7 +125,7 @@ class ThreadsafeTemporalBufferFixture : public ::testing::Test {
     buffer_.addValue(data.timestamp, data);
   }
 
-  static constexpr Timestamp kBufferLengthS = 100;
+  static constexpr Timestamp kBufferLengthS{std::chrono::seconds(100)};
   ThreadsafeTemporalBuffer<TestData> buffer_;
 };
 
@@ -128,8 +133,8 @@ TEST_F(ThreadsafeTemporalBufferFixture, SizeEmptyClearWork) {
   EXPECT_TRUE(buffer_.empty());
   EXPECT_EQ(buffer_.size(), 0u);
 
-  addValue(TestData(10));
-  addValue(TestData(20));
+  addValue(TestData(Sec(10)));
+  addValue(TestData(Sec(20)));
   EXPECT_TRUE(!buffer_.empty());
   EXPECT_EQ(buffer_.size(), 2u);
 
@@ -139,194 +144,221 @@ TEST_F(ThreadsafeTemporalBufferFixture, SizeEmptyClearWork) {
 }
 
 TEST_F(ThreadsafeTemporalBufferFixture, GetValueAtTimeWorks) {
-  addValue(TestData(3.1));
-  addValue(TestData(10));
-  addValue(TestData(0.004));
-  addValue(TestData(40.234));
+  addValue(TestData(Sec(3.1)));
+  addValue(TestData(Sec(10)));
+  addValue(TestData(Sec(0.004)));
+  addValue(TestData(Sec(40.234)));
 
   TestData retrieved_item;
-  EXPECT_TRUE(buffer_.getValueAtTime(3.1, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 3.1);
+  EXPECT_TRUE(buffer_.getValueAtTime(Sec(3.1), &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(3.1));
 
-  EXPECT_TRUE(buffer_.getValueAtTime(0.004, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 0.004);
+  EXPECT_TRUE(buffer_.getValueAtTime(Sec(0.004), &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(0.004));
 
-  EXPECT_TRUE(!buffer_.getValueAtTime(40, &retrieved_item));
+  EXPECT_TRUE(!buffer_.getValueAtTime(Sec(40), &retrieved_item));
 
-  EXPECT_TRUE(buffer_.getValueAtTime(3.1, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 3.1);
+  EXPECT_TRUE(buffer_.getValueAtTime(Sec(3.1), &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(3.1));
 
-  EXPECT_TRUE(buffer_.getValueAtTime(40.234, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 40.234);
+  EXPECT_TRUE(buffer_.getValueAtTime(Sec(40.234), &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(40.234));
 }
 
 TEST_F(ThreadsafeTemporalBufferFixture, GetNearestValueToTimeWorks) {
-  addValue(TestData(3.00));
-  addValue(TestData(1.004));
-  addValue(TestData(6.32));
-  addValue(TestData(34));
+  addValue(TestData(Sec(3.00)));
+  addValue(TestData(Sec(1.004)));
+  addValue(TestData(Sec(6.32)));
+  addValue(TestData(Sec(34)));
 
   TestData retrieved_item;
-  EXPECT_TRUE(buffer_.getNearestValueToTime(3, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 3);
+  EXPECT_TRUE(buffer_.getNearestValueToTime(Sec(3), &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(3));
 
-  EXPECT_TRUE(buffer_.getNearestValueToTime(0, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 1.004);
+  EXPECT_TRUE(buffer_.getNearestValueToTime(Sec(0), &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(1.004));
 
-  EXPECT_TRUE(buffer_.getNearestValueToTime(16, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 6.32);
+  EXPECT_TRUE(buffer_.getNearestValueToTime(Sec(16), &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(6.32));
 
-  EXPECT_TRUE(buffer_.getNearestValueToTime(34.432421, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 34);
+  EXPECT_TRUE(buffer_.getNearestValueToTime(Sec(34.432421), &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(34));
 
-  EXPECT_TRUE(buffer_.getNearestValueToTime(32, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 34);
+  EXPECT_TRUE(buffer_.getNearestValueToTime(Sec(32), &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(34));
 
-  EXPECT_TRUE(buffer_.getNearestValueToTime(1232, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 34);
+  EXPECT_TRUE(buffer_.getNearestValueToTime(Sec(1232), &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(34));
 }
 
 TEST_F(ThreadsafeTemporalBufferFixture, GetNearestValueToTimeMaxDeltaWorks) {
-  addValue(TestData(30));
-  addValue(TestData(10));
-  addValue(TestData(20));
+  addValue(TestData(Sec(30)));
+  addValue(TestData(Sec(10)));
+  addValue(TestData(Sec(20)));
 
-  const double kMaxDelta = 5;
+  const Timestamp kMaxDelta = Sec(5);
 
   TestData retrieved_item;
-  EXPECT_TRUE(buffer_.getNearestValueToTime(10, kMaxDelta, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 10);
+  EXPECT_TRUE(
+      buffer_.getNearestValueToTime(Sec(10), kMaxDelta, &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(10));
 
-  EXPECT_TRUE(!buffer_.getNearestValueToTime(0, kMaxDelta, &retrieved_item));
+  EXPECT_TRUE(
+      !buffer_.getNearestValueToTime(Sec(0), kMaxDelta, &retrieved_item));
 
-  EXPECT_TRUE(buffer_.getNearestValueToTime(9, kMaxDelta, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 10);
+  EXPECT_TRUE(
+      buffer_.getNearestValueToTime(Sec(9), kMaxDelta, &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(10));
 
-  EXPECT_TRUE(buffer_.getNearestValueToTime(16, kMaxDelta, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 20);
+  EXPECT_TRUE(
+      buffer_.getNearestValueToTime(Sec(16), kMaxDelta, &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(20));
 
-  EXPECT_TRUE(buffer_.getNearestValueToTime(26, kMaxDelta, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 30);
+  EXPECT_TRUE(
+      buffer_.getNearestValueToTime(Sec(26), kMaxDelta, &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(30));
 
-  EXPECT_TRUE(buffer_.getNearestValueToTime(32, kMaxDelta, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 30);
+  EXPECT_TRUE(
+      buffer_.getNearestValueToTime(Sec(32), kMaxDelta, &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(30));
 
-  EXPECT_TRUE(!buffer_.getNearestValueToTime(36, kMaxDelta, &retrieved_item));
-
-  buffer_.clear();
-  addValue(TestData(10));
-  addValue(TestData(20));
-
-  EXPECT_TRUE(buffer_.getNearestValueToTime(9, kMaxDelta, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 10);
-
-  EXPECT_TRUE(buffer_.getNearestValueToTime(12, kMaxDelta, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 10);
-
-  EXPECT_TRUE(buffer_.getNearestValueToTime(16, kMaxDelta, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 20);
-
-  EXPECT_TRUE(buffer_.getNearestValueToTime(22, kMaxDelta, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 20);
+  EXPECT_TRUE(
+      !buffer_.getNearestValueToTime(Sec(36), kMaxDelta, &retrieved_item));
 
   buffer_.clear();
-  addValue(TestData(10));
+  addValue(TestData(Sec(10)));
+  addValue(TestData(Sec(20)));
 
-  EXPECT_TRUE(buffer_.getNearestValueToTime(6, kMaxDelta, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 10);
+  EXPECT_TRUE(
+      buffer_.getNearestValueToTime(Sec(9), kMaxDelta, &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(10));
 
-  EXPECT_TRUE(buffer_.getNearestValueToTime(14, kMaxDelta, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 10);
+  EXPECT_TRUE(
+      buffer_.getNearestValueToTime(Sec(12), kMaxDelta, &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(10));
 
-  EXPECT_TRUE(!buffer_.getNearestValueToTime(16, kMaxDelta, &retrieved_item));
+  EXPECT_TRUE(
+      buffer_.getNearestValueToTime(Sec(16), kMaxDelta, &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(20));
+
+  EXPECT_TRUE(
+      buffer_.getNearestValueToTime(Sec(22), kMaxDelta, &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(20));
+
+  buffer_.clear();
+  addValue(TestData(Sec(10)));
+
+  EXPECT_TRUE(
+      buffer_.getNearestValueToTime(Sec(6), kMaxDelta, &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(10));
+
+  EXPECT_TRUE(
+      buffer_.getNearestValueToTime(Sec(14), kMaxDelta, &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(10));
+
+  EXPECT_TRUE(
+      !buffer_.getNearestValueToTime(Sec(16), kMaxDelta, &retrieved_item));
 }
 
 TEST_F(ThreadsafeTemporalBufferFixture,
        GetNearestValueToTimeMaxDeltaSmallWorks) {
-  addValue(TestData(0.05));
-  addValue(TestData(0.06));
-  addValue(TestData(0.057));
+  addValue(TestData(Sec(0.05)));
+  addValue(TestData(Sec(0.06)));
+  addValue(TestData(Sec(0.057)));
 
-  const Timestamp kMaxDelta = 0.005;
+  const Timestamp kMaxDelta = Sec(0.005);
   TestData retrieved_item;
 
-  EXPECT_TRUE(buffer_.getNearestValueToTime(0.05, kMaxDelta, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 0.05);
+  EXPECT_TRUE(
+      buffer_.getNearestValueToTime(Sec(0.05), kMaxDelta, &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(0.05));
 
-  EXPECT_FALSE(
-      buffer_.getNearestValueToTime(0.04, kMaxDelta, &retrieved_item));  //!
+  EXPECT_FALSE(buffer_.getNearestValueToTime(Sec(0.04), kMaxDelta,
+                                             &retrieved_item));  //!
 
-  EXPECT_TRUE(buffer_.getNearestValueToTime(0.058, kMaxDelta, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 0.057);
+  EXPECT_TRUE(
+      buffer_.getNearestValueToTime(Sec(0.058), kMaxDelta, &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(0.057));
 
-  EXPECT_FALSE(
-      buffer_.getNearestValueToTime(0.066, kMaxDelta, &retrieved_item));  //!
+  EXPECT_FALSE(buffer_.getNearestValueToTime(Sec(0.066), kMaxDelta,
+                                             &retrieved_item));  //!
 
-  EXPECT_TRUE(buffer_.getNearestValueToTime(0.063, kMaxDelta, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 0.06);
+  EXPECT_TRUE(
+      buffer_.getNearestValueToTime(Sec(0.063), kMaxDelta, &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(0.06));
 
   Timestamp retrieved_timestamp;
-  EXPECT_TRUE(buffer_.getNearestValueToTime(0.063, kMaxDelta, &retrieved_item,
-                                            &retrieved_timestamp));
-  EXPECT_EQ(retrieved_timestamp, 0.06);
+  EXPECT_TRUE(buffer_.getNearestValueToTime(
+      Sec(0.063), kMaxDelta, &retrieved_item, &retrieved_timestamp));
+  EXPECT_EQ(retrieved_timestamp, Sec(0.06));
 
   buffer_.clear();
 }
 
 TEST_F(ThreadsafeTemporalBufferFixture, GetValueAtOrBeforeTimeWorks) {
-  addValue(TestData(30));
-  addValue(TestData(10));
-  addValue(TestData(20));
-  addValue(TestData(40));
+  addValue(TestData(Sec(30)));
+  addValue(TestData(Sec(10)));
+  addValue(TestData(Sec(20)));
+  addValue(TestData(Sec(40)));
 
   TestData retrieved_item;
   Timestamp timestamp;
 
-  EXPECT_TRUE(buffer_.getValueAtOrBeforeTime(40, &timestamp, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 40);
-  EXPECT_EQ(timestamp, 40);
+  EXPECT_TRUE(
+      buffer_.getValueAtOrBeforeTime(Sec(40), &timestamp, &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(40));
+  EXPECT_EQ(timestamp, Sec(40));
 
-  EXPECT_TRUE(buffer_.getValueAtOrBeforeTime(50, &timestamp, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 40);
-  EXPECT_EQ(timestamp, 40);
+  EXPECT_TRUE(
+      buffer_.getValueAtOrBeforeTime(Sec(50), &timestamp, &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(40));
+  EXPECT_EQ(timestamp, Sec(40));
 
-  EXPECT_TRUE(buffer_.getValueAtOrBeforeTime(15, &timestamp, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 10);
-  EXPECT_EQ(timestamp, 10);
+  EXPECT_TRUE(
+      buffer_.getValueAtOrBeforeTime(Sec(15), &timestamp, &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(10));
+  EXPECT_EQ(timestamp, Sec(10));
 
-  EXPECT_TRUE(buffer_.getValueAtOrBeforeTime(10, &timestamp, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 10);
-  EXPECT_EQ(timestamp, 10);
+  EXPECT_TRUE(
+      buffer_.getValueAtOrBeforeTime(Sec(10), &timestamp, &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(10));
+  EXPECT_EQ(timestamp, Sec(10));
 
-  EXPECT_TRUE(!buffer_.getValueAtOrBeforeTime(5, &timestamp, &retrieved_item));
+  EXPECT_TRUE(
+      !buffer_.getValueAtOrBeforeTime(Sec(5), &timestamp, &retrieved_item));
 }
 
 TEST_F(ThreadsafeTemporalBufferFixture, GetValueAtOrAfterTimeWorks) {
-  addValue(TestData(30));
-  addValue(TestData(10));
-  addValue(TestData(20));
-  addValue(TestData(40));
+  addValue(TestData(Sec(30)));
+  addValue(TestData(Sec(10)));
+  addValue(TestData(Sec(20)));
+  addValue(TestData(Sec(40)));
 
   TestData retrieved_item;
   Timestamp timestamp;
 
-  EXPECT_TRUE(buffer_.getValueAtOrAfterTime(10, &timestamp, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 10);
-  EXPECT_EQ(timestamp, 10);
+  EXPECT_TRUE(
+      buffer_.getValueAtOrAfterTime(Sec(10), &timestamp, &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(10));
+  EXPECT_EQ(timestamp, Sec(10));
 
-  EXPECT_TRUE(buffer_.getValueAtOrAfterTime(5, &timestamp, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 10);
-  EXPECT_EQ(timestamp, 10);
+  EXPECT_TRUE(
+      buffer_.getValueAtOrAfterTime(Sec(5), &timestamp, &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(10));
+  EXPECT_EQ(timestamp, Sec(10));
 
-  EXPECT_TRUE(buffer_.getValueAtOrAfterTime(35, &timestamp, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 40);
-  EXPECT_EQ(timestamp, 40);
+  EXPECT_TRUE(
+      buffer_.getValueAtOrAfterTime(Sec(35), &timestamp, &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(40));
+  EXPECT_EQ(timestamp, Sec(40));
 
-  EXPECT_TRUE(buffer_.getValueAtOrAfterTime(40, &timestamp, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 40);
-  EXPECT_EQ(timestamp, 40);
+  EXPECT_TRUE(
+      buffer_.getValueAtOrAfterTime(Sec(40), &timestamp, &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(40));
+  EXPECT_EQ(timestamp, Sec(40));
 
-  EXPECT_TRUE(!buffer_.getValueAtOrAfterTime(45, &timestamp, &retrieved_item));
+  EXPECT_TRUE(
+      !buffer_.getValueAtOrAfterTime(Sec(45), &timestamp, &retrieved_item));
 }
 
 TEST_F(ThreadsafeTemporalBufferFixture, GetOldestNewestValueWork) {
@@ -334,123 +366,136 @@ TEST_F(ThreadsafeTemporalBufferFixture, GetOldestNewestValueWork) {
   EXPECT_TRUE(!buffer_.getOldestValue(&retrieved_item));
   EXPECT_TRUE(!buffer_.getNewestValue(&retrieved_item));
 
-  addValue(TestData(30.4));
-  addValue(TestData(10.122));
-  addValue(TestData(20.6));
-  addValue(TestData(40.8));
+  addValue(TestData(Sec(30.4)));
+  addValue(TestData(Sec(10.122)));
+  addValue(TestData(Sec(20.6)));
+  addValue(TestData(Sec(40.8)));
 
-  Timestamp timestamp = 0;
+  Timestamp timestamp = Sec(0);
   EXPECT_TRUE(buffer_.getOldestValue(&retrieved_item, &timestamp));
-  EXPECT_DOUBLE_EQ(retrieved_item.timestamp, 10.122);
-  EXPECT_DOUBLE_EQ(timestamp, 10.122);
+  EXPECT_EQ(retrieved_item.timestamp, Sec(10.122));
+  EXPECT_EQ(timestamp, Sec(10.122));
 
   EXPECT_TRUE(buffer_.getNewestValue(&retrieved_item, &timestamp));
-  EXPECT_DOUBLE_EQ(timestamp, 40.8);
-  EXPECT_DOUBLE_EQ(retrieved_item.timestamp, 40.8);
+  EXPECT_EQ(timestamp, Sec(40.8));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(40.8));
 }
 
 TEST_F(ThreadsafeTemporalBufferFixture, GetValuesBetweenTimesWorks) {
-  addValue(TestData(10));
-  addValue(TestData(20));
-  addValue(TestData(30));
-  addValue(TestData(40));
-  addValue(TestData(50));
+  addValue(TestData(Sec(10)));
+  addValue(TestData(Sec(20)));
+  addValue(TestData(Sec(30)));
+  addValue(TestData(Sec(40)));
+  addValue(TestData(Sec(50)));
 
   // Test aligned borders.
   /// When the user does not ask for the lower bound.
   /// Implicitly also checks that it is default behaviour.
   std::vector<TestData> values;
-  EXPECT_TRUE(buffer_.getValuesBetweenTimes(10, 50, &values));
+  EXPECT_TRUE(buffer_.getValuesBetweenTimes(Sec(10), Sec(50), &values));
   EXPECT_EQ(values.size(), 3u);
-  EXPECT_EQ(values[0].timestamp, 20);
-  EXPECT_EQ(values[1].timestamp, 30);
-  EXPECT_EQ(values[2].timestamp, 40);
+  EXPECT_EQ(values[0].timestamp, Sec(20));
+  EXPECT_EQ(values[1].timestamp, Sec(30));
+  EXPECT_EQ(values[2].timestamp, Sec(40));
 
   // Test aligned borders.
   /// When the user does ask for the lower bound.
-  EXPECT_TRUE(buffer_.getValuesBetweenTimes(10, 50, &values, true));
+  EXPECT_TRUE(buffer_.getValuesBetweenTimes(Sec(10), Sec(50), &values, true));
   EXPECT_EQ(values.size(), 4u);
-  EXPECT_EQ(values[0].timestamp, 10);
-  EXPECT_EQ(values[1].timestamp, 20);
-  EXPECT_EQ(values[2].timestamp, 30);
-  EXPECT_EQ(values[3].timestamp, 40);
+  EXPECT_EQ(values[0].timestamp, Sec(10));
+  EXPECT_EQ(values[1].timestamp, Sec(20));
+  EXPECT_EQ(values[2].timestamp, Sec(30));
+  EXPECT_EQ(values[3].timestamp, Sec(40));
 
   // Test unaligned borders.
   /// When the user does not ask for the lower bound.
   /// Implicitly also checks that it is default behaviour.
-  EXPECT_TRUE(buffer_.getValuesBetweenTimes(15, 45, &values));
+  EXPECT_TRUE(buffer_.getValuesBetweenTimes(Sec(15), Sec(45), &values));
   EXPECT_EQ(values.size(), 3u);
-  EXPECT_EQ(values[0].timestamp, 20);
-  EXPECT_EQ(values[1].timestamp, 30);
-  EXPECT_EQ(values[2].timestamp, 40);
+  EXPECT_EQ(values[0].timestamp, Sec(20));
+  EXPECT_EQ(values[1].timestamp, Sec(30));
+  EXPECT_EQ(values[2].timestamp, Sec(40));
 
   // Test unaligned borders.
   /// When the user does ask for the lower bound.
-  EXPECT_TRUE(buffer_.getValuesBetweenTimes(15, 45, &values));
+  EXPECT_TRUE(buffer_.getValuesBetweenTimes(Sec(15), Sec(45), &values));
   EXPECT_EQ(values.size(), 3u);
-  EXPECT_EQ(values[0].timestamp, 20);
-  EXPECT_EQ(values[1].timestamp, 30);
-  EXPECT_EQ(values[2].timestamp, 40);
+  EXPECT_EQ(values[0].timestamp, Sec(20));
+  EXPECT_EQ(values[1].timestamp, Sec(30));
+  EXPECT_EQ(values[2].timestamp, Sec(40));
 
   // Test unsuccessful queries.
   // Lower border oob.
-  EXPECT_TRUE(!buffer_.getValuesBetweenTimes(5, 45, &values));
-  EXPECT_TRUE(!buffer_.getValuesBetweenTimes(5, 45, &values, true));
+  EXPECT_TRUE(!buffer_.getValuesBetweenTimes(Sec(5), Sec(45), &values));
+  EXPECT_TRUE(!buffer_.getValuesBetweenTimes(Sec(5), Sec(45), &values, true));
   // Higher border oob.
-  EXPECT_TRUE(!buffer_.getValuesBetweenTimes(30, 55, &values));
-  EXPECT_TRUE(!buffer_.getValuesBetweenTimes(30, 55, &values, true));
+  EXPECT_TRUE(!buffer_.getValuesBetweenTimes(Sec(30), Sec(55), &values));
+  EXPECT_TRUE(!buffer_.getValuesBetweenTimes(Sec(30), Sec(55), &values, true));
   EXPECT_TRUE(values.empty());
 
   // The method should check-fail when the buffer is empty.
   buffer_.clear();
-  EXPECT_TRUE(!buffer_.getValuesBetweenTimes(10, 50, &values));
-  EXPECT_TRUE(!buffer_.getValuesBetweenTimes(10, 50, &values, true));
-  // EXPECT_DEATH(buffer_.getValuesBetweenTimes(40, 30, &values), "^");
+  EXPECT_TRUE(!buffer_.getValuesBetweenTimes(Sec(10), Sec(50), &values));
+  EXPECT_TRUE(!buffer_.getValuesBetweenTimes(Sec(10), Sec(50), &values, true));
+  // EXPECT_DEATH(buffer_.getValuesBetweenTimes(Sec(40), Sec(30), &values),
+  // "^");
 }
 
 TEST_F(ThreadsafeTemporalBufferFixture, MaintaingBufferLengthWorks) {
-  addValue(TestData(0));
-  addValue(TestData(50));
-  addValue(TestData(100));
+  addValue(TestData(Sec(0)));
+  addValue(TestData(Sec(50)));
+  addValue(TestData(Sec(100)));
   EXPECT_EQ(buffer_.size(), 3u);
 
-  addValue(TestData(150));
+  addValue(TestData(Sec(150)));
   EXPECT_EQ(buffer_.size(), 3u);
 
   TestData retrieved_item;
   EXPECT_TRUE(buffer_.getOldestValue(&retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 50);
+  EXPECT_EQ(retrieved_item.timestamp, Sec(50));
 
   EXPECT_TRUE(buffer_.getNewestValue(&retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 150);
+  EXPECT_EQ(retrieved_item.timestamp, Sec(150));
 }
 
 TEST_F(ThreadsafeTemporalBufferFixture, DeltetingValuesAtTimestampsWork) {
-  addValue(TestData(12.4));
-  addValue(TestData(0.001));
-  addValue(TestData(56));
-  addValue(TestData(21));
+  addValue(TestData(Sec(12.4)));
+  addValue(TestData(Sec(0.001)));
+  addValue(TestData(Sec(56)));
+  addValue(TestData(Sec(21)));
 
   TestData retrieved_item;
   Timestamp timestamp;
 
-  EXPECT_TRUE(buffer_.getValueAtOrAfterTime(12.4, &timestamp, &retrieved_item));
+  EXPECT_TRUE(
+      buffer_.getValueAtOrAfterTime(Sec(12.4), &timestamp, &retrieved_item));
   EXPECT_EQ(buffer_.size(), 4u);
   EXPECT_TRUE(buffer_.deleteValueAtTime(timestamp));
   EXPECT_TRUE(
-      buffer_.getValueAtOrBeforeTime(12.4, &timestamp, &retrieved_item));
-  EXPECT_EQ(retrieved_item.timestamp, 0.001);
-  EXPECT_FALSE(buffer_.getNearestValueToTime(12.2, 1, &retrieved_item));
+      buffer_.getValueAtOrBeforeTime(Sec(12.4), &timestamp, &retrieved_item));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(0.001));
+  EXPECT_FALSE(
+      buffer_.getNearestValueToTime(Sec(12.2), Sec(1), &retrieved_item));
   EXPECT_EQ(buffer_.size(), 3u);
 
   // delete value using non-exact timestamp
   Timestamp stored_timestamp;
-  EXPECT_TRUE(
-      buffer_.getNearestValueToTime(59, 4, &retrieved_item, &stored_timestamp));
-  EXPECT_EQ(retrieved_item.timestamp, 56);
-  EXPECT_EQ(stored_timestamp, 56);
+  EXPECT_TRUE(buffer_.getNearestValueToTime(Sec(59), Sec(4), &retrieved_item,
+                                            &stored_timestamp));
+  EXPECT_EQ(retrieved_item.timestamp, Sec(56));
+  EXPECT_EQ(stored_timestamp, Sec(56));
   EXPECT_TRUE(buffer_.deleteValueAtTime(stored_timestamp));
   EXPECT_EQ(buffer_.size(), 2u);
+}
+
+TEST(ThreadsafeTemporalBuffer, LengthMustBePositiveOrInfinite) {
+  EXPECT_NO_THROW(ThreadsafeTemporalBuffer<TestData>{kInfiniteBufferLength});
+  EXPECT_NO_THROW(ThreadsafeTemporalBuffer<TestData>{Sec(0.001)});
+  // 0 and other negatives are not "infinite": they are rejected
+  EXPECT_THROW(ThreadsafeTemporalBuffer<TestData>{Sec(0)},
+               std::invalid_argument);
+  EXPECT_THROW(ThreadsafeTemporalBuffer<TestData>{Sec(-2)},
+               std::invalid_argument);
 }
 
 }  // namespace dyno

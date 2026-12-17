@@ -210,6 +210,19 @@ class Accumulator {
   /* ------------------------------------------------------------------------ */
   const std::vector<SampleType>& GetAllSamples() const { return samples_; }
 
+  /// @brief Samples held in the window, oldest first. GetAllSamples() returns
+  /// ring-buffer order, which is no longer chronological once more than
+  /// WindowSize samples have been added.
+  std::vector<SampleType> GetSamplesInOrder() const {
+    if (sample_index_ <= WindowSize) {
+      return samples_;
+    }
+    const auto oldest = samples_.begin() + (sample_index_ % WindowSize);
+    std::vector<SampleType> ordered(oldest, samples_.end());
+    ordered.insert(ordered.end(), samples_.begin(), oldest);
+    return ordered;
+  }
+
   typename std::vector<SampleType>::iterator begin() {
     return samples_.begin();
   }

@@ -484,15 +484,15 @@ class Parameter {
 };
 
 /**
- * @brief Convert ROS time to timestamp
+ * @brief Convert ROS time to Timestamp (exact: both are integer nanoseconds)
  *
  * @param time
- * @return Timestamp time in seconds
+ * @return Timestamp
  */
 Timestamp fromRosTime(const rclcpp::Time &time);
 
 /**
- * @brief Converts Timestamp (in seconds) to ROS time
+ * @brief Converts Timestamp to ROS time (exact: both are integer nanoseconds)
  *
  * @param timestamp
  * @return rclcpp::Time

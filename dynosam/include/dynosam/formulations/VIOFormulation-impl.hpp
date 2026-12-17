@@ -289,7 +289,7 @@ gtsam::NavState VIOFormulation<MAP>::predictAndAddFactorsVO(
   // apply relative pose
   const gtsam::Pose3 X_W_k = X_W_km1 * T_k_1_k;
 
-  const double dt = timestamp_k - last_propogate_time_;
+  const double dt = (timestamp_k - last_propogate_time_).seconds();
   CHECK_GT(dt, 0);
   // discrete derivative
   const gtsam::Vector3 V_C_k = T_k_1_k.translation() / dt;

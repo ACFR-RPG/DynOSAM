@@ -353,37 +353,73 @@ void Statistics::Print(std::ostream& out) {  // NOLINT
   }
 }
 
+namespace {
+// Unit encoded at the end of a tag by convention: "name [ms]" -> "ms",
+// "name #" -> "#" (count), otherwise "".
+std::string unitFromTag(const std::string& tag) {
+  if (!tag.empty() && tag.back() == ']') {
+    const size_t open = tag.rfind('[');
+    if (open != std::string::npos) {
+      return tag.substr(open + 1, tag.size() - open - 2);
+    }
+  }
+  if (tag.size() >= 2 && tag.compare(tag.size() - 2, 2, " #") == 0) {
+    return "#";
+  }
+  return "";
+}
+
+// Quote a CSV field if it contains a separator or quote.
+std::string csvField(const std::string& field) {
+  if (field.find_first_of(",\"\n") == std::string::npos) return field;
+  std::string quoted = "\"";
+  for (char c : field) {
+    if (c == '"') quoted += '"';
+    quoted += c;
+  }
+  return quoted + "\"";
+}
+}  // namespace
+
 void Statistics::WriteAllSamplesToCsvFile(const std::string& path) {
   const map_t& tag_map = Instance().tag_map_;
   if (tag_map.empty()) {
     return;
   }
 
-  static const CsvHeader header("label", "samples");
-  CsvWriter writer(header);
-
-  VLOG(1) << "Writing statistics to file: " << path;
-  for (const map_t::value_type& tag : tag_map) {
-    const size_t& index = tag.second;
-    if (GetNumSamples(index) > 0) {
-      const std::string& label = tag.first;
-
-      // // Add header to csv file. tag.first is the stats label.
-      writer << label;
-
-      // Each row has all samples.
-      std::stringstream ss;
-      const std::vector<double>& samples = GetAllSamples(index);
-      for (const auto& sample : samples) {
-        // make space separated so not to confuse the CsvWriter
-        // treat all samples as a single column
-        ss << ' ' << sample;
-      }
-      writer << ss.str();
-    }
+  std::ofstream file(path);
+  if (!file) {
+    LOG(ERROR) << "Could not write statistics: unable to open file: " << path;
+    return;
   }
 
-  writer.write(path);
+  // Long ("tidy") format: one row per sample, so the file loads directly into
+  // pandas/duckdb. sample_index counts all samples added for that label
+  VLOG(1) << "Writing statistics to file: " << path;
+  file << "label,module,unit,sample_index,value\n";
+  file << std::setprecision(10);
+  for (const map_t::value_type& tag : tag_map) {
+    const std::string& label = tag.first;
+    // Windowed samples in chronological order, and the index of the first one
+    std::vector<double> samples;
+    size_t first_index = 0;
+    {
+      std::lock_guard<std::mutex> lock(Instance().mutex_);
+      const StatisticsMapValue& stat = Instance().stats_collectors_[tag.second];
+      samples = stat.GetValuesInOrder();
+      first_index = static_cast<size_t>(stat.TotalSamples()) - samples.size();
+    }
+    if (samples.empty()) continue;
+
+    // Columns shared by every sample of this label
+    const std::string prefix =
+        csvField(label) + "," +
+        csvField(getModuleNameFromTag(label).value_or("")) + "," +
+        csvField(unitFromTag(label)) + ",";
+    for (size_t i = 0; i < samples.size(); i++) {
+      file << prefix << first_index + i << "," << samples[i] << "\n";
+    }
+  }
 }
 
 void Statistics::WriteSummaryToCsvFile(const std::string& path) {

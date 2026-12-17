@@ -18,12 +18,18 @@
 namespace dyno {
 template <typename ValueType, typename AllocatorType>
 ThreadsafeTemporalBuffer<ValueType, AllocatorType>::ThreadsafeTemporalBuffer()
-    : buffer_length_seconds_(-1) {}
+    : buffer_length_seconds_(kInfiniteBufferLength) {}
 
 template <typename ValueType, typename AllocatorType>
 ThreadsafeTemporalBuffer<ValueType, AllocatorType>::ThreadsafeTemporalBuffer(
-    Timestamp buffer_length_seconds)
-    : buffer_length_seconds_(buffer_length_seconds) {}
+    Timestamp buffer_length)
+    : buffer_length_seconds_(buffer_length) {
+  if (buffer_length != kInfiniteBufferLength && !buffer_length.isPositive()) {
+    throw std::invalid_argument(
+        "ThreadsafeTemporalBuffer length must be positive or "
+        "kInfiniteBufferLength");
+  }
+}
 
 template <typename ValueType, typename AllocatorType>
 ThreadsafeTemporalBuffer<ValueType, AllocatorType>::ThreadsafeTemporalBuffer(
@@ -333,7 +339,7 @@ bool ThreadsafeTemporalBuffer<ValueType, AllocatorType>::getNearestValueToTime(
   // element.
   if (it_lower == values_.end()) {
     typename BufferType::const_iterator it_last = std::prev(values_.end());
-    Timestamp delta_ns = std::abs(it_last->first - timestamp);
+    Timestamp delta_ns = dyno::abs(it_last->first - timestamp);
     if (delta_ns <= maximum_delta_ns) {
       *value = it_last->second;
       *timestamp_at_value_s = it_last->first;
@@ -347,7 +353,7 @@ bool ThreadsafeTemporalBuffer<ValueType, AllocatorType>::getNearestValueToTime(
   // have to return the first element.
   if (it_lower == values_.begin()) {
     typename BufferType::const_iterator it_first = values_.begin();
-    Timestamp delta_ns = std::abs(it_first->first - timestamp);
+    Timestamp delta_ns = dyno::abs(it_first->first - timestamp);
     if (delta_ns <= maximum_delta_ns) {
       *value = it_first->second;
       *timestamp_at_value_s = it_first->first;
@@ -360,8 +366,8 @@ bool ThreadsafeTemporalBuffer<ValueType, AllocatorType>::getNearestValueToTime(
   // Both iterators are within range so need to find out which of them is
   // closer to the timestamp.
   typename BufferType::const_iterator it_before = std::prev(it_lower);
-  Timestamp delta_before_ns = std::abs(it_before->first - timestamp);
-  Timestamp delta_after_ns = std::abs(it_upper->first - timestamp);
+  Timestamp delta_before_ns = dyno::abs(it_before->first - timestamp);
+  Timestamp delta_after_ns = dyno::abs(it_upper->first - timestamp);
   if (delta_before_ns < delta_after_ns) {
     if (delta_before_ns <= maximum_delta_ns) {
       *value = it_before->second;
@@ -390,7 +396,7 @@ bool ThreadsafeTemporalBuffer<ValueType, AllocatorType>::getNearestValueToTime(
 template <typename ValueType, typename AllocatorType>
 void ThreadsafeTemporalBuffer<ValueType, AllocatorType>::removeOutdatedItems() {
   std::lock_guard<std::recursive_mutex> lock(mutex_);
-  if (empty() || buffer_length_seconds_ <= 0) {
+  if (empty() || buffer_length_seconds_ == kInfiniteBufferLength) {
     return;
   }
 

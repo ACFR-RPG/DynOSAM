@@ -9,12 +9,14 @@
 
 namespace dyno2 {
 
+/// @param dt_stamp time from T_WB_prev to T_WB_curr (seconds taken here)
 inline Velocity3 computeWorldVelocity(const gtsam::Pose3& T_WB_prev,
                                       const gtsam::Pose3& T_WB_curr,
-                                      double dt) {
-  if (dt <= 0.0) {
+                                      dyno::Timestamp dt_stamp) {
+  if (!dt_stamp.isPositive()) {
     throw std::invalid_argument("dt must be positive");
   }
+  const double dt = dt_stamp.seconds();
 
   // Linear velocity in the world frame.
   const Eigen::Vector3d linear =
@@ -31,12 +33,14 @@ inline Velocity3 computeWorldVelocity(const gtsam::Pose3& T_WB_prev,
   return {linear, T_WB_prev.rotation().rotate(angular)};
 }
 
+/// @param dt_stamp prediction horizon (seconds taken here)
 inline gtsam::Pose3 predictPoseConstantVelocity(const gtsam::Pose3& pose,
                                                 const Velocity3& velocity_W,
-                                                double dt) {
-  if (dt < 0.0) {
+                                                dyno::Timestamp dt_stamp) {
+  if (dt_stamp.isNegative()) {
     throw std::invalid_argument("Prediction horizon must be non-negative");
   }
+  const double dt = dt_stamp.seconds();
 
   // Constant world-frame linear velocity.
   const Eigen::Vector3d predicted_translation =

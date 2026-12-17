@@ -1,4 +1,4 @@
-#include "dynosam_core/DynoState.hpp"
+#include "dynosam_core/TrackingState.hpp"
 
 #include "dynosam_common/Types.hpp"
 
@@ -26,13 +26,6 @@ std::string to_string(const TrackingQuality& quality) {
       {TrackingQuality::Lost, "Lost"},
   };
   return map.at(quality);
-}
-
-gtsam::Pose3 DynoState::cameraPose() const {
-  return camera_trajectory.at(this->frame_id);
-}
-MotionEstimateMap DynoState::objectMotions() const {
-  LOG(FATAL) << "Not implemented!";
 }
 
 }  // namespace dyno

@@ -33,6 +33,8 @@
 #include <random>
 #include <variant>
 
+#include "dynosam/common/SensorModels.hpp"
+
 std::mt19937 gen(42);  // Fixed seed for reproducibility
 
 namespace dyno_testing {
@@ -100,7 +102,7 @@ RGBDScenario::Output RGBDScenario::getOutput(FrameId frame_id) const {
       if (frame_id > 0) {
         previous_frame = frame_id - 1u;
       } else {
-        previous_frame = 0u;  // hack? should actually skip this case
+        previous_frame = FrameId(0u);  // hack? should actually skip this case
       }
 
       object_track.H_W_k_1_k = Motion3ReferenceFrame(
@@ -138,12 +140,14 @@ RGBDScenario::Output RGBDScenario::getOutput(FrameId frame_id) const {
         measurement_noisy.landmark(p_camera_noisy);
 
         object_track.measurements.push_back(CameraMeasurementStatus(
-            measurement, frame_id, frame_id, tracklet_id, object_id,
-            ReferenceFrame::LOCAL));
+            measurement, frame_id,
+            Timestamp(std::chrono::seconds(static_cast<int64_t>(frame_id))),
+            tracklet_id, object_id, ReferenceFrame::LOCAL));
 
         noisy_object_track.measurements.push_back(CameraMeasurementStatus(
-            measurement_noisy, frame_id, frame_id, tracklet_id, object_id,
-            ReferenceFrame::LOCAL));
+            measurement_noisy, frame_id,
+            Timestamp(std::chrono::seconds(static_cast<int64_t>(frame_id))),
+            tracklet_id, object_id, ReferenceFrame::LOCAL));
       }
 
       object_tracks.insert2(object_id, object_track);
@@ -172,13 +176,15 @@ RGBDScenario::Output RGBDScenario::getOutput(FrameId frame_id) const {
     measurement.landmark(p_camera);
     measurement_noisy.landmark(noisy_p_camera);
 
-    camera_tracks.measurements.push_back(
-        CameraMeasurementStatus(measurement, frame_id, frame_id, tracklet_id,
-                                background_label, ReferenceFrame::LOCAL));
+    camera_tracks.measurements.push_back(CameraMeasurementStatus(
+        measurement, frame_id,
+        Timestamp(std::chrono::seconds(static_cast<int64_t>(frame_id))),
+        tracklet_id, background_label, ReferenceFrame::LOCAL));
 
     noisy_camera_tracks.measurements.push_back(CameraMeasurementStatus(
-        measurement_noisy, frame_id, frame_id, tracklet_id, background_label,
-        ReferenceFrame::LOCAL));
+        measurement_noisy, frame_id,
+        Timestamp(std::chrono::seconds(static_cast<int64_t>(frame_id))),
+        tracklet_id, background_label, ReferenceFrame::LOCAL));
   }
 
   VisionImuPacket::Ptr ground_truth_input = std::make_shared<VisionImuPacket>();
@@ -191,13 +197,15 @@ RGBDScenario::Output RGBDScenario::getOutput(FrameId frame_id) const {
   ground_truth_input->cameraTracks(camera_tracks);
   ground_truth_input->objectTracks(object_tracks);
   ground_truth_input->frameId(frame_id);
-  ground_truth_input->timestamp(frame_id);
+  ground_truth_input->timestamp(
+      Timestamp(std::chrono::seconds(static_cast<int64_t>(frame_id))));
 
   noisy_input->groundTruthPacket(gt_packet);
   noisy_input->cameraTracks(noisy_camera_tracks);
   noisy_input->objectTracks(noisy_object_tracks);
   noisy_input->frameId(frame_id);
-  noisy_input->timestamp(frame_id);
+  noisy_input->timestamp(
+      Timestamp(std::chrono::seconds(static_cast<int64_t>(frame_id))));
 
   return {ground_truth_input, noisy_input};
 }

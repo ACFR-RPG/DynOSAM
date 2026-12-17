@@ -82,7 +82,7 @@ class Loader {
 
   size_t size() const { return dataset_size_; }
 
-  double getTimestamp(size_t idx) {
+  Timestamp getTimestamp(size_t idx) {
     CHECK_LT(idx, dataset_size_);
     return times_.at(idx);
   }
@@ -175,7 +175,8 @@ class Loader {
         const CsvReader::Row& row = *it;
         CHECK_EQ(row.size(), 8);
 
-        Timestamp timestamp = row.at<Timestamp>(0);
+        // first column: seconds
+        const Timestamp timestamp = Timestamp::fromSeconds(row.at<double>(0));
 
         double tx = row.at<double>(1);
         double ty = row.at<double>(2);
@@ -226,13 +227,13 @@ class Loader {
       gtsam::Pose3 L_W_k = X_W_k * L_X_k;
 
       GroundTruthInputPacket gt_packet;
-      gt_packet.frame_id_ = frame_id;
+      gt_packet.frame_id_ = FrameId(frame_id);
       gt_packet.timestamp_ = timestamp_c;
       gt_packet.X_world_ = X_W_k;
 
       ObjectPoseGT object_gt;
-      object_gt.frame_id_ = frame_id;
-      object_gt.object_id_ = 1;
+      object_gt.frame_id_ = FrameId(frame_id);
+      object_gt.object_id_ = ObjectId(1);
       object_gt.L_camera_ = L_X_k;
       object_gt.L_world_ = L_W_k;
 
@@ -259,7 +260,7 @@ struct TimestampLoader : public TimestampBaseLoader {
 
   size_t size() const override { return loader_->size(); }
 
-  double getItem(size_t idx) override { return loader_->getTimestamp(idx); }
+  Timestamp getItem(size_t idx) override { return loader_->getTimestamp(idx); }
 };
 
 DynopetsLoader::DynopetsLoader(const fs::path& dataset_path)
@@ -296,7 +297,7 @@ DynopetsLoader::DynopetsLoader(const fs::path& dataset_path)
   auto callback = [&](size_t frame_id, Timestamp timestamp, cv::Mat rgb,
                       cv::Mat, cv::Mat depth, cv::Mat mask,
                       GroundTruthInputPacket gt_object_pose_gt) -> bool {
-    ImageContainer image_container(frame_id, timestamp);
+    ImageContainer image_container(FrameId(frame_id), timestamp);
     image_container.rgb(rgb).depth(depth).objectMotionMask(mask);
 
     if (ground_truth_packet_callback_)

@@ -2,6 +2,8 @@
 
 #include <pcl/common/transforms.h>
 
+#include <algorithm>
+
 #include "dynosam_common/viz/Colour.hpp"
 #include "dynosam_ros_common/RosUtils.hpp"
 
@@ -53,7 +55,7 @@ void RosImageDisplayer::display(const std::vector<ImageToDisplay>& images) {
       if (dyno::ros::hasSubscribers(pub)) {
         sensor_msgs::msg::Image::SharedPtr msg =
             cv_bridge::CvImage(std_msgs::msg::Header(), "bgr8",
-                               image_to_display.image_.clone())
+                               image_to_display.image_)
                 .toImageMsg();
         pub.publish(msg);
       }
@@ -83,6 +85,10 @@ DynamicSlamVisualizerRos::DynamicSlamVisualizerRos(
       object_keyframes_publisher_(
           node->create_publisher<MarkerArray>("object_keyframes", odom_qos_)),
       map_publisher_(node->create_publisher<PointCloud2>("map", map_qos_)),
+      map_matches_publisher_(
+          node->create_publisher<MarkerArray>("map_matches", odom_qos_)),
+      trajectory_corrections_publisher_(node->create_publisher<MarkerArray>(
+          "trajectory_corrections", odom_qos_)),
       tf_broadcaster_(std::make_unique<tf2_ros::TransformBroadcaster>(*node)) {}
 
 void DynamicSlamVisualizerRos::setGroundTruth(
@@ -106,6 +112,11 @@ void DynamicSlamVisualizerRos::publishEstimatorUpdate(
   CHECK_NOTNULL(estimator_);
 
   publishVisualOdometry(publication_data);
+  // after publishVisualOdometry: drawn on its updated trajectory
+  publishMapMatches(publication_data);
+  // draw deviations/corrections to the trajectory by highligting changes
+  // cool idea but visually is a bit cluttered and not that informative.
+  // publishTrajectoryCorrections(publication_data);
   publishObjects(publication_data);
   publishMap(publication_data);
   publishGroundtruth(publication_data);
@@ -122,17 +133,27 @@ void DynamicSlamVisualizerRos::publishVisualOdometry(
   static constexpr double kFrustrumScale = 0.2;
   static constexpr int kShowLastNKeyframes = 10;
 
-  // const gtsam::Pose3 X_WR_k =
-  //     cameraToRobotFrame(estimator_->getVioPose(frame_id));
   const PoseVelocity3 X_WR_k =
       cameraToRobotFrame(estimator_->getVioPoseVelocity(frame_id));
 
   camera_trajectory_.insertOrUpdate(frame_id, timestamp, X_WR_k);
-  // first upate internal trajectory
+  // first upate internal trajectory; on a full-graph sync also record how far
+  // each frame moved (before it is overwritten), for the correction heatmap
+  std::map<dyno::FrameId, double> sync_correction;
   for (dyno::FrameId updated_state : publication_data.updated_states.vo) {
     const PoseVelocity3 X_W_C = estimator_->getVioPoseVelocity(updated_state);
     const PoseVelocity3 X_W_R = cameraToRobotFrame(X_W_C);
+    if (publication_data.full_graph_sync &&
+        camera_trajectory_.exists(updated_state)) {
+      const gtsam::Point3& p_old =
+          camera_trajectory_.at(updated_state).pose.translation();
+      sync_correction[updated_state] =
+          (X_W_R.pose.translation() - p_old).norm();
+    }
     camera_trajectory_.update(updated_state, X_W_R);
+  }
+  if (publication_data.full_graph_sync) {
+    last_sync_correction_ = std::move(sync_correction);
   }
 
   MarkerArray camera_frustrum_marker_array;
@@ -205,6 +226,121 @@ void DynamicSlamVisualizerRos::publishVisualOdometry(
   vo_keyframes_publisher_->publish(camera_frustrum_marker_array);
 }
 
+void DynamicSlamVisualizerRos::publishMapMatches(
+    const PublicationData& publication_data) {
+  static constexpr double kLineWidth = 0.02;
+  // each keyframe's lines disappear after this (s), so only recent re-finds
+  // are shown
+  static constexpr double kLifetime = 5.0;
+  // links within the VIO window are drawn faint: only the ones outside it are
+  // long-range re-finds
+  static constexpr float kInsideWindowAlpha = 0.3f;
+
+  if (!publication_data.map_matching ||
+      publication_data.map_matching->keyframe_links.empty()) {
+    return;
+  }
+  const dyno::FrameId frame_id = publication_data.frame_id;
+  const VioMapMatchingResult& result = *publication_data.map_matching;
+
+  // one line list per keyframe (id = frame id, so it does not replace the
+  // previous keyframe's lines), each line coloured by its own link
+  Marker marker;
+  marker.header.frame_id = sensor_rig_->getReferenceFrames().odom_frame;
+  marker.header.stamp = dyno::ros::toRosTime(publication_data.timestamp);
+  marker.ns = "map_matches";
+  marker.id = static_cast<int>(frame_id);
+  marker.type = Marker::LINE_LIST;
+  marker.action = Marker::ADD;
+  marker.pose.orientation.w = 1.0;
+  marker.scale.x = kLineWidth;
+  marker.lifetime = rclcpp::Duration::from_seconds(kLifetime);
+
+  std_msgs::msg::ColorRGBA outside_colour, inside_colour;
+  dyno::convert(dyno::NiceColors::yellow(), outside_colour);
+  outside_colour.a = 1.0f;
+  dyno::convert(dyno::NiceColors::skyblue(), inside_colour);
+  inside_colour.a = kInsideWindowAlpha;
+
+  auto to_point = [](const gtsam::Pose3& T_WR) {
+    geometry_msgs::msg::Point point;
+    point.x = T_WR.x();
+    point.y = T_WR.y();
+    point.z = T_WR.z();
+    return point;
+  };
+
+  const gtsam::Pose3& T_WR_k = camera_trajectory_.at(frame_id).pose;
+  for (const auto& [keyframe_id, link] : result.keyframe_links) {
+    if (!camera_trajectory_.exists(keyframe_id)) {
+      continue;
+    }
+    const gtsam::Pose3& T_WR_kf = camera_trajectory_.at(keyframe_id).pose;
+    const std_msgs::msg::ColorRGBA& colour =
+        link.outside_window ? outside_colour : inside_colour;
+    marker.points.push_back(to_point(T_WR_k));
+    marker.points.push_back(to_point(T_WR_kf));
+    marker.colors.push_back(colour);
+    marker.colors.push_back(colour);
+  }
+
+  MarkerArray marker_array;
+  marker_array.markers.push_back(marker);
+  map_matches_publisher_->publish(marker_array);
+}
+
+void DynamicSlamVisualizerRos::publishTrajectoryCorrections(
+    const PublicationData& publication_data) {
+  static constexpr double kLineWidth = 0.04;
+  // corrections at or above this are drawn darkest (m)
+  static constexpr double kMaxCorrection = 0.10;
+
+  if (camera_trajectory_.size() < 2) {
+    return;
+  }
+
+  // one line strip over the trajectory, coloured per pose on a single-hue
+  // sequential scale: light = not moved at the last sync, dark = moved
+  // kMaxCorrection or more (frames newer than the sync count as not moved)
+  Marker marker;
+  marker.header.frame_id = sensor_rig_->getReferenceFrames().odom_frame;
+  marker.header.stamp = dyno::ros::toRosTime(publication_data.timestamp);
+  marker.ns = "trajectory_corrections";
+  marker.id = 0;
+  marker.type = Marker::LINE_STRIP;
+  marker.action = Marker::ADD;
+  marker.pose.orientation.w = 1.0;
+  marker.scale.x = kLineWidth;
+  marker.lifetime = rclcpp::Duration::from_seconds(0.0);
+
+  // scale ends: vermillion for kMaxCorrection, a light tint of it for none
+  const dyno::Color full_correction = dyno::NiceColors::vermillion();
+  const dyno::Color no_correction =
+      full_correction.blend(dyno::Color::white(), 0.8f);
+
+  for (const auto& entry : camera_trajectory_) {
+    const gtsam::Pose3& T_WR = entry.data.pose;
+    geometry_msgs::msg::Point point;
+    point.x = T_WR.x();
+    point.y = T_WR.y();
+    point.z = T_WR.z();
+    marker.points.push_back(point);
+
+    auto it = last_sync_correction_.find(entry.frame_id);
+    const double correction =
+        it == last_sync_correction_.end() ? 0.0 : it->second;
+    const float s =
+        static_cast<float>(std::min(correction / kMaxCorrection, 1.0));
+    std_msgs::msg::ColorRGBA colour;
+    dyno::convert(no_correction.blend(full_correction, s), colour);
+    marker.colors.push_back(colour);
+  }
+
+  MarkerArray marker_array;
+  marker_array.markers.push_back(marker);
+  trajectory_corrections_publisher_->publish(marker_array);
+}
+
 void DynamicSlamVisualizerRos::publishObjects(
     const PublicationData& publication_data) {
   const dyno::Timestamp timestamp = publication_data.timestamp;
@@ -257,20 +393,21 @@ void DynamicSlamVisualizerRos::publishObjects(
 
       // Full trajectory path.
       std_msgs::msg::ColorRGBA colour_msg;
-      const dyno::Color object_colour = dyno::Color::uniqueId(object_id);
+      const dyno::Color object_colour = dyno::Color::uniqueObjectId(object_id);
       dyno::convert(object_colour, colour_msg);
 
       multi_object_odom_paths.paths.emplace_back();
       ObjectOdometryPath& path_per_segment =
           multi_object_odom_paths.paths.back();
       path_per_segment.colour = colour_msg;
-      path_per_segment.object_id = object_id;
+      path_per_segment.object_id =
+          static_cast<decltype(path_per_segment.object_id)>(object_id);
       path_per_segment.path_segment = 0;
       path_per_segment.header = multi_object_odom_paths.header;
 
       // dummy way of calculating object odom now -> just fill pose!
       const auto frame_link = reference_frames_.odom_frame;
-      const auto child_link = "object_" + std::to_string(object_id) + "_link";
+      const auto child_link = "object_" + dyno::to_string(object_id) + "_link";
 
       static constexpr int kShowLastNKeyframes = 10;
       static constexpr double kArrowScale = 0.4;
@@ -300,8 +437,10 @@ void DynamicSlamVisualizerRos::publishObjects(
         dyno::ros::convertWithHeader(L_W_k, object_odom.odom, timestamp_k,
                                      frame_link, child_link);
 
-        object_odom.object_id = object_id;
-        object_odom.sequence = frame_id_k;
+        object_odom.object_id =
+            static_cast<decltype(object_odom.object_id)>(object_id);
+        object_odom.sequence =
+            static_cast<decltype(object_odom.sequence)>(frame_id_k);
 
         // fill object keyframes;
         dyno::DoKeyframeType keyframe_status;
@@ -353,7 +492,7 @@ void DynamicSlamVisualizerRos::publishMap(
     const dyno::ObjectId object_id = tracking_state.object_id;
 
     object_tracked.push_back(object_id);
-    colours[object_id] = dyno::Color::uniqueId(object_id);
+    colours[object_id] = dyno::Color::uniqueObjectId(object_id);
   }
   colours[dyno::background_label] = dyno::Color(0, 0, 0);
 

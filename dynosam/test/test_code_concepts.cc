@@ -921,7 +921,7 @@ CameraPose estimateObjectMotion(dyno::ObjectId object_id,
   // Simulate object-motion estimation.
   std::this_thread::sleep_for(std::chrono::milliseconds(30));
 
-  return CameraPose{camera_pose.value + object_id};
+  return CameraPose{camera_pose.value + static_cast<int>(object_id)};
 }
 
 /**
@@ -960,10 +960,10 @@ TEST(CodeConcepts, CameraPoseSynchronizesObjectMotionWithTBBTaskGroup) {
 
   const auto sequential_camera_done = std::chrono::steady_clock::now();
 
-  for (dyno::ObjectId object_id = 0; object_id < kNumObjects; ++object_id) {
+  for (dyno::ObjectId object_id(0); object_id < kNumObjects; ++object_id) {
     prepareObjectMeasurements(object_id);
 
-    sequential_object_motions[object_id] =
+    sequential_object_motions[static_cast<size_t>(object_id)] =
         estimateObjectMotion(object_id, sequential_camera_pose);
   }
 
@@ -975,8 +975,9 @@ TEST(CodeConcepts, CameraPoseSynchronizesObjectMotionWithTBBTaskGroup) {
 
   EXPECT_EQ(sequential_camera_pose.value, 42);
 
-  for (dyno::ObjectId object_id = 0; object_id < kNumObjects; ++object_id) {
-    EXPECT_EQ(sequential_object_motions[object_id].value, 42 + object_id);
+  for (dyno::ObjectId object_id(0); object_id < kNumObjects; ++object_id) {
+    EXPECT_EQ(sequential_object_motions[static_cast<size_t>(object_id)].value,
+              42 + object_id);
   }
 
   // --------------------------------------------------------------------------
@@ -1038,7 +1039,7 @@ TEST(CodeConcepts, CameraPoseSynchronizesObjectMotionWithTBBTaskGroup) {
   // Object motion tasks.
   // --------------------------------------------------------------------------
 
-  for (dyno::ObjectId object_id = 0; object_id < kNumObjects; ++object_id) {
+  for (dyno::ObjectId object_id(0); object_id < kNumObjects; ++object_id) {
     group.run([&, object_id] {
       // Can execute concurrently with camera-pose estimation.
       prepareObjectMeasurements(object_id);
@@ -1062,7 +1063,8 @@ TEST(CodeConcepts, CameraPoseSynchronizesObjectMotionWithTBBTaskGroup) {
         }
       }
 
-      object_motions[object_id] = estimateObjectMotion(object_id, camera_pose);
+      object_motions[static_cast<size_t>(object_id)] =
+          estimateObjectMotion(object_id, camera_pose);
 
       const auto motion_end = std::chrono::steady_clock::now();
 
@@ -1086,8 +1088,9 @@ TEST(CodeConcepts, CameraPoseSynchronizesObjectMotionWithTBBTaskGroup) {
   EXPECT_TRUE(camera_pose_ready);
   EXPECT_EQ(camera_pose.value, 42);
 
-  for (dyno::ObjectId object_id = 0; object_id < kNumObjects; ++object_id) {
-    EXPECT_EQ(object_motions[object_id].value, 42 + object_id);
+  for (dyno::ObjectId object_id(0); object_id < kNumObjects; ++object_id) {
+    EXPECT_EQ(object_motions[static_cast<size_t>(object_id)].value,
+              42 + object_id);
   }
 
   // --------------------------------------------------------------------------
@@ -2202,7 +2205,7 @@ TEST(CodeConcepts, dynamicObjectSampling) {
     LOG(INFO) << "Sampled " << number_tracked
               << " after anmns = " << max_keypoints.size();
     anms::VisualizeAll(mask_viz, max_keypoints,
-                       "ANMS dynamic " + std::to_string(object_id));
+                       "ANMS dynamic " + dyno::to_string(object_id));
   }
   // cv::waitKey(0);
 

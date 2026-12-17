@@ -1,9 +1,11 @@
 #pragma once
 
 #include <condition_variable>
+#include <optional>
 
 #include "dynosam2/common/Parameters.hpp"
 #include "dynosam2/estimator/DoGraph.hpp"
+#include "dynosam2/estimator/GraphStager.hpp"
 #include "dynosam2/estimator/ImuError.hpp"
 #include "dynosam2/estimator/SlamBackend.hpp"
 #include "dynosam2/estimator/VioGraph.hpp"
@@ -30,8 +32,12 @@ struct AyncVO {
 /// @brief Helper struct for motion propagation
 struct VioMotionPropagation {
   bool success{false};
+  //! Predicted pose and velocity of frame k in W
   PoseVelocity3 predicted_pv;
-  RelativePoseErrorBase::Ptr relative_motion_error;
+  //! Predicted relative pose T_km1_k (k expressed in k-1) with its covariance
+  RelativePoseError::Ptr relative_pose;
+  //! IMU preintegration over k-1 -> k (nullptr when there is no IMU)
+  ImuError::Ptr imu_error;
 
   enum Source { PRIOR_MOTION = 0, IMU = 1 };
   Source source;
@@ -40,11 +46,20 @@ struct VioMotionPropagation {
 std::ostream& operator<<(std::ostream& os,
                          const VioMotionPropagation::Source& source);
 
+/// A match of a frame keypoint (by index) to a map landmark
+struct VioMapMatch {
+  //! Index of the matched keypoint in the current frame
+  Index keypoint_index;
+  dyno::TrackletId landmark_id;
+  int hamming_distance;
+};
+
 class Frontend {
  public:
   DYNO_POINTER_TYPEDEFS(Frontend)
 
-  Frontend(const FrontendParameters& parameters, dyno::Camera::Ptr camera);
+  Frontend(const FrontendParameters& parameters,
+           const DebugParams& debug_params, dyno::Camera::Ptr camera);
   ~Frontend() = default;
 
   // prpogate IMU
@@ -55,22 +70,22 @@ class Frontend {
                       dyno::ImageContainer::Ptr container_in_out,
                       const gtsam::Rot3& R_k_km1);
 
-  void solveVisualOdometry(VioGraphEstimator& estimator,
+  void solveVisualOdometry(VioGraphEstimator& estimator, VioStager& stager,
                            FeatureBlockContainer& features,
                            FeatureBlockGeometry& geometry,
                            AyncVO& async_context,
                            std::vector<FrameId>& frames_updated,
-                           std::vector<KeypointIdentifier>& new_measurements,
                            std::vector<TrackletId>& correspondences,
                            bool& success, const ImageContainer& image_container,
-                           const VioMotionPropagation& T_k_km1_propagated);
+                           const VioMotionPropagation& T_k_km1_propagated,
+                           std::optional<VioMapMatchingResult>& map_matching);
 
   void solveObjectOdometry(
       ObjectId object_id, const VioGraphEstimator& vo_estimator,
       const EstimationParameters& params, const ImageContainer& image_container,
-      DoGraphEstimator& estimator, FeatureBlockContainer& features,
-      FeatureBlockGeometry& geometry, AyncVO& async_context,
-      std::vector<FrameId>& frames_updated,
+      DoGraphEstimator& estimator, DoStager& stager,
+      FeatureBlockContainer& features, FeatureBlockGeometry& geometry,
+      AyncVO& async_context, std::vector<FrameId>& frames_updated,
       std::vector<TrackletId>& correspondences, uchar& success);
 
   inline bool isVioInitalised() const {
@@ -94,15 +109,46 @@ class Frontend {
       const dyno::FrameId frame_id, const dyno::Timestamp timestamp,
       const VioGraphEstimator& estimator,
       const ImuMeasurements& imu_measurements,
-      const dyno::Timestamp constant_motion_max_dt = 2);
+      const dyno::Timestamp constant_motion_max_dt =
+          dyno::Timestamp(std::chrono::seconds(2)));
 
  private:
-  // frame should have descriptors but not yet be added to the Graph as a
-  // keyframe
+  /**
+   * @brief Re-associate new tracks of a new keyframe (not yet set as a
+   * keyframe, with descriptors) with landmarks of the support views
+   * (VioGraph::supportViews: the local keyframes plus the recent and spatial
+   * support views) that optical flow lost: project the landmarks with the
+   * frame's pose, compare descriptors with the untracked keypoints nearby
+   * (ratio test, one-to-one), then verify the matches with a P3P RANSAC.
+   * Logs statistics per keyframe. A matched track takes the landmark's id in
+   * the frames of the next BA; merged_lmks maps the new track's id to the
+   * landmark's id. map_matching records what was re-found (for
+   * visualisation): always filled, empty when nothing was re-found.
+   */
   void matchToVioMap(
-      VioGraphEstimator& estimator, const ImageContainer& container,
-      ViFrame::Ptr frame,
-      std::unordered_map<dyno::TrackletId, dyno::TrackletId>& merged_lmks);
+      VioGraphEstimator& estimator, VioStager& stager,
+      const ImageContainer& container, ViFrame::Ptr frame,
+      std::unordered_map<dyno::TrackletId, dyno::TrackletId>& merged_lmks,
+      VioMapMatchingResult& map_matching);
+
+  /// Map matching verification: the matches consistent with one camera pose,
+  /// by a P3P RANSAC over the matched landmarks (world) and keypoint
+  /// bearings. Returns the inlier matches, or none when there are too few
+  /// matches or too few inliers (the set is then not trusted).
+  std::vector<VioMapMatch> verifyMapMatches(
+      const VioGraphEstimator& estimator, const ViFrame& frame,
+      const std::vector<VioMapMatch>& matches,
+      const std::unordered_map<dyno::TrackletId, gtsam::Point3>& landmarks_W)
+      const;
+
+  /// Rename the merged tracks (new track id -> landmark id) in the tracker
+  /// state, the frame's geometry and the correspondences, and add the frame's
+  /// observations of the landmarks to the BA
+  void applyMapMatchMerges(
+      VioGraphEstimator& estimator, VioStager& stager, ViFrame::Ptr frame,
+      const std::unordered_map<dyno::TrackletId, dyno::TrackletId>& merged_lmks,
+      FeatureBlockContainer& features, FeatureBlockGeometry& geometry,
+      std::unordered_set<TrackletId>& correspondences) const;
 
   /**
    * @brief Initalise new points in the estimator by triangulation
@@ -110,16 +156,34 @@ class Frontend {
    * @param estimator
    * @param frames
    * @param frame'
-   * @param new_measurements
    * @return size_t
    */
-  size_t temporalVioTriangultion(
-      VioGraphEstimator& estimator, ViFrame::Ptr frame,
-      std::unordered_set<KeypointIdentifier>& new_measurements);
+  size_t temporalVioTriangultion(VioGraphEstimator& estimator,
+                                 VioStager& stager, ViFrame::Ptr frame);
 
-  bool solve3d2dRansac(gtsam::Pose3& pose, std::vector<bool>& inliers,
-                       FrameAbsoluteAdaptor& adaptor, double ransac_threshold,
-                       int max_iterations = 50) const;
+  /**
+   * @brief 3D-2D P3P (Kneip) RANSAC for the pose of the current camera in the
+   * frame of the adaptor's 3D points. With known_rotation (e.g. predicted by
+   * the IMU) the P3P only runs on the correspondences consistent with it
+   * (knownRotationInliers), to reject more outliers.
+   */
+  bool solve3d2dRansac(
+      gtsam::Pose3& pose, std::vector<bool>& inliers,
+      FrameAbsoluteAdaptor& adaptor, double ransac_threshold,
+      int max_iterations = 50,
+      const std::optional<gtsam::Rot3>& known_rotation = std::nullopt) const;
+
+  /**
+   * @brief Correspondences consistent with a known rotation: RANSAC over the
+   * translation only (2-point hypotheses), returning the indices (into the
+   * adaptor) of the best hypothesis' inliers. Own implementation: OpenGV's
+   * 2-point known-rotation solver (TWOPT/p2p) found no inliers on VIODE frames
+   * where P3P accepted nearly all.
+   */
+  std::vector<int> knownRotationInliers(const FrameAbsoluteAdaptor& adaptor,
+                                        const gtsam::Rot3& known_rotation,
+                                        double ransac_threshold,
+                                        int max_iterations) const;
 
   bool shouldBeViKeyFrame(const VioGraphEstimator& estimator,
                           ViFrame::Ptr frame) const;
@@ -137,9 +201,13 @@ class Frontend {
                           DoFrame::Ptr frame) const;
 
  private:
+  const DebugParams debug_params_;
   dyno::Camera::Ptr camera_;
   FeatureTracker feature_tracker_;
   double vio_ransac_threshold_3d_2d_;
+  //! looser threshold for the consistency check with a known (e.g. IMU)
+  //! rotation, which allows for error in that rotation
+  double known_rotation_threshold_3d_2d_;
   double do_ransac_threshold_3d_2d_;
 
   struct MatchInfo {

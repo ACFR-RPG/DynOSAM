@@ -30,6 +30,7 @@
 
 #pragma once
 
+#include "dynosam/common/Types.hpp"
 #include "dynosam/frontend/vision/Frame.hpp"
 
 namespace dyno {

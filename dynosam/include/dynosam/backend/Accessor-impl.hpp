@@ -33,6 +33,8 @@
 #include <glog/logging.h>
 
 #include "dynosam/backend/Accessor.hpp"
+#include "dynosam/common/SensorModels.hpp"
+#include "dynosam/common/Types.hpp"
 
 namespace dyno {
 
@@ -286,7 +288,7 @@ StatusLandmarkVector AccessorT<MAP, DerivedAccessor>::getFullStaticMap() const {
       if (lmk_query) {
         estimates.push_back(LandmarkStatus::StaticInGlobal(
             Point3Measurement(lmk_query.get()),  // estimate
-            LandmarkStatus::MeaninglessFrame, NaN,
+            LandmarkStatus::MeaninglessFrame, InvalidTimestamp,
             landmark_node->trackletId()));
       }
     }

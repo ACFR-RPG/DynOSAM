@@ -106,10 +106,18 @@ Subscriber::Subscriber(SensorSystem::Ptr sensor_system,
                        "Enabling Image subscription statistics");
   }
 
-  std::stringstream ss;
-  ss << sensor_system->depthRigType() << " synchronizer";
-  image_sync_diagnostics_ = std::make_shared<SensorSyncDiagnostics>(ss.str());
-  diagnostics_registra.registerTask(ss.str(), image_sync_diagnostics_);
+  // set internal image_sync_diagnostics_ and register with diagnostics_registra
+  registerImageSyncDiagnostics(sensor_system, diagnostics_registra);
+
+  auto createImageStreamDiagnostics =
+      [](const std::string& stream_name,
+         SensorDiagnosticsRegistra& diagnostics_registra)
+      -> SensorDiagnosticsBase::Ptr {
+    std::string formatted_stream_name = stream_name;
+    formatted_stream_name[0] =
+        std::toupper(static_cast<unsigned char>(formatted_stream_name[0]));
+    return diagnostics_registra.create(formatted_stream_name + " image stream");
+  };
 
   // set up callbacks
   for (size_t i = 0; i < sensor_system->numCameraStreams(); ++i) {
@@ -120,11 +128,8 @@ Subscriber::Subscriber(SensorSystem::Ptr sensor_system,
                            << topic << " with transport type: "
                            << transport_hints_.getTransport());
 
-    std::string formatted_stream_name = stream_name;
-    formatted_stream_name[0] =
-        std::toupper(static_cast<unsigned char>(formatted_stream_name[0]));
     image_stream_diagnostics_[i] =
-        diagnostics_registra.create(formatted_stream_name + " image stream");
+        createImageStreamDiagnostics(stream_name, diagnostics_registra);
 
     image_subscribers_[i] = img_transport_->subscribe(
         topic, image_qos_.get_rmw_qos_profile(),
@@ -152,17 +157,17 @@ CanonicalSensorRig::Ptr Subscriber::sensorRig() const { return sensor_system_; }
 
 void Subscriber::imageCallback(const ImageMsgPtr& msg,
                                unsigned int stream_index) {
-  static constexpr Timestamp kDynoThresholdSync = 0.01;
+  static constexpr Timestamp kDynoThresholdSync{std::chrono::milliseconds(10)};
 
   const Timestamp timestamp = ros::fromRosTime(msg->header.stamp);
-  images_received_.at(stream_index)[toNSec(timestamp)] = msg;
+  images_received_.at(stream_index)[timestamp] = msg;
   image_stream_diagnostics_.at(stream_index)->tick();
 
   dyno::utils::ChronoTimingStats t("subscriber.image_cb");
 
   // try sync
   // std::lock_guard<std::mutex> lock(time_mutex_);
-  std::set<uint64_t> all_times;
+  std::set<Timestamp> all_times;
   const int num_streams = images_received_.size();
   for (int i = 0; i < num_streams; ++i) {
     for (const auto& entry : images_received_.at(i)) {
@@ -171,19 +176,17 @@ void Subscriber::imageCallback(const ImageMsgPtr& msg,
   }
   for (const auto& time : all_times) {
     // note: ordered old to new
-    std::vector<uint64_t> syncedTimes(num_streams, 0);
-    std::vector<Timestamp> syncedTimesSeconds(num_streams, 0);
+    std::vector<Timestamp> syncedTimes(num_streams);
     std::map<size_t, ImageMsgPtr> images;
-    Timestamp tcheck = fromNSec(time);
+    const Timestamp tcheck = time;
 
     bool synced = true;
     for (int i = 0; i < num_streams; ++i) {
       bool syncedi = false;
       for (const auto& entry : images_received_.at(i)) {
-        Timestamp ti = fromNSec(entry.first);
-        if (fabs((tcheck - ti)) < kDynoThresholdSync) {
-          syncedTimes.at(i) = entry.first;
-          syncedTimesSeconds.at(i) = ti;
+        const Timestamp ti = entry.first;
+        if (dyno::abs(tcheck - ti) < kDynoThresholdSync) {
+          syncedTimes.at(i) = ti;
           images[i] = images_received_.at(i).at(entry.first);
           syncedi = true;
           break;
@@ -196,7 +199,7 @@ void Subscriber::imageCallback(const ImageMsgPtr& msg,
       }
     }
     if (synced) {
-      image_sync_diagnostics_->tick(syncedTimesSeconds);
+      image_sync_diagnostics_->tick(syncedTimes);
       addImages(tcheck, images);
       // remove all the older stuff from buffer
       for (int i = 0; i < num_streams; ++i) {
@@ -241,9 +244,8 @@ bool Subscriber::addImages(Timestamp timestamp,
   sensor_system_->calibrateDetphRig(depth_rig0, depth_rig1,
                                     depth_rig0_processed, depth_rig1_processed);
 
-  auto image_container =
-      std::make_shared<ImageContainer>(driving_frame_id_, timestamp);
-  driving_frame_id_++;
+  auto image_container = std::make_shared<ImageContainer>(
+      FrameId(driving_frame_id_.fetch_add(1)), timestamp);
 
   // for now only support rgb+depth/stereo
   // TODO: it would be MUCH better to map the image stream names to the names
@@ -271,6 +273,15 @@ bool Subscriber::addImages(Timestamp timestamp,
   // LOG(INFO) << image_container->toString();
   image_container_callback_(image_container);
   return true;
+}
+
+void Subscriber::registerImageSyncDiagnostics(
+    const SensorSystem::Ptr sensor_system,
+    SensorDiagnosticsRegistra& diagnostics_registra) {
+  std::stringstream ss;
+  ss << sensor_system->depthRigType() << " synchronizer";
+  image_sync_diagnostics_ = std::make_shared<SensorSyncDiagnostics>(ss.str());
+  diagnostics_registra.registerTask(ss.str(), image_sync_diagnostics_);
 }
 
 // specalise conversion function for depth image to handle the case we are given

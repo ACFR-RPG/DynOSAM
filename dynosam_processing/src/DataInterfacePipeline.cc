@@ -42,7 +42,7 @@ DataInterfacePipeline::DataInterfacePipeline(
     : MIMO("data-interface"),
       sensor_rig_(CHECK_NOTNULL(sensor_rig)),
       parallel_run_(parallel_run),
-      imu_buffer_(-1),
+      imu_buffer_(kInfiniteBufferLength),
       timestamp_last_frame_(InvalidTimestamp),
       is_ready_{false} {
   shared_ground_truth_ = ground_truth_publisher_.handle();
@@ -115,9 +115,6 @@ VIFrontendInput::ConstPtr DataInterfacePipeline::getInputPacket() {
   if (isShutdown()) {
     return nullptr;
   }
-
-  utils::StatsCollector queue_size_stats("data-interface_queue_size #");
-  queue_size_stats.AddSample(packet_queue_.size());
 
   bool queue_state;
   ImageContainer::Ptr packet = nullptr;

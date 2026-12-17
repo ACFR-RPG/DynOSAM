@@ -32,6 +32,11 @@ from dynosam_utils.evaluation.tools import (
 
 import dynosam_utils.evaluation.tools as tools
 import dynosam_utils.evaluation.core as core
+import dynosam_utils.evaluation.compute_metrics as compute_metrics
+
+# Default plotting style (previously applied on import of the evaluation
+# package)
+plotting.startup_plotting(20)
 
 
 logger = logging.getLogger("dynosam_eval")
@@ -362,19 +367,12 @@ class MotionErrorEvaluator(Evaluator):
         object_motion_traj_est = object_motion_traj
 
         data = (object_poses_ref_traj, object_motion_traj_est)
-        rme_trans = dyno_metrics.RME(metrics.PoseRelation.translation_part)
-        rme_rot = dyno_metrics.RME(metrics.PoseRelation.rotation_angle_deg)
-
-
-        try:
-            rme_trans.process_data(data)
-            rme_rot.process_data(data)
-        except trajectory.TrajectoryException as e:
+        # metrics (single definition in compute_metrics); plots below
+        errors = compute_metrics.object_motion_errors(object_poses_ref_traj, object_motion_traj_est)
+        if errors is None:
             return None, None, None
-
-        results_per_object = {}
-        results_per_object["ape_translation"] = rme_trans.get_all_statistics()
-        results_per_object["ape_rotation"] = rme_rot.get_all_statistics()
+        rme_trans, rme_rot = errors.rme_trans, errors.rme_rot
+        results_per_object = errors.statistics()
 
         if plots is not None:
             plots.add_figure(
@@ -417,39 +415,21 @@ class MotionErrorEvaluator(Evaluator):
 
 
         for object_id, object_traj, object_traj_ref in common_entries(self._object_poses_traj, self._object_poses_traj_ref):
-            object_traj, object_traj_ref = tools.sync_and_align_trajectories(object_traj, object_traj_ref)
-            data = (object_traj_ref, object_traj)
-
-            object_traj.check()
+            # metrics (single definition in compute_metrics); plots below
+            errors = compute_metrics.object_pose_errors(object_traj, object_traj_ref)
+            if errors is None:
+                logger.warning(f"Object {object_id} has no ground truth (all identity): skipping pose metrics")
+                continue
+            object_traj, object_traj_ref = errors.traj_est, errors.traj_ref
+            rpe_trans, rpe_rot = errors.rpe_trans, errors.rpe_rot
 
             trajectory_helper.append(object_traj)
 
-            # # TODO: align?
             object_trajectories[f"Object {object_id}"] = object_traj
             object_trajectories_ref[f"Ground Truth Object {object_id}"] = object_traj_ref
 
             logger.debug(f"Logging pose metrics for object {object_id}")
-
-            ape_trans = metrics.APE(metrics.PoseRelation.translation_part)
-            ape_rot = metrics.APE(metrics.PoseRelation.rotation_angle_deg)
-
-            rpe_trans = metrics.RPE(metrics.PoseRelation.translation_part,
-                            1.0, metrics.Unit.frames, 0.0, False)
-            rpe_rot = metrics.RPE(metrics.PoseRelation.rotation_angle_deg,
-                          1.0, metrics.Unit.frames, 1.0, False)
-
-            ape_trans.process_data(data)
-            ape_rot.process_data(data)
-
-            rpe_trans.process_data(data)
-            rpe_rot.process_data(data)
-
-            results_per_object = {}
-            results_per_object["ape_translation"] = ape_trans.get_all_statistics()
-            results_per_object["ape_rotation"] = ape_rot.get_all_statistics()
-            results_per_object["rpe_translation"] = rpe_trans.get_all_statistics()
-            results_per_object["rpe_rotation"] = rpe_rot.get_all_statistics()
-
+            results_per_object = errors.statistics()
 
             calculate_omd_errors(object_traj, object_traj_ref, object_id)
 
@@ -672,14 +652,11 @@ class CameraPoseEvaluator(Evaluator):
     def process(self, plot_collection: evo_plot.PlotCollection, results: Dict):
         fig_traj = plt.figure(figsize=(8,8))
 
-        traj_est_vo = self.camera_pose_traj
-        traj_ref_vo = self.camera_pose_traj_ref
-
-        traj_est_vo, traj_ref_vo = tools.sync_and_align_trajectories(traj_est_vo, traj_ref_vo, do_alignment=False, correct_scale=False)
-        # traj_est_vo.align_origin(traj_ref_vo)
-
-        # alignment_transformation = lie_algebra.sim3(
-        #     *traj_est_vo.align(traj_ref_vo, False, False, n=-1))
+        # metrics (single definition in compute_metrics); plots below
+        errors = compute_metrics.camera_pose_errors(self.camera_pose_traj, self.camera_pose_traj_ref)
+        traj_est_vo, traj_ref_vo = errors.traj_est, errors.traj_ref
+        ape_trans, ape_rot = errors.ape_trans, errors.ape_rot
+        rpe_trans, rpe_rot = errors.rpe_trans, errors.rpe_rot
 
         # used to draw trajectories for plot collection
         trajectories = {}
@@ -687,32 +664,12 @@ class CameraPoseEvaluator(Evaluator):
         trajectories["Ground Truth VO"] = traj_ref_vo
 
         evo_plot.trajectories(fig_traj, trajectories, plot_mode=evo_plot.PlotMode.xyz, plot_start_end_markers=True)
-        # evo_plot.draw_coordinate_axes(fig_traj.gca(), traj_est_vo, plot_mode=evo_plot.PlotMode.xyz)
         evo_plot.draw_correspondence_edges(fig_traj.gca(), traj_est_vo, traj_ref_vo, evo_plot.PlotMode.xyz)
-
-        # ax_traj = evo_plot.prepare_axis(fig_traj, plot_mode)
-        # evo_plot.traj(ax_traj, plot_mode, self._camera_pose_traj, color="")
 
         plot_collection.add_figure(
             "Camera Trajectory",
             fig_traj
         )
-
-        data = (traj_ref_vo, traj_est_vo)
-
-        ape_trans = metrics.APE(metrics.PoseRelation.translation_part)
-        ape_rot = metrics.APE(metrics.PoseRelation.rotation_angle_deg)
-
-        rpe_trans = metrics.RPE(metrics.PoseRelation.translation_part,
-                        1.0, metrics.Unit.frames, 0.0, False)
-        rpe_rot = metrics.RPE(metrics.PoseRelation.rotation_angle_deg,
-                        1.0, metrics.Unit.frames, 1.0, False)
-
-        ape_trans.process_data(data)
-        ape_rot.process_data(data)
-        rpe_trans.process_data(data)
-        rpe_rot.process_data(data)
-
 
         plot_collection.add_figure(
                     "VO_APE_translation",
@@ -735,11 +692,7 @@ class CameraPoseEvaluator(Evaluator):
                 )
 
         # update results dict that will be saved to file
-        results["vo"] = {}
-        results["vo"]["ape_translation"] = ape_trans.get_all_statistics()
-        results["vo"]["ape_rotation"] = ape_rot.get_all_statistics()
-        results["vo"]["rpe_translation"] = rpe_trans.get_all_statistics()
-        results["vo"]["rpe_rotation"] = rpe_rot.get_all_statistics()
+        results["vo"] = errors.statistics()
 
 
 
@@ -1114,6 +1067,31 @@ class DatasetEvaluator:
             logger.warning(f"Failed to run analysis for datafiles {datafiles}: error was \n{traceback.format_exc()}")
             return None
 
+    def make_evaluators(self, datafiles: DataFiles) -> Tuple[List[Evaluator], Optional[MotionErrorEvaluator], Optional[CameraPoseEvaluator]]:
+        """
+        Construct the evaluators that define the metrics for one datafile prefix.
+
+        Returns:
+            (evaluators to process in order, motion evaluator or None, camera pose evaluator or None)
+        """
+        evaluators = []
+        motion_eval = self.create_motion_error_evaluator(datafiles)
+        camera_pose_eval = self.create_camera_pose_evaluator(datafiles)
+
+        if motion_eval:
+            logger.info("Adding motion eval")
+            evaluators.append(motion_eval)
+
+        if camera_pose_eval:
+            logger.info("Adding camera pose eval")
+            evaluators.append(camera_pose_eval)
+
+        if camera_pose_eval and motion_eval:
+            logger.info("Adding EgoObjectMotionEvaluator")
+            evaluators.append(EgoObjectMotionEvaluator(camera_pose_eval, motion_eval))
+
+        return evaluators, motion_eval, camera_pose_eval
+
     def _run_single_analysis(self, datafiles: DataFiles) -> Tuple[evo_plot.PlotCollection, Dict]:
         prefix = datafiles.prefix
 
@@ -1123,21 +1101,7 @@ class DatasetEvaluator:
         analysis_logger.info("Running analysis with datafile prefix: {}".format(prefix))
         map_points_log_path = self.create_existing_file_path(datafiles.map_point_log)
 
-        evaluators = []
-        motion_eval = self.create_motion_error_evaluator(datafiles)
-        camera_pose_eval = self.create_camera_pose_evaluator(datafiles)
-
-        if motion_eval:
-            analysis_logger.info("Adding motion eval")
-            evaluators.append(motion_eval)
-
-        if camera_pose_eval:
-            analysis_logger.info("Adding camera pose eval")
-            evaluators.append(camera_pose_eval)
-
-        if camera_pose_eval and motion_eval:
-            analysis_logger.info("Adding EgoObjectMotionEvaluator")
-            evaluators.append(EgoObjectMotionEvaluator(camera_pose_eval, motion_eval))
+        evaluators, _, _ = self.make_evaluators(datafiles)
 
         #TODO: and note, we now do this in the plot_3d_map.py script
         # if map_points_log_path and camera_pose_eval and motion_eval:

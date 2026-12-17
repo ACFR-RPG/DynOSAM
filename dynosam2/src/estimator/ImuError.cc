@@ -2,10 +2,6 @@
 
 namespace dyno2 {
 
-dyno::Pose3Measurement RelativePoseErrorBase::asMeasurement() const {
-  return dyno::Pose3Measurement(this->deltaXij(), this->covariance());
-}
-
 ImuError::ImuError(const dyno::ImuMeasurements& measurements,
                    dyno::CombinedPIMParamPtr params, dyno::FrameId k0,
                    dyno::FrameId k1, const ImuError::Bias& bias)
@@ -15,11 +11,6 @@ ImuError::ImuError(const dyno::ImuMeasurements& measurements,
   // immediately integrated new IMU measurements
   dyno::ImuFrontend::preintegrateImuMeasurements(pim_,
                                                  imu_measurements_.estimate());
-}
-
-gtsam::Pose3 ImuError::deltaXij() const { return pim_.deltaXij().pose(); }
-gtsam::Matrix66 ImuError::covariance() const {
-  return pim_.preintMeasCov().block<6, 6>(0, 0);
 }
 
 void ImuError::append(const ImuError& error) {
