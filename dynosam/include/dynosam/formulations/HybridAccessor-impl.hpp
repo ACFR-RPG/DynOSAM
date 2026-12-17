@@ -175,7 +175,7 @@ StatusLandmarkVector HybridAccessor<MAP>::getLocalDynamicLandmarkEstimates(
       CHECK(query_m_L);
       estimates.push_back(LandmarkStatus::DynamicInLocal(
           Point3Measurement(query_m_L.get()), LandmarkStatus::MeaninglessFrame,
-          NaN, tracklet_id, object_id));
+          InvalidTimestamp, tracklet_id, object_id));
     }
   }
 

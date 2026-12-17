@@ -43,7 +43,7 @@ AbsRelPoseTrajectory makeTrajectory(dyno::FrameId first, dyno::FrameId last) {
           trajectoryPose(static_cast<double>(k - 1) * kDt).between(frame.X_W),
           dyno::ReferenceFrame::LOCAL, k - 1, k);
     }
-    trajectory.insert(k, timestamp, frame);
+    trajectory.insert(k, dyno::Timestamp::fromSeconds(timestamp), frame);
   }
   return trajectory;
 }
@@ -55,7 +55,9 @@ AbsRelPoseTrajectory makeStraightTrajectory(const double (&timestamps)[3]) {
     AbsRelPose frame;
     frame.X_W = gtsam::Pose3(gtsam::Rot3(),
                              gtsam::Point3(static_cast<double>(k), 0, 0));
-    trajectory.insert(k, timestamps[static_cast<size_t>(k)], frame);
+    trajectory.insert(
+        k, dyno::Timestamp::fromSeconds(timestamps[static_cast<size_t>(k)]),
+        frame);
   }
   return trajectory;
 }

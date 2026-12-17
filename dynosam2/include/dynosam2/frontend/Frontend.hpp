@@ -109,7 +109,8 @@ class Frontend {
       const dyno::FrameId frame_id, const dyno::Timestamp timestamp,
       const VioGraphEstimator& estimator,
       const ImuMeasurements& imu_measurements,
-      const dyno::Timestamp constant_motion_max_dt = 2);
+      const dyno::Timestamp constant_motion_max_dt =
+          dyno::Timestamp(std::chrono::seconds(2)));
 
  private:
   /**

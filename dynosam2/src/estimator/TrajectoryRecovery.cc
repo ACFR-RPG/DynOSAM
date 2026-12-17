@@ -104,8 +104,9 @@ TrajectoryRecovery::Result TrajectoryRecovery::finiteDifferenceVelocities(
     if (corrected_it != corrections.velocities.end()) {
       state.velocity = corrected_it->second;
     } else if (before) {
-      state.velocity = computeWorldVelocity(before->first, state.pose,
-                                            entry.timestamp - before->second);
+      state.velocity =
+          computeWorldVelocity(before->first, state.pose,
+                               (entry.timestamp - before->second).seconds());
     } else {
       state.velocity = entry.data.v_W;
     }
@@ -171,7 +172,8 @@ void TrajectoryRecovery::smoothLinearVelocities(const Corrections& corrections,
   for (size_t n = 1; n < frame_ids.size(); n++) {
     const dyno::FrameId frame_i = frame_ids[n - 1];
     const dyno::FrameId frame_j = frame_ids[n];
-    const double dt = result.timeAt(frame_j) - result.timeAt(frame_i);
+    const double dt =
+        (result.timeAt(frame_j) - result.timeAt(frame_i)).seconds();
 
     // information of one axis (Q^-1)
     Eigen::Matrix2d Q;
@@ -346,9 +348,9 @@ InterpolationTrajectoryRecovery::recoverPoses(
     // between a and b: blend the two candidates by time
     const dyno::FrameId frame_b = next_corrected->first;
     const gtsam::Pose3 B = candidate(frame_b, frame.X_W);
-    const double t_a = trajectory.timeAt(frame_a);
-    const double t_b = trajectory.timeAt(frame_b);
-    const double s = (entry.timestamp - t_a) / (t_b - t_a);
+    const dyno::Timestamp t_a = trajectory.timeAt(frame_a);
+    const dyno::Timestamp t_b = trajectory.timeAt(frame_b);
+    const double s = (entry.timestamp - t_a) / (t_b - t_a);  // in [0, 1]
 
     // rotation and translation separately (SLERP, lerp): not Pose3's own
     // interpolation, which follows the SE(3) geodesic and couples the two

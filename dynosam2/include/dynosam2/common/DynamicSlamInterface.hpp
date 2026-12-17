@@ -103,9 +103,9 @@ class DynamicSlamInterface
 
 struct TimeDetail {
   /// @brief Most recent actual time according to the ROS clock
-  dyno::Timestamp real_time{0};
+  dyno::Timestamp real_time{};
   /// @brief Most recent time of the incoming (synced) image container
-  dyno::Timestamp image_time{0};
+  dyno::Timestamp image_time{};
   /// @brief Associated frame id
   dyno::FrameId fid{0};
 };
@@ -130,7 +130,7 @@ class DynamicSlamDiagnostics : public dyno::DiagnosticTaskRunner {
   /// @name Thread-safe tick functions
   /// @{
   void tickFrameProcessed(dyno::Timestamp frame_timestamp,
-                          dyno::Timestamp compute_dt);
+                          double compute_dt_ms);
   inline void tickDetectAndTrack(double dt_ms) {
     detect_and_track_ri_.tickDelta(dt_ms);
   }

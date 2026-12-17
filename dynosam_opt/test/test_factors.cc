@@ -46,6 +46,8 @@
 #include "dynosam_opt/factors/Pose3FlowProjectionFactor.h"
 #include "dynosam_sensors/CameraParams.hpp"
 
+using dyno::Timestamp;
+
 // taking from dyno/test/internal/helpers.hpp
 namespace dyno_testing {
 
@@ -58,7 +60,8 @@ static dyno::KeypointStatus makeStatusKeypointMeasurement(
   dyno::MeasurementWithCovariance<dyno::Keypoint> kp_measurement =
       dyno::MeasurementWithCovariance<dyno::Keypoint>::FromSigmas(keypoint,
                                                                   kp_sigmas);
-  return dyno::KeypointStatus(kp_measurement, frame_id, 0.0, tracklet_id,
+  return dyno::KeypointStatus(kp_measurement, frame_id,
+                              Timestamp::fromSeconds(0.0), tracklet_id,
                               object_id, dyno::ReferenceFrame::LOCAL);
 }
 

@@ -15,7 +15,7 @@ namespace dyno2 {
 // remember this is a motion from a frame to a frame
 // TODO: hold factors so we dont need to rebuild them!?
 struct DOGraphState {
-  dyno::Timestamp timestamp{0.0};
+  dyno::Timestamp timestamp{};
   //! Object pose
   gtsam::Pose3 L_W_k;
   //! Object motion in W from k-1 to k

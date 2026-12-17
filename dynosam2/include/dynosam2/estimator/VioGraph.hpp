@@ -16,7 +16,7 @@ namespace dyno2 {
 
 // TODO: hold factors so we dont need to rebuild them!?
 struct VioGraphState {
-  dyno::Timestamp timestamp{0.0};
+  dyno::Timestamp timestamp{};
   dyno::FrameId frame_id{0};
   // Viostate!
   gtsam::Pose3 pose_W;
@@ -224,7 +224,7 @@ class VioGraph : public BaGraphStates<VioGraphState> {
   //! the first state until the first keyframe is pruned)
   struct BiasReference {
     ImuError::Bias bias{};
-    dyno::Timestamp timestamp{0};
+    dyno::Timestamp timestamp{};
   };
   BiasReference bias_reference_;
   //! Local keyframes: the BA window's keyframes, also used for the keyframe

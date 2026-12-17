@@ -46,6 +46,7 @@
 #include "dynosam_common/Exceptions.hpp"
 #include "dynosam_common/Flags.hpp"  //for common glags DECLARATIONS
 #include "dynosam_common/NamedId.hpp"
+#include "dynosam_common/Timestamp.hpp"
 #include "dynosam_common/utils/Macros.hpp"
 #include "dynosam_common/utils/Numerical.hpp"
 
@@ -68,9 +69,14 @@ std::string to_string(const T& t);
 
 static constexpr auto NaN = std::numeric_limits<double>::quiet_NaN();
 
-using Timestamp = double;
+// Timestamp (dynosam_common/Timestamp.hpp): exact integer nanoseconds. Build
+// one from a double only at a boundary (Timestamp::fromSeconds) and take
+// seconds() for maths on time differences (dt).
+
+/// @brief Row vector of Timestamps (e.g. IMU stamps, column-aligned with the
+/// ImuAccGyrs matrix). Needs Eigen::NumTraits<Timestamp>, below.
 using Timestamps = Eigen::Matrix<Timestamp, 1, Eigen::Dynamic>;
-constexpr static Timestamp InvalidTimestamp = 0;
+constexpr static Timestamp InvalidTimestamp{};
 
 // Ids are strongly typed (NamedId): a FrameId, ObjectId and TrackletId cannot
 // be mixed with each other, and convert to and from their underlying number
@@ -180,15 +186,6 @@ class Flags {
  private:
   Storage bits_;
 };
-
-/* Seconds to nano-seconds */
-inline uint64_t toNSec(Timestamp seconds) {
-  return static_cast<uint64_t>(std::llround(seconds * 1e9));
-}
-/* Nanoseconds to seconds */
-inline Timestamp fromNSec(uint64_t nanoseconds) {
-  return static_cast<Timestamp>(nanoseconds) * 1e-9;
-}
 
 /**
  * @brief Get demangled class name
@@ -1014,3 +1011,43 @@ struct hash<dyno::TemporalObjectId> {
 
 #include "dynosam_common/SensorModels.hpp"
 #include "dynosam_common/Types-inl.hpp"
+
+namespace Eigen {
+/**
+ * @brief Lets Timestamp be the scalar of an Eigen matrix (dyno::Timestamps).
+ *
+ * Only storage, indexing, resizing, block copies and printing are meant to be
+ * used: Timestamp has no multiplication by a Timestamp, so Eigen linear
+ * algebra on Timestamps does not compile (as intended). highest()/lowest()
+ * are given explicitly because the generic ones use std::numeric_limits, which
+ * would silently return Timestamp() (0).
+ */
+template <>
+struct NumTraits<dyno::Timestamp> : GenericNumTraits<dyno::Timestamp> {
+  typedef dyno::Timestamp Real;
+  typedef dyno::Timestamp NonInteger;
+  typedef dyno::Timestamp Nested;
+  typedef dyno::Timestamp Literal;
+  enum {
+    IsComplex = 0,
+    IsInteger = 1,
+    IsSigned = 1,
+    // has a non-trivial default constructor (0 ns): Eigen must construct it
+    RequireInitialization = 1,
+    ReadCost = 1,
+    AddCost = 1,
+    MulCost = 1
+  };
+  static inline Real epsilon() { return dyno::Timestamp(); }
+  static inline Real dummy_precision() { return dyno::Timestamp(); }
+  static inline int digits10() { return 0; }
+  static inline Real highest() {
+    return dyno::Timestamp::fromNanoseconds(
+        std::numeric_limits<int64_t>::max());
+  }
+  static inline Real lowest() {
+    return dyno::Timestamp::fromNanoseconds(
+        std::numeric_limits<int64_t>::lowest());
+  }
+};
+}  // namespace Eigen

@@ -113,8 +113,7 @@ void ThreadsafeImuBuffer::linearInterpolate(const Timestamp& t0,
   CHECK_LE(t0, t);
   CHECK_LE(t, t1);
   *y = t0 == t1 ? y0 :  // y0 if t0 == t1, interpolate otherwise:
-           y0 + (y1 - y0) * static_cast<double>(t - t0) /
-                    static_cast<double>(t1 - t0);
+           y0 + (y1 - y0) * ((t - t0) / (t1 - t0));  // weight in [0, 1]
 }
 
 ThreadsafeImuBuffer::QueryResult ThreadsafeImuBuffer::getImuDataBtwTimestamps(

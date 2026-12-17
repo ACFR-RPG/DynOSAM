@@ -101,8 +101,8 @@ void ImuFrontend::preintegrateImuMeasurements(
   for (int i = 0; i < stamps.cols() - 1; ++i) {
     const gtsam::Vector3& measured_acc = accgyr.block<3, 1>(0, i);
     const gtsam::Vector3& measured_omega = accgyr.block<3, 1>(3, i);
-    // assume stamps are in seconds
-    const double& delta_t = stamps(i + 1) - stamps(i);
+    // dt in seconds, taken from the exact difference of the two stamps
+    const double delta_t = (stamps(i + 1) - stamps(i)).seconds();
     CHECK_GT(delta_t, 0.0) << "Imu delta is 0!";
     // TODO Shouldn't we use pim_->integrateMeasurements(); for less code
     // and efficiency??

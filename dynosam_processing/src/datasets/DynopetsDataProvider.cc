@@ -82,7 +82,7 @@ class Loader {
 
   size_t size() const { return dataset_size_; }
 
-  double getTimestamp(size_t idx) {
+  Timestamp getTimestamp(size_t idx) {
     CHECK_LT(idx, dataset_size_);
     return times_.at(idx);
   }
@@ -175,7 +175,8 @@ class Loader {
         const CsvReader::Row& row = *it;
         CHECK_EQ(row.size(), 8);
 
-        Timestamp timestamp = row.at<Timestamp>(0);
+        // first column: seconds
+        const Timestamp timestamp = Timestamp::fromSeconds(row.at<double>(0));
 
         double tx = row.at<double>(1);
         double ty = row.at<double>(2);
@@ -259,7 +260,7 @@ struct TimestampLoader : public TimestampBaseLoader {
 
   size_t size() const override { return loader_->size(); }
 
-  double getItem(size_t idx) override { return loader_->getTimestamp(idx); }
+  Timestamp getItem(size_t idx) override { return loader_->getTimestamp(idx); }
 };
 
 DynopetsLoader::DynopetsLoader(const fs::path& dataset_path)

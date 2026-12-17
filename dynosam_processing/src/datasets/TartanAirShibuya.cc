@@ -128,7 +128,7 @@ class TartanAirShibuyaAllLoader {
 
   size_t size() const { return dataset_size_; }
 
-  double getTimestamp(size_t idx) {
+  Timestamp getTimestamp(size_t idx) {
     CHECK_LT(idx, image_0_paths_.size());
     CHECK_LT(idx, dataset_size_);
     return times_.at(idx);
@@ -172,9 +172,10 @@ class TartanAirShibuyaAllLoader {
                                " when trying to load Tartan Air Shibuya!");
     }
 
-    Timestamp value;
+    // times.txt holds seconds as text
+    double value;
     while (infile >> value) {
-      times_.push_back(value);
+      times_.push_back(Timestamp::fromSeconds(value));
     }
 
     // NOTE: the timestamps (for some reason) are not (all) in ascending order
@@ -227,7 +228,7 @@ class TartanAirShibuyaAllLoader {
 
       GroundTruthInputPacket gt_packet;
       gt_packet.frame_id_ = frame;
-      gt_packet.timestamp_ = t;
+      gt_packet.timestamp_ = Timestamp::fromSeconds(t);  // file: seconds
       gt_packet.X_world_ = gt_pose;
 
       ground_truth_packets_.insert2(frame, gt_packet);
@@ -258,7 +259,7 @@ struct TartanAirShibuyaTimestampLoader : public TimestampBaseLoader {
 
   size_t size() const override { return loader_->size(); }
 
-  double getItem(size_t idx) override { return loader_->getTimestamp(idx); }
+  Timestamp getItem(size_t idx) override { return loader_->getTimestamp(idx); }
 };
 
 TartanAirShibuyaLoader::TartanAirShibuyaLoader(const fs::path& dataset_path)

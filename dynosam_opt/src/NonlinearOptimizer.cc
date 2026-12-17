@@ -18,7 +18,7 @@ std::string to_string(const TerminationType& termination_type) {
 }
 
 TimeBudgetOptimizationCallback::TimeBudgetOptimizationCallback(
-    Timestamp time_limit, int minimum_iterations)
+    double time_limit, int minimum_iterations)
     : time_limit_(time_limit), minimum_iterations_(minimum_iterations) {
   checkAndThrow(time_limit_ > 0.0,
                 "Time limit in TimeBudgetOptimizationCallback must be > 0.0");

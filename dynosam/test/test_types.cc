@@ -916,7 +916,7 @@ TEST_F(JsonIOWithFiles, testSimpleBison) {
 TEST(GenericValueTrack, testIsTimeInvariant) {
   GenericValueTrack<Keypoint> status_time_invariant(
       MeasurementWithCovariance<Keypoint>{Keypoint()},
-      GenericValueTrack<Keypoint>::MeaninglessFrame, 0, TrackletId(0),
+      GenericValueTrack<Keypoint>::MeaninglessFrame, Timestamp(), TrackletId(0),
       background_label, ReferenceFrame::GLOBAL);
 
   EXPECT_TRUE(status_time_invariant.isTimeInvariant());
@@ -924,7 +924,7 @@ TEST(GenericValueTrack, testIsTimeInvariant) {
   GenericValueTrack<Keypoint> status_time_variant(
       MeasurementWithCovariance<Keypoint>{Keypoint()},
       FrameId(0),  // use zero,
-      0.0, TrackletId(0), background_label, ReferenceFrame::GLOBAL);
+      Timestamp(), TrackletId(0), background_label, ReferenceFrame::GLOBAL);
   EXPECT_FALSE(status_time_variant.isTimeInvariant());
 }
 

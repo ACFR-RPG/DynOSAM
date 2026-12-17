@@ -192,3 +192,55 @@ TEST(Timestamp, StreamsExactSeconds) {
   ss << std::setw(4) << 7;
   EXPECT_EQ(ss.str(), "   7");
 }
+
+// ------------------------------------------------------------
+// dyno::Timestamps: Timestamp as an Eigen scalar (Types.hpp NumTraits)
+// ------------------------------------------------------------
+
+#include "dynosam_common/Types.hpp"
+
+TEST(Timestamps, EigenStorageResizeAndBlocks) {
+  // the operations the IMU buffer uses on a Timestamps row vector
+  dyno::Timestamps stamps(1, 3);
+  for (int i = 0; i < 3; ++i) stamps(i) = Timestamp(10 + i, 0);
+  EXPECT_EQ(stamps.cols(), 3);
+  EXPECT_EQ(stamps(1), Timestamp(11, 0));
+
+  // conservativeResize keeps values; new columns are default constructed
+  stamps.conservativeResize(Eigen::NoChange, 5);
+  EXPECT_EQ(stamps(2), Timestamp(12, 0));
+  stamps.rightCols<1>()(0) = Timestamp(20, 5);
+  EXPECT_EQ(stamps(4).nanoseconds(), 20000000005);
+
+  dyno::Timestamps tmp(1, 2);
+  tmp << Timestamp(1, 1), Timestamp(2, 2);
+  stamps.middleCols(1, tmp.cols()) = tmp;
+  EXPECT_EQ(stamps(1), Timestamp(1, 1));
+  EXPECT_EQ(stamps(2), Timestamp(2, 2));
+  stamps.leftCols<1>()(0) = Timestamp(0, 7);
+  EXPECT_EQ(stamps(0).nanoseconds(), 7);
+
+  // copies and equality are exact
+  const dyno::Timestamps copy = stamps;
+  EXPECT_TRUE(copy == stamps);
+
+  // a default constructed vector of size n holds 0 ns
+  dyno::Timestamps zeros(1, 2);
+  EXPECT_EQ(zeros(0), Timestamp());
+}
+
+TEST(Timestamps, NumTraitsLimitsAreNotZero) {
+  // GenericNumTraits would use std::numeric_limits<Timestamp>, which is 0
+  EXPECT_EQ(Eigen::NumTraits<Timestamp>::highest().nanoseconds(),
+            std::numeric_limits<int64_t>::max());
+  EXPECT_EQ(Eigen::NumTraits<Timestamp>::lowest().nanoseconds(),
+            std::numeric_limits<int64_t>::lowest());
+}
+
+TEST(Timestamps, StreamsExactly) {
+  dyno::Timestamps stamps(1, 2);
+  stamps << Timestamp(1, 5), Timestamp(2, 0);
+  std::stringstream ss;
+  ss << stamps;
+  EXPECT_NE(ss.str().find("1.000000005"), std::string::npos) << ss.str();
+}

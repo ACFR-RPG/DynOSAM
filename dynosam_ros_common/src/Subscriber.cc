@@ -157,17 +157,17 @@ CanonicalSensorRig::Ptr Subscriber::sensorRig() const { return sensor_system_; }
 
 void Subscriber::imageCallback(const ImageMsgPtr& msg,
                                unsigned int stream_index) {
-  static constexpr Timestamp kDynoThresholdSync = 0.01;
+  static constexpr Timestamp kDynoThresholdSync{std::chrono::milliseconds(10)};
 
   const Timestamp timestamp = ros::fromRosTime(msg->header.stamp);
-  images_received_.at(stream_index)[toNSec(timestamp)] = msg;
+  images_received_.at(stream_index)[timestamp] = msg;
   image_stream_diagnostics_.at(stream_index)->tick();
 
   dyno::utils::ChronoTimingStats t("subscriber.image_cb");
 
   // try sync
   // std::lock_guard<std::mutex> lock(time_mutex_);
-  std::set<uint64_t> all_times;
+  std::set<Timestamp> all_times;
   const int num_streams = images_received_.size();
   for (int i = 0; i < num_streams; ++i) {
     for (const auto& entry : images_received_.at(i)) {
@@ -176,19 +176,17 @@ void Subscriber::imageCallback(const ImageMsgPtr& msg,
   }
   for (const auto& time : all_times) {
     // note: ordered old to new
-    std::vector<uint64_t> syncedTimes(num_streams, 0);
-    std::vector<Timestamp> syncedTimesSeconds(num_streams, 0);
+    std::vector<Timestamp> syncedTimes(num_streams);
     std::map<size_t, ImageMsgPtr> images;
-    Timestamp tcheck = fromNSec(time);
+    const Timestamp tcheck = time;
 
     bool synced = true;
     for (int i = 0; i < num_streams; ++i) {
       bool syncedi = false;
       for (const auto& entry : images_received_.at(i)) {
-        Timestamp ti = fromNSec(entry.first);
-        if (fabs((tcheck - ti)) < kDynoThresholdSync) {
-          syncedTimes.at(i) = entry.first;
-          syncedTimesSeconds.at(i) = ti;
+        const Timestamp ti = entry.first;
+        if (dyno::abs(tcheck - ti) < kDynoThresholdSync) {
+          syncedTimes.at(i) = ti;
           images[i] = images_received_.at(i).at(entry.first);
           syncedi = true;
           break;
@@ -201,7 +199,7 @@ void Subscriber::imageCallback(const ImageMsgPtr& msg,
       }
     }
     if (synced) {
-      image_sync_diagnostics_->tick(syncedTimesSeconds);
+      image_sync_diagnostics_->tick(syncedTimes);
       addImages(tcheck, images);
       // remove all the older stuff from buffer
       for (int i = 0; i < num_streams; ++i) {

@@ -193,9 +193,9 @@ struct VirtualKittiTimestampLoader : public TimestampBaseLoader {
       : total_num_frames_(total_num_frames) {}
 
   std::string getFolderName() const override { return ""; }
-  double getItem(size_t idx) override {
-    // we dont have a time? for now just make idx
-    return static_cast<double>(idx);
+  Timestamp getItem(size_t idx) override {
+    // we dont have a time? for now just make idx (seconds)
+    return Timestamp(std::chrono::seconds(idx));
   }
 
   size_t size() const override {

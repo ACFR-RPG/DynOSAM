@@ -110,7 +110,7 @@ class VIOFormulation : public FormulationT<MAP> {
   gtsam::imuBias::ConstantBias initial_imu_bias_;
 
   FrameId last_propogate_frame_{0};
-  Timestamp last_propogate_time_{0.0};
+  Timestamp last_propogate_time_{};
 
   //! Initial ego-motion velocity prior noise model
   gtsam::SharedNoiseModel init_vel_prior_noise_;

@@ -286,7 +286,7 @@ StatusLandmarkVector AccessorT<MAP, DerivedAccessor>::getFullStaticMap() const {
       if (lmk_query) {
         estimates.push_back(LandmarkStatus::StaticInGlobal(
             Point3Measurement(lmk_query.get()),  // estimate
-            LandmarkStatus::MeaninglessFrame, NaN,
+            LandmarkStatus::MeaninglessFrame, InvalidTimestamp,
             landmark_node->trackletId()));
       }
     }

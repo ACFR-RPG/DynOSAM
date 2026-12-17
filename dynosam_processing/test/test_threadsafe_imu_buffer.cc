@@ -73,14 +73,17 @@
 
 namespace dyno {
 
+// stamps in these tests are in seconds
+static Timestamp Sec(double s) { return Timestamp::fromSeconds(s); }
+
 TEST(ThreadsafeImuBuffer, PopFromEmptyBuffer) {
-  dyno::ThreadsafeImuBuffer buffer(-1);
+  dyno::ThreadsafeImuBuffer buffer(Sec(-1));
   // Pop from empty buffer.
   Timestamps imu_timestamps(1, 2);
   ImuAccGyrs imu_measurements(6, 2);
   {
     dyno::ThreadsafeImuBuffer::QueryResult success =
-        buffer.getImuDataBtwTimestamps(50, 100, &imu_timestamps,
+        buffer.getImuDataBtwTimestamps(Sec(50), Sec(100), &imu_timestamps,
                                        &imu_measurements);
     EXPECT_EQ(success, ThreadsafeImuBuffer::QueryResult::kDataNotYetAvailable);
     EXPECT_EQ(0u, imu_timestamps.size());
@@ -88,7 +91,7 @@ TEST(ThreadsafeImuBuffer, PopFromEmptyBuffer) {
   }
   {
     dyno::ThreadsafeImuBuffer::QueryResult success =
-        buffer.getImuDataBtwTimestamps(50, 100, &imu_timestamps,
+        buffer.getImuDataBtwTimestamps(Sec(50), Sec(100), &imu_timestamps,
                                        &imu_measurements, true);
     EXPECT_EQ(success, ThreadsafeImuBuffer::QueryResult::kDataNotYetAvailable);
     EXPECT_EQ(0u, imu_timestamps.size());
@@ -96,15 +99,15 @@ TEST(ThreadsafeImuBuffer, PopFromEmptyBuffer) {
   }
   {
     dyno::ThreadsafeImuBuffer::QueryResult success =
-        buffer.getImuDataInterpolatedUpperBorder(50, 100, &imu_timestamps,
-                                                 &imu_measurements);
+        buffer.getImuDataInterpolatedUpperBorder(
+            Sec(50), Sec(100), &imu_timestamps, &imu_measurements);
     EXPECT_EQ(success, ThreadsafeImuBuffer::QueryResult::kDataNotYetAvailable);
     EXPECT_EQ(0u, imu_timestamps.size());
     EXPECT_EQ(0u, imu_measurements.size());
   }
   {
     dyno::ThreadsafeImuBuffer::QueryResult success =
-        buffer.getImuDataInterpolatedBorders(50, 100, &imu_timestamps,
+        buffer.getImuDataInterpolatedBorders(Sec(50), Sec(100), &imu_timestamps,
                                              &imu_measurements);
     EXPECT_EQ(success, ThreadsafeImuBuffer::QueryResult::kDataNotYetAvailable);
     EXPECT_EQ(0u, imu_timestamps.size());
@@ -115,99 +118,100 @@ TEST(ThreadsafeImuBuffer, PopFromEmptyBuffer) {
 TEST(ThreadsafeImuBuffer, LinearInterpolate) {
   ImuAccGyr y;
   dyno::ThreadsafeImuBuffer::linearInterpolate(
-      10, ImuAccGyr::Constant(10.0), 20, ImuAccGyr::Constant(50.0), 15, &y);
+      Sec(10), ImuAccGyr::Constant(10.0), Sec(20), ImuAccGyr::Constant(50.0),
+      Sec(15), &y);
   EXPECT_EQ(y, ImuAccGyr::Constant(30.0));
 }
 
 TEST(ThreadsafeImuBuffer, getImuDataBtwTimestamps) {
-  dyno::ThreadsafeImuBuffer buffer(-1);
-  buffer.addMeasurement(10, ImuAccGyr::Constant(10.0));
-  buffer.addMeasurement(15, ImuAccGyr::Constant(15.0));
-  buffer.addMeasurement(20, ImuAccGyr::Constant(20.0));
-  buffer.addMeasurement(25, ImuAccGyr::Constant(25.0));
-  buffer.addMeasurement(30, ImuAccGyr::Constant(30.0));
-  buffer.addMeasurement(40, ImuAccGyr::Constant(40.0));
-  buffer.addMeasurement(50, ImuAccGyr::Constant(50.0));
+  dyno::ThreadsafeImuBuffer buffer(Sec(-1));
+  buffer.addMeasurement(Sec(10), ImuAccGyr::Constant(10.0));
+  buffer.addMeasurement(Sec(15), ImuAccGyr::Constant(15.0));
+  buffer.addMeasurement(Sec(20), ImuAccGyr::Constant(20.0));
+  buffer.addMeasurement(Sec(25), ImuAccGyr::Constant(25.0));
+  buffer.addMeasurement(Sec(30), ImuAccGyr::Constant(30.0));
+  buffer.addMeasurement(Sec(40), ImuAccGyr::Constant(40.0));
+  buffer.addMeasurement(Sec(50), ImuAccGyr::Constant(50.0));
 
   Timestamps imu_timestamps;
   ImuAccGyrs imu_measurements;
   dyno::ThreadsafeImuBuffer::QueryResult result;
 
   // Test aligned getter.
-  result = buffer.getImuDataBtwTimestamps(20, 30, &imu_timestamps,
+  result = buffer.getImuDataBtwTimestamps(Sec(20), Sec(30), &imu_timestamps,
                                           &imu_measurements);
   EXPECT_EQ(result, dyno::ThreadsafeImuBuffer::QueryResult::kDataAvailable);
   EXPECT_EQ(imu_timestamps.cols(), 1);
   EXPECT_EQ(imu_measurements.cols(), 1);
-  EXPECT_EQ(imu_timestamps(0), 25);
+  EXPECT_EQ(imu_timestamps(0), Sec(25));
   EXPECT_EQ(imu_measurements.col(0)(0), 25.0);
 
   // Test aligned getter, but asking for lower bound
-  result = buffer.getImuDataBtwTimestamps(20, 30, &imu_timestamps,
+  result = buffer.getImuDataBtwTimestamps(Sec(20), Sec(30), &imu_timestamps,
                                           &imu_measurements, true);
   EXPECT_EQ(result, dyno::ThreadsafeImuBuffer::QueryResult::kDataAvailable);
   EXPECT_EQ(imu_timestamps.cols(), 2);
   EXPECT_EQ(imu_measurements.cols(), 2);
-  EXPECT_EQ(imu_timestamps(0), 20);
-  EXPECT_EQ(imu_timestamps(1), 25);
+  EXPECT_EQ(imu_timestamps(0), Sec(20));
+  EXPECT_EQ(imu_timestamps(1), Sec(25));
   EXPECT_EQ(imu_measurements.col(0)(0), 20.0);
   EXPECT_EQ(imu_measurements.col(1)(0), 25.0);
 
   // Test unaligned getter (no lower/upper-interpolation).
-  result = buffer.getImuDataBtwTimestamps(19, 31, &imu_timestamps,
+  result = buffer.getImuDataBtwTimestamps(Sec(19), Sec(31), &imu_timestamps,
                                           &imu_measurements);
   EXPECT_EQ(result, dyno::ThreadsafeImuBuffer::QueryResult::kDataAvailable);
   EXPECT_EQ(imu_timestamps.cols(), 3);
   EXPECT_EQ(imu_measurements.cols(), 3);
-  EXPECT_EQ(imu_timestamps(0), 20);
-  EXPECT_EQ(imu_timestamps(1), 25);
-  EXPECT_EQ(imu_timestamps(2), 30);
+  EXPECT_EQ(imu_timestamps(0), Sec(20));
+  EXPECT_EQ(imu_timestamps(1), Sec(25));
+  EXPECT_EQ(imu_timestamps(2), Sec(30));
   EXPECT_EQ(imu_measurements.col(0)(0), 20.0);
   EXPECT_EQ(imu_measurements.col(1)(0), 25.0);
   EXPECT_EQ(imu_measurements.col(2)(0), 30.0);
 
   // Test unaligned getter but asking for lower bound.
-  result = buffer.getImuDataBtwTimestamps(19, 31, &imu_timestamps,
+  result = buffer.getImuDataBtwTimestamps(Sec(19), Sec(31), &imu_timestamps,
                                           &imu_measurements, true);
   EXPECT_EQ(result, dyno::ThreadsafeImuBuffer::QueryResult::kDataAvailable);
   EXPECT_EQ(imu_timestamps.cols(), 3);
   EXPECT_EQ(imu_measurements.cols(), 3);
-  EXPECT_EQ(imu_timestamps(0), 20);
-  EXPECT_EQ(imu_timestamps(1), 25);
-  EXPECT_EQ(imu_timestamps(2), 30);
+  EXPECT_EQ(imu_timestamps(0), Sec(20));
+  EXPECT_EQ(imu_timestamps(1), Sec(25));
+  EXPECT_EQ(imu_timestamps(2), Sec(30));
   EXPECT_EQ(imu_measurements.col(0)(0), 20.0);
   EXPECT_EQ(imu_measurements.col(1)(0), 25.0);
   EXPECT_EQ(imu_measurements.col(2)(0), 30.0);
 
   // Fail: query out of upper bound.
-  result = buffer.getImuDataBtwTimestamps(40, 51, &imu_timestamps,
+  result = buffer.getImuDataBtwTimestamps(Sec(40), Sec(51), &imu_timestamps,
                                           &imu_measurements);
   EXPECT_EQ(result,
             dyno::ThreadsafeImuBuffer::QueryResult::kDataNotYetAvailable);
-  result = buffer.getImuDataBtwTimestamps(60, 61, &imu_timestamps,
+  result = buffer.getImuDataBtwTimestamps(Sec(60), Sec(61), &imu_timestamps,
                                           &imu_measurements);
   EXPECT_EQ(result,
             dyno::ThreadsafeImuBuffer::QueryResult::kDataNotYetAvailable);
 
   // Fail: query out of lower bound.
-  result = buffer.getImuDataBtwTimestamps(-1, 20, &imu_timestamps,
+  result = buffer.getImuDataBtwTimestamps(Sec(-1), Sec(20), &imu_timestamps,
                                           &imu_measurements);
   EXPECT_EQ(result,
             dyno::ThreadsafeImuBuffer::QueryResult::kDataNeverAvailable);
-  result = buffer.getImuDataBtwTimestamps(-20, -10, &imu_timestamps,
+  result = buffer.getImuDataBtwTimestamps(Sec(-20), Sec(-10), &imu_timestamps,
                                           &imu_measurements);
   EXPECT_EQ(result,
             dyno::ThreadsafeImuBuffer::QueryResult::kDataNeverAvailable);
 
   // Query in between two values: return nothing.
-  result = buffer.getImuDataBtwTimestamps(21, 24, &imu_timestamps,
+  result = buffer.getImuDataBtwTimestamps(Sec(21), Sec(24), &imu_timestamps,
                                           &imu_measurements);
   EXPECT_EQ(
       result,
       dyno::ThreadsafeImuBuffer::QueryResult::kTooFewMeasurementsAvailable);
   EXPECT_EQ(imu_timestamps.cols(), 0);
   EXPECT_EQ(imu_measurements.cols(), 0);
-  result = buffer.getImuDataBtwTimestamps(21, 24, &imu_timestamps,
+  result = buffer.getImuDataBtwTimestamps(Sec(21), Sec(24), &imu_timestamps,
                                           &imu_measurements, true);
   EXPECT_EQ(
       result,
@@ -216,7 +220,7 @@ TEST(ThreadsafeImuBuffer, getImuDataBtwTimestamps) {
   EXPECT_EQ(imu_measurements.cols(), 0);
 
   // Query right between two values: return nothing.
-  result = buffer.getImuDataBtwTimestamps(20, 25, &imu_timestamps,
+  result = buffer.getImuDataBtwTimestamps(Sec(20), Sec(25), &imu_timestamps,
                                           &imu_measurements);
   EXPECT_EQ(
       result,
@@ -225,169 +229,169 @@ TEST(ThreadsafeImuBuffer, getImuDataBtwTimestamps) {
   EXPECT_EQ(imu_measurements.cols(), 0);
 
   // Query right between two values but ask for lower bound: return lower bound.
-  result = buffer.getImuDataBtwTimestamps(20, 25, &imu_timestamps,
+  result = buffer.getImuDataBtwTimestamps(Sec(20), Sec(25), &imu_timestamps,
                                           &imu_measurements, true);
   EXPECT_EQ(result, dyno::ThreadsafeImuBuffer::QueryResult::kDataAvailable);
   EXPECT_EQ(imu_timestamps.cols(), 1);
   EXPECT_EQ(imu_measurements.cols(), 1);
-  EXPECT_EQ(imu_timestamps(0), 20);
+  EXPECT_EQ(imu_timestamps(0), Sec(20));
   EXPECT_EQ(imu_measurements.col(0)(0), 20.0);
 }
 
 TEST(ThreadsafeImuBuffer, getImuDataInterpolatedBorders) {
-  dyno::ThreadsafeImuBuffer buffer(-1);
-  buffer.addMeasurement(10, ImuAccGyr::Constant(10.0));
-  buffer.addMeasurement(15, ImuAccGyr::Constant(15.0));
-  buffer.addMeasurement(20, ImuAccGyr::Constant(20.0));
-  buffer.addMeasurement(25, ImuAccGyr::Constant(25.0));
-  buffer.addMeasurement(30, ImuAccGyr::Constant(30.0));
-  buffer.addMeasurement(40, ImuAccGyr::Constant(40.0));
-  buffer.addMeasurement(50, ImuAccGyr::Constant(50.0));
+  dyno::ThreadsafeImuBuffer buffer(Sec(-1));
+  buffer.addMeasurement(Sec(10), ImuAccGyr::Constant(10.0));
+  buffer.addMeasurement(Sec(15), ImuAccGyr::Constant(15.0));
+  buffer.addMeasurement(Sec(20), ImuAccGyr::Constant(20.0));
+  buffer.addMeasurement(Sec(25), ImuAccGyr::Constant(25.0));
+  buffer.addMeasurement(Sec(30), ImuAccGyr::Constant(30.0));
+  buffer.addMeasurement(Sec(40), ImuAccGyr::Constant(40.0));
+  buffer.addMeasurement(Sec(50), ImuAccGyr::Constant(50.0));
 
   Timestamps imu_timestamps;
   ImuAccGyrs imu_measurements;
   dyno::ThreadsafeImuBuffer::QueryResult result;
 
   // Test aligned getter (no-interpolation, only border values).
-  result = buffer.getImuDataInterpolatedBorders(20, 30, &imu_timestamps,
-                                                &imu_measurements);
+  result = buffer.getImuDataInterpolatedBorders(
+      Sec(20), Sec(30), &imu_timestamps, &imu_measurements);
   EXPECT_EQ(result, dyno::ThreadsafeImuBuffer::QueryResult::kDataAvailable);
   EXPECT_EQ(imu_timestamps.cols(), 3);
   EXPECT_EQ(imu_measurements.cols(), 3);
-  EXPECT_EQ(imu_timestamps(0), 20);
-  EXPECT_EQ(imu_timestamps(1), 25);
-  EXPECT_EQ(imu_timestamps(2), 30);
+  EXPECT_EQ(imu_timestamps(0), Sec(20));
+  EXPECT_EQ(imu_timestamps(1), Sec(25));
+  EXPECT_EQ(imu_timestamps(2), Sec(30));
   EXPECT_EQ(imu_measurements.col(0)(0), 20.0);
   EXPECT_EQ(imu_measurements.col(1)(0), 25.0);
   EXPECT_EQ(imu_measurements.col(2)(0), 30.0);
 
   // Test aligned getter (no-interpolation).
-  result = buffer.getImuDataInterpolatedBorders(20, 40, &imu_timestamps,
-                                                &imu_measurements);
+  result = buffer.getImuDataInterpolatedBorders(
+      Sec(20), Sec(40), &imu_timestamps, &imu_measurements);
   EXPECT_EQ(result, dyno::ThreadsafeImuBuffer::QueryResult::kDataAvailable);
   EXPECT_EQ(imu_timestamps.cols(), 4);
   EXPECT_EQ(imu_measurements.cols(), 4);
-  EXPECT_EQ(imu_timestamps(0), 20);
-  EXPECT_EQ(imu_timestamps(1), 25);
-  EXPECT_EQ(imu_timestamps(2), 30);
-  EXPECT_EQ(imu_timestamps(3), 40);
+  EXPECT_EQ(imu_timestamps(0), Sec(20));
+  EXPECT_EQ(imu_timestamps(1), Sec(25));
+  EXPECT_EQ(imu_timestamps(2), Sec(30));
+  EXPECT_EQ(imu_timestamps(3), Sec(40));
   EXPECT_EQ(imu_measurements.col(0)(0), 20.0);
   EXPECT_EQ(imu_measurements.col(1)(0), 25.0);
   EXPECT_EQ(imu_measurements.col(2)(0), 30.0);
   EXPECT_EQ(imu_measurements.col(3)(0), 40.0);
 
   // Test unaligned getter (lower/upper-interpolation).
-  result = buffer.getImuDataInterpolatedBorders(19, 21, &imu_timestamps,
-                                                &imu_measurements);
+  result = buffer.getImuDataInterpolatedBorders(
+      Sec(19), Sec(21), &imu_timestamps, &imu_measurements);
   EXPECT_EQ(result, dyno::ThreadsafeImuBuffer::QueryResult::kDataAvailable);
   EXPECT_EQ(imu_timestamps.cols(), 3);
   EXPECT_EQ(imu_measurements.cols(), 3);
-  EXPECT_EQ(imu_timestamps(0), 19);
-  EXPECT_EQ(imu_timestamps(1), 20);
-  EXPECT_EQ(imu_timestamps(2), 21);
+  EXPECT_EQ(imu_timestamps(0), Sec(19));
+  EXPECT_EQ(imu_timestamps(1), Sec(20));
+  EXPECT_EQ(imu_timestamps(2), Sec(21));
   EXPECT_EQ(imu_measurements.col(0)(0), 19.0);
   EXPECT_EQ(imu_measurements.col(1)(0), 20.0);
   EXPECT_EQ(imu_measurements.col(2)(0), 21.0);
 
   // Fail: query out of upper bound.
-  result = buffer.getImuDataInterpolatedBorders(40, 51, &imu_timestamps,
-                                                &imu_measurements);
+  result = buffer.getImuDataInterpolatedBorders(
+      Sec(40), Sec(51), &imu_timestamps, &imu_measurements);
   EXPECT_EQ(result,
             dyno::ThreadsafeImuBuffer::QueryResult::kDataNotYetAvailable);
-  result = buffer.getImuDataInterpolatedBorders(60, 61, &imu_timestamps,
-                                                &imu_measurements);
+  result = buffer.getImuDataInterpolatedBorders(
+      Sec(60), Sec(61), &imu_timestamps, &imu_measurements);
   EXPECT_EQ(result,
             dyno::ThreadsafeImuBuffer::QueryResult::kDataNotYetAvailable);
 
   // Fail: query out of lower bound.
-  result = buffer.getImuDataInterpolatedBorders(-1, 20, &imu_timestamps,
-                                                &imu_measurements);
+  result = buffer.getImuDataInterpolatedBorders(
+      Sec(-1), Sec(20), &imu_timestamps, &imu_measurements);
   EXPECT_EQ(result,
             dyno::ThreadsafeImuBuffer::QueryResult::kDataNeverAvailable);
-  result = buffer.getImuDataInterpolatedBorders(-20, -10, &imu_timestamps,
-                                                &imu_measurements);
+  result = buffer.getImuDataInterpolatedBorders(
+      Sec(-20), Sec(-10), &imu_timestamps, &imu_measurements);
   EXPECT_EQ(result,
             dyno::ThreadsafeImuBuffer::QueryResult::kDataNeverAvailable);
 
   // Query between two values: return the border values.
-  result = buffer.getImuDataInterpolatedBorders(21, 29, &imu_timestamps,
-                                                &imu_measurements);
+  result = buffer.getImuDataInterpolatedBorders(
+      Sec(21), Sec(29), &imu_timestamps, &imu_measurements);
   EXPECT_EQ(result, dyno::ThreadsafeImuBuffer::QueryResult::kDataAvailable);
   EXPECT_EQ(imu_timestamps.cols(), 3);
   EXPECT_EQ(imu_measurements.cols(), 3);
-  EXPECT_EQ(imu_timestamps(0), 21);
-  EXPECT_EQ(imu_timestamps(1), 25);
-  EXPECT_EQ(imu_timestamps(2), 29);
+  EXPECT_EQ(imu_timestamps(0), Sec(21));
+  EXPECT_EQ(imu_timestamps(1), Sec(25));
+  EXPECT_EQ(imu_timestamps(2), Sec(29));
   EXPECT_EQ(imu_measurements.col(0)(0), 21.0);
   EXPECT_EQ(imu_measurements.col(1)(0), 25.0);
   EXPECT_EQ(imu_measurements.col(2)(0), 29.0);
 }
 
 TEST(ThreadsafeImuBuffer, getImuDataInterpolatedUpperBorder) {
-  dyno::ThreadsafeImuBuffer buffer(-1);
-  buffer.addMeasurement(10, ImuAccGyr::Constant(10.0));
-  buffer.addMeasurement(15, ImuAccGyr::Constant(15.0));
-  buffer.addMeasurement(20, ImuAccGyr::Constant(20.0));
-  buffer.addMeasurement(25, ImuAccGyr::Constant(25.0));
-  buffer.addMeasurement(30, ImuAccGyr::Constant(30.0));
-  buffer.addMeasurement(40, ImuAccGyr::Constant(40.0));
-  buffer.addMeasurement(50, ImuAccGyr::Constant(50.0));
+  dyno::ThreadsafeImuBuffer buffer(Sec(-1));
+  buffer.addMeasurement(Sec(10), ImuAccGyr::Constant(10.0));
+  buffer.addMeasurement(Sec(15), ImuAccGyr::Constant(15.0));
+  buffer.addMeasurement(Sec(20), ImuAccGyr::Constant(20.0));
+  buffer.addMeasurement(Sec(25), ImuAccGyr::Constant(25.0));
+  buffer.addMeasurement(Sec(30), ImuAccGyr::Constant(30.0));
+  buffer.addMeasurement(Sec(40), ImuAccGyr::Constant(40.0));
+  buffer.addMeasurement(Sec(50), ImuAccGyr::Constant(50.0));
 
   Timestamps imu_timestamps;
   ImuAccGyrs imu_measurements;
   dyno::ThreadsafeImuBuffer::QueryResult result;
 
   // Test aligned getter (no-interpolation).
-  result = buffer.getImuDataInterpolatedUpperBorder(20, 40, &imu_timestamps,
-                                                    &imu_measurements);
+  result = buffer.getImuDataInterpolatedUpperBorder(
+      Sec(20), Sec(40), &imu_timestamps, &imu_measurements);
   EXPECT_EQ(result, dyno::ThreadsafeImuBuffer::QueryResult::kDataAvailable);
   EXPECT_EQ(imu_timestamps.cols(), 4);
   EXPECT_EQ(imu_measurements.cols(), 4);
-  EXPECT_EQ(imu_timestamps(0), 20);
-  EXPECT_EQ(imu_timestamps(1), 25);
-  EXPECT_EQ(imu_timestamps(2), 30);
-  EXPECT_EQ(imu_timestamps(3), 40);
+  EXPECT_EQ(imu_timestamps(0), Sec(20));
+  EXPECT_EQ(imu_timestamps(1), Sec(25));
+  EXPECT_EQ(imu_timestamps(2), Sec(30));
+  EXPECT_EQ(imu_timestamps(3), Sec(40));
   EXPECT_EQ(imu_measurements.col(0)(0), 20.0);
   EXPECT_EQ(imu_measurements.col(1)(0), 25.0);
   EXPECT_EQ(imu_measurements.col(2)(0), 30.0);
   EXPECT_EQ(imu_measurements.col(3)(0), 40.0);
 
   // Test unaligned getter (only upper-interpolation).
-  result = buffer.getImuDataInterpolatedUpperBorder(19, 21, &imu_timestamps,
-                                                    &imu_measurements);
+  result = buffer.getImuDataInterpolatedUpperBorder(
+      Sec(19), Sec(21), &imu_timestamps, &imu_measurements);
   EXPECT_EQ(result, dyno::ThreadsafeImuBuffer::QueryResult::kDataAvailable);
   EXPECT_EQ(imu_timestamps.cols(), 2);
   EXPECT_EQ(imu_measurements.cols(), 2);
-  EXPECT_EQ(imu_timestamps(0), 20);
-  EXPECT_EQ(imu_timestamps(1), 21);
+  EXPECT_EQ(imu_timestamps(0), Sec(20));
+  EXPECT_EQ(imu_timestamps(1), Sec(21));
   EXPECT_EQ(imu_measurements.col(0)(0), 20.0);
   EXPECT_EQ(imu_measurements.col(1)(0), 21.0);
 
   // Fail: query out of upper bound.
-  result = buffer.getImuDataInterpolatedUpperBorder(40, 51, &imu_timestamps,
-                                                    &imu_measurements);
+  result = buffer.getImuDataInterpolatedUpperBorder(
+      Sec(40), Sec(51), &imu_timestamps, &imu_measurements);
   EXPECT_EQ(result,
             dyno::ThreadsafeImuBuffer::QueryResult::kDataNotYetAvailable);
-  result = buffer.getImuDataInterpolatedUpperBorder(60, 61, &imu_timestamps,
-                                                    &imu_measurements);
+  result = buffer.getImuDataInterpolatedUpperBorder(
+      Sec(60), Sec(61), &imu_timestamps, &imu_measurements);
   EXPECT_EQ(result,
             dyno::ThreadsafeImuBuffer::QueryResult::kDataNotYetAvailable);
 
   // Fail: query out of lower bound.
-  result = buffer.getImuDataInterpolatedUpperBorder(9, 20, &imu_timestamps,
-                                                    &imu_measurements);
+  result = buffer.getImuDataInterpolatedUpperBorder(
+      Sec(9), Sec(20), &imu_timestamps, &imu_measurements);
   EXPECT_EQ(result,
             dyno::ThreadsafeImuBuffer::QueryResult::kDataNeverAvailable);
-  result = buffer.getImuDataInterpolatedUpperBorder(-20, -10, &imu_timestamps,
-                                                    &imu_measurements);
+  result = buffer.getImuDataInterpolatedUpperBorder(
+      Sec(-20), Sec(-10), &imu_timestamps, &imu_measurements);
   EXPECT_EQ(result,
             dyno::ThreadsafeImuBuffer::QueryResult::kDataNeverAvailable);
 
   // Query in between two values: return too few measurements available.
   // even if asked to interpolate, there are no measurements in between
   // given timestamps.
-  result = buffer.getImuDataInterpolatedUpperBorder(21, 24, &imu_timestamps,
-                                                    &imu_measurements);
+  result = buffer.getImuDataInterpolatedUpperBorder(
+      Sec(21), Sec(24), &imu_timestamps, &imu_measurements);
   EXPECT_EQ(
       result,
       dyno::ThreadsafeImuBuffer::QueryResult::kTooFewMeasurementsAvailable);
@@ -397,20 +401,20 @@ TEST(ThreadsafeImuBuffer, getImuDataInterpolatedUpperBorder) {
   // Query with only one value inside interval:
   // return the interpolated border value for upper border only,
   // and one measurement
-  result = buffer.getImuDataInterpolatedUpperBorder(21, 29, &imu_timestamps,
-                                                    &imu_measurements);
+  result = buffer.getImuDataInterpolatedUpperBorder(
+      Sec(21), Sec(29), &imu_timestamps, &imu_measurements);
   EXPECT_EQ(result, dyno::ThreadsafeImuBuffer::QueryResult::kDataAvailable);
   EXPECT_EQ(imu_timestamps.cols(), 2);
   EXPECT_EQ(imu_measurements.cols(), 2);
-  EXPECT_EQ(imu_timestamps(0), 25);
-  EXPECT_EQ(imu_timestamps(1), 29);
+  EXPECT_EQ(imu_timestamps(0), Sec(25));
+  EXPECT_EQ(imu_timestamps(1), Sec(29));
   EXPECT_EQ(imu_measurements.col(0)(0), 25.0);
   EXPECT_EQ(imu_measurements.col(1)(0), 29.0);
 }
 
 //// Disabled because CppUnitTests does not support Expect DEATH.
 // TEST(ThreadsafeImuBuffer, DeathOnAddDataNotIncreasingTimestamp) {
-//  dyno::ThreadsafeImuBuffer buffer(-1);
+//  dyno::ThreadsafeImuBuffer buffer(Sec(-1));
 //
 //  ImuAccGyr imu_measurement;
 //  imu_measurement.setRandom();
@@ -422,14 +426,14 @@ TEST(ThreadsafeImuBuffer, getImuDataInterpolatedUpperBorder) {
 
 TEST(ThreadsafeImuBuffer, TestAddMeasurements) {
   const size_t kNumMeasurements = 10;
-  dyno::ThreadsafeImuBuffer buffer(-1);
+  dyno::ThreadsafeImuBuffer buffer(Sec(-1));
 
   // Create IMU measurements and fill buffer.
   Timestamps imu_timestamps_groundtruth(1, kNumMeasurements);
   ImuAccGyrs imu_measurements_groundtruth(6, kNumMeasurements);
 
   for (size_t idx = 0; idx < kNumMeasurements; ++idx) {
-    Timestamp timestamp = static_cast<Timestamp>(idx * 4.3);
+    Timestamp timestamp = Sec(static_cast<double>(idx) * 4.3);
     ImuAccGyr imu_measurement;
     imu_measurement.setConstant(idx);
     imu_timestamps_groundtruth(idx) = timestamp;

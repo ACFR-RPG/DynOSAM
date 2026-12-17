@@ -65,8 +65,7 @@ namespace {
 using StampNs = std::int64_t;
 
 // Images, poses and IMU are named/stamped in integer nanoseconds; frames are
-// joined on the exact integer stamp, the pipeline gets seconds.
-Timestamp toSeconds(StampNs t) { return static_cast<double>(t) * 1e-9; }
+// joined on the exact integer stamp, which is also the (exact) Timestamp.
 
 gtsam::Pose3 poseFromRow(const CsvReader::Row& row, size_t first) {
   const gtsam::Point3 t(row.at<double>(first), row.at<double>(first + 1),
@@ -137,7 +136,9 @@ class Usyd4dAllLoader {
     return ground_truth_packets_.at(idx);
   }
 
-  double getTimestamp(size_t idx) const { return toSeconds(stamps_.at(idx)); }
+  Timestamp getTimestamp(size_t idx) const {
+    return Timestamp::fromNanoseconds(stamps_.at(idx));
+  }
   size_t size() const { return stamps_.size(); }
 
   const CameraParams& cameraParams() const { return camera_params_; }
@@ -289,7 +290,7 @@ class Usyd4dAllLoader {
       const gtsam::Pose3& X_V_k = X_V.at(stamp);
       GroundTruthInputPacket gt_packet;
       gt_packet.frame_id_ = frame_id;
-      gt_packet.timestamp_ = toSeconds(stamp);
+      gt_packet.timestamp_ = Timestamp::fromNanoseconds(stamp);
       gt_packet.X_world_ = X_V_0.inverse() * X_V_k;
 
       // objects: L_W_k = X_W_k * (X_V_k^-1 * L_V_k)
@@ -331,7 +332,8 @@ class Usyd4dAllLoader {
       ImuAccGyr acc_gyr;  // order: acc, gyro
       acc_gyr << row.at<double>(4), row.at<double>(5), row.at<double>(6),
           row.at<double>(1), row.at<double>(2), row.at<double>(3);
-      imu_measurements_.emplace_back(toSeconds(std::stoll(row[0])), acc_gyr);
+      imu_measurements_.emplace_back(
+          Timestamp::fromNanoseconds(std::stoll(row[0])), acc_gyr);
     }
     LOG(INFO) << "USYD-4D: loaded " << imu_measurements_.size()
               << " IMU measurements";
@@ -352,7 +354,7 @@ struct Usyd4dTimestampLoader : public TimestampBaseLoader {
       : loader_(CHECK_NOTNULL(loader)) {}
   std::string getFolderName() const override { return ""; }
   size_t size() const override { return loader_->size(); }
-  double getItem(size_t idx) override { return loader_->getTimestamp(idx); }
+  Timestamp getItem(size_t idx) override { return loader_->getTimestamp(idx); }
 };
 
 Usyd4dLoader::Usyd4dLoader(const fs::path& dataset_path)

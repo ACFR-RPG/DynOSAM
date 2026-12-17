@@ -167,9 +167,9 @@ class ClusterSlamAllLoader {
     return left_camera_params_;
   }
 
-  double getTimestamp(size_t idx) {
-    // we dont have a time? for now just make idx
-    return static_cast<double>(idx);
+  Timestamp getTimestamp(size_t idx) {
+    // we dont have a time? for now just make idx (seconds)
+    return Timestamp(std::chrono::seconds(idx));
   }
 
  private:
@@ -769,7 +769,7 @@ struct ClusterSlamTimestampLoader : public TimestampBaseLoader {
 
   size_t size() const override { return loader_->size(); }
 
-  double getItem(size_t idx) override { return loader_->getTimestamp(idx); }
+  Timestamp getItem(size_t idx) override { return loader_->getTimestamp(idx); }
 };
 
 ClusterSlamDataLoader::ClusterSlamDataLoader(const fs::path& dataset_path)

@@ -139,7 +139,7 @@ void ViTrackingViz::drawDynamicTracks(cv::Mat& img, std::string& info,
   }
 
   std::vector<ObjectId> objects_to_print;
-  double now = frame_k.getTimestamp();
+  Timestamp now = frame_k.getTimestamp();
 
   for (const auto& [object_id, motion_track_status] :
        data.object_tracking_statuses) {
@@ -160,7 +160,7 @@ void ViTrackingViz::drawDynamicTracks(cv::Mat& img, std::string& info,
     auto& state = states_[object_id];
     objects_to_print.push_back(object_id);
 
-    if (state.first_seen_time < 0.0) {
+    if (state.first_seen_time < Timestamp()) {
       state.first_seen_time = now;
       state.object_id = object_id;
     }
@@ -168,7 +168,7 @@ void ViTrackingViz::drawDynamicTracks(cv::Mat& img, std::string& info,
     state.last_seen_time = now;
 
     // time-based progress
-    double elapsed = now - state.first_seen_time;
+    double elapsed = (now - state.first_seen_time).seconds();
     state.appear_progress =
         std::min(static_cast<float>(elapsed / appear_duration_sec_), 1.0f);
 

@@ -276,7 +276,7 @@ class MotionSegMaskFolder : public SegMaskFolder {
   inline std::string getFolderName() const override { return "motion"; }
 };
 
-class TimestampBaseLoader : public dyno::DataFolder<double> {
+class TimestampBaseLoader : public dyno::DataFolder<Timestamp> {
  public:
   DYNO_POINTER_TYPEDEFS(TimestampBaseLoader)
   TimestampBaseLoader() {}
@@ -300,7 +300,7 @@ class TimestampFile : public TimestampBaseLoader {
    * @return std::string
    */
   std::string getFolderName() const override;
-  double getItem(size_t idx) override;
+  Timestamp getItem(size_t idx) override;
 
   // TODO: coment!!
   size_t size() const override {
@@ -317,7 +317,7 @@ class TimestampFile : public TimestampBaseLoader {
   virtual void onPathInit() override;
 
  private:
-  std::vector<double> times;
+  std::vector<Timestamp> times;
 };
 
 /// @brief enum to indicate what type of mask to load (if both are available)

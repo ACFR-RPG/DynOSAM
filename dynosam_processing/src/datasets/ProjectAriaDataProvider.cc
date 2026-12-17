@@ -148,7 +148,7 @@ class ProjectAriaAllLoader {
 
   const CameraParams& getLeftCameraParams() const { return rgb_camera_params_; }
 
-  double getTimestamp(size_t idx) {
+  Timestamp getTimestamp(size_t idx) {
     CHECK_LT(idx, times_.size());
     return times_.at(idx);
   }
@@ -167,9 +167,8 @@ class ProjectAriaAllLoader {
       images_paths.push_back(file_path);
 
       std::string timestamp_str = path.stem();
-      double timestamp_nano = std::stod(timestamp_str);
-      double timestamp_seconds = timestamp_nano / 1.0e+9;
-      times_.push_back(timestamp_seconds);
+      // file stems are integer nanoseconds (exact)
+      times_.push_back(Timestamp::fromNanoseconds(std::stoll(timestamp_str)));
     }
   }
 
@@ -313,7 +312,7 @@ struct ProjectAriaTimestampLoader : public TimestampBaseLoader {
 
   size_t size() const override { return loader_->size(); }
 
-  double getItem(size_t idx) override { return loader_->getTimestamp(idx); }
+  Timestamp getItem(size_t idx) override { return loader_->getTimestamp(idx); }
 };
 
 ProjectARIADataLoader::ProjectARIADataLoader(const fs::path& dataset_path)

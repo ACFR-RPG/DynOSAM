@@ -49,8 +49,9 @@ inline dyno::KeypointStatus makeStatusKeypointMeasurement(
   dyno::MeasurementWithCovariance<dyno::Keypoint> kp_measurement =
       dyno::MeasurementWithCovariance<dyno::Keypoint>::FromSigmas(keypoint,
                                                                   kp_sigmas);
-  return dyno::KeypointStatus(kp_measurement, frame_id, 0.0, tracklet_id,
-                              object_id, dyno::ReferenceFrame::LOCAL);
+  return dyno::KeypointStatus(kp_measurement, frame_id, dyno::Timestamp(),
+                              tracklet_id, object_id,
+                              dyno::ReferenceFrame::LOCAL);
 }
 
 /// The map's containers are unordered: compare tracklet ids as sets
@@ -294,8 +295,8 @@ TEST(Map, framesSeenDuplicates) {
 
   EXPECT_EQ(landmark_node->numObservations(), 0);
 
-  Map2d::SharedFrameNodeT frame_node =
-      std::make_shared<Map2d::FrameNodeT>(FrameId(0), 0.0);
+  Map2d::SharedFrameNodeT frame_node = std::make_shared<Map2d::FrameNodeT>(
+      FrameId(0), Timestamp::fromSeconds(0.0));
 
   landmark_node->add(frame_node, Keypoint());
 
@@ -724,7 +725,7 @@ TEST(Map, setAndGetInitialSensorPose) {
   Map3d::Ptr map = Map3d::create();
 
   FrameId k = FrameId(0);
-  Timestamp t = 1.0;
+  Timestamp t = Timestamp::fromSeconds(1.0);
   Pose3Measurement X = Pose3Measurement::Random();
 
   map->setInitialSensorPose(k, t, X);
@@ -745,7 +746,7 @@ TEST(Map, overwriteInitialSensorPose) {
   Map3d::Ptr map = Map3d::create();
 
   FrameId k = FrameId(0);
-  Timestamp t = 1.0;
+  Timestamp t = Timestamp::fromSeconds(1.0);
 
   Pose3Measurement X1 = Pose3Measurement::Random();
   Pose3Measurement X2 = Pose3Measurement::Random();
@@ -759,7 +760,8 @@ TEST(Map, overwriteInitialSensorPose) {
 }
 
 TEST(FrameNode, missingInitialSensorPose) {
-  auto frame = std::make_shared<Map3d::FrameNodeT>(FrameId(0), 0.0);
+  auto frame = std::make_shared<Map3d::FrameNodeT>(FrameId(0),
+                                                   Timestamp::fromSeconds(0.0));
 
   Pose3Measurement X;
   EXPECT_FALSE(frame->getInitialSensorPose(X));
@@ -771,7 +773,7 @@ TEST(Map, setAndGetInitialObjectMotions) {
   Map2d::Ptr map = Map2d::create();
 
   FrameId k = FrameId(2);
-  Timestamp t = 1.0;
+  Timestamp t = Timestamp::fromSeconds(1.0);
 
   // must create frame first
   map->setInitialSensorPose(k, t, Pose3Measurement());
@@ -807,7 +809,7 @@ TEST(Map, objectMotionIgnoredIfObjectNotObserved) {
   Map3d::Ptr map = Map3d::create();
 
   FrameId k = FrameId(0);
-  Timestamp t = 1.0;
+  Timestamp t = Timestamp::fromSeconds(1.0);
 
   map->setInitialSensorPose(k, t, Pose3Measurement());
 

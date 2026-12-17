@@ -184,7 +184,7 @@ class Subscriber : public DataReader {
   std::atomic<FrameId::value_type> driving_frame_id_{0};
 
   std::mutex images_received_mutex_;  ///< Lock when accessing buffer.
-  std::vector<std::map<uint64_t, ImageMsgPtr>>
+  std::vector<std::map<Timestamp, ImageMsgPtr>>
       images_received_;  ///< Images obtained&buffered (to sync).
 };
 

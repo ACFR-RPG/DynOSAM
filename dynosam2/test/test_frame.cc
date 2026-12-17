@@ -26,7 +26,7 @@ dyno::ImageContainer makeImages() {
   cv::Mat mask(kRows, kCols, dyno::ImageType::MotionMask::OpenCVType,
                cv::Scalar(static_cast<int>(dyno::background_label)));
 
-  dyno::ImageContainer images(FrameId(0), 0);
+  dyno::ImageContainer images(FrameId(0), dyno::Timestamp());
   images.rgb(rgb);
   images.objectMotionMask(mask);
   return images;
@@ -34,7 +34,7 @@ dyno::ImageContainer makeImages() {
 
 /// Frame with the given keypoints (left pixel; ids 0..n-1)
 ViFrame::Ptr makeFrame(const std::vector<cv::Point2f>& keypoints) {
-  auto frame = std::make_shared<ViFrame>(FrameId(0), 0);
+  auto frame = std::make_shared<ViFrame>(FrameId(0), Timestamp::fromSeconds(0));
   for (size_t i = 0; i < keypoints.size(); i++) {
     const auto& kp = keypoints[i];
     frame->ids.push_back(TrackletId(i));

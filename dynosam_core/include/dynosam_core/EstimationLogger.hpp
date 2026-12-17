@@ -51,10 +51,6 @@ class EstimationModuleLogger {
   inline const std::string& moduleName() const { return module_name_; }
 
  protected:
-  inline long int timestampToNano(Timestamp timestamp) const {
-    return timestamp * 1e+9;
-  }
-
   void logObjectSE3(CsvWriter& writer, const gtsam::Pose3& se3_est,
                     const gtsam::Pose3& se3_gt, Timestamp timestamp,
                     FrameId frame_id, ObjectId object_id);

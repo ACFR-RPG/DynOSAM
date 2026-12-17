@@ -114,7 +114,7 @@ class ViodeAllLoader {
 
   size_t size() const { return dataset_size_; }
 
-  double getTimestamp(size_t idx) {
+  Timestamp getTimestamp(size_t idx) {
     CHECK_LT(idx, image_left_paths_.size());
     CHECK_LT(idx, dataset_size_);
     return times_.at(idx);
@@ -176,8 +176,8 @@ class ViodeAllLoader {
     ThreadsafeTemporalBuffer<gtsam::Pose3> gt_odom_buffer;
     const CsvReader reader(infile);
     for (const auto& row : reader) {
-      // time should be in seconds
-      double stamp = row.at<double>(0);
+      // time is in seconds (text written from a double, ~100 ns resolution)
+      const Timestamp stamp = Timestamp::fromSeconds(row.at<double>(0));
 
       double tx = row.at<double>(1);
       double ty = row.at<double>(2);
@@ -214,11 +214,11 @@ class ViodeAllLoader {
     static const gtsam::Rot3 R_cv_robotic(
         (gtsam::Matrix3() << 0, -1, 0, 0, 0, -1, 1, 0, 0).finished());
 
-    ThreadsafeImuBuffer imu_buffer{-1};
+    ThreadsafeImuBuffer imu_buffer{Timestamp(std::chrono::seconds(-1))};
     const CsvReader imu_reader(imu_infile);
     for (const auto& row : imu_reader) {
-      // time should be in seconds
-      double stamp = row.at<double>(0);
+      // time is in seconds (text written from a double, ~100 ns resolution)
+      const Timestamp stamp = Timestamp::fromSeconds(row.at<double>(0));
 
       double ax = row.at<double>(1);
       double ay = row.at<double>(2);
@@ -243,25 +243,15 @@ class ViodeAllLoader {
     std::vector<std::filesystem::path> flow_files_in_directory =
         utils::getAllFilesInDir(flow_image_path);
     FrameId frame = FrameId(0);
-    Timestamp previous_timestamp = 0;
+    Timestamp previous_timestamp;
 
     for (size_t i = 0; i < flow_files_in_directory.size(); i++) {
       std::filesystem::path flow_path(flow_files_in_directory.at(i));
       auto image_name = flow_path.stem().string();
-      double timestamp_sec;
-      // try getting the file name as a double timestamp
-      //  this will be in nano-seconds and then should be converted to seconds
-      //  to compare with the odom
-      // file
+      // the image file name is the stamp in integer nanoseconds (exact)
+      Timestamp timestamp_sec;
       try {
-        // timestamp_sec = std::stod(image_name) / 1e9;
-        // 1. Parse the string into a 64-bit unsigned integer
-        unsigned long long nanoseconds = std::stoull(image_name);
-
-        // 2. Convert to double by dividing by 1e9 (1,000,000,000)
-        // hitting limits of double accuracy here which is very problematic for
-        // timestamps!
-        timestamp_sec = static_cast<double>(nanoseconds) / 1e9;
+        timestamp_sec = Timestamp::fromNanoseconds(std::stoll(image_name));
 
       } catch (const std::runtime_error& e) {
         LOG(FATAL) << "Failed to extract timestamp from image name "
@@ -271,8 +261,9 @@ class ViodeAllLoader {
       // try to get gt pose at nearest timestamp
       gtsam::Pose3 gt_pose;
       Timestamp gt_stamp;
-      if (gt_odom_buffer.getNearestValueToTime(timestamp_sec, 0.003, &gt_pose,
-                                               &gt_stamp)) {
+      if (gt_odom_buffer.getNearestValueToTime(timestamp_sec,
+                                               std::chrono::milliseconds(3),
+                                               &gt_pose, &gt_stamp)) {
         // LOG(INFO) << "Synchronised image timestamp " << std::fixed
         //           << timestamp_sec << " with gt stamp " << gt_stamp
         //           << ". Diff = " << std::abs(timestamp_sec - gt_stamp);
@@ -304,7 +295,7 @@ class ViodeAllLoader {
           // add no measurements at first time
           imu_measrements_.insert2(frame, ImuMeasurements{});
         } else {
-          CHECK_GE(previous_timestamp, 0);
+          CHECK_GE(previous_timestamp, Timestamp());
 
           Timestamps imu_timestamps;
           ImuAccGyrs imu_measurements;
@@ -465,7 +456,7 @@ struct ViodeTimestampLoader : public TimestampBaseLoader {
 
   size_t size() const override { return loader_->size(); }
 
-  double getItem(size_t idx) override { return loader_->getTimestamp(idx); }
+  Timestamp getItem(size_t idx) override { return loader_->getTimestamp(idx); }
 };
 
 ViodeLoader::ViodeLoader(const fs::path& dataset_path)

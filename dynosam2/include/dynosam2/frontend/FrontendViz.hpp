@@ -62,8 +62,9 @@ class FrontendViz {
   struct TemporalObjectState {
     dyno::ObjectId object_id;
 
-    dyno::Timestamp first_seen_time = -1.0;
-    dyno::Timestamp last_seen_time = -1.0;
+    //! negative = not seen yet
+    dyno::Timestamp first_seen_time{std::chrono::seconds(-1)};
+    dyno::Timestamp last_seen_time{std::chrono::seconds(-1)};
 
     float appear_progress = 0.0f;
 

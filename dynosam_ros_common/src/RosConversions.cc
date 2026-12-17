@@ -9,34 +9,32 @@
 #include "nav_msgs/msg/odometry.hpp"
 #include "std_msgs/msg/color_rgba.hpp"
 
+// Timestamp <-> ROS time: both are integer nanoseconds, so these are exact
+// copies (no conversion through seconds as a double).
 template <>
-bool dyno::convert(const dyno::Timestamp& time_seconds, rclcpp::Time& time) {
-  uint64_t nanoseconds = static_cast<uint64_t>(time_seconds * 1e9);
-  time = rclcpp::Time(nanoseconds);
+bool dyno::convert(const dyno::Timestamp& timestamp, rclcpp::Time& time) {
+  time = rclcpp::Time(timestamp.nanoseconds());
   return true;
 }
 
 template <>
-bool dyno::convert(const rclcpp::Time& time, dyno::Timestamp& time_seconds) {
-  uint64_t nanoseconds = time.nanoseconds();
-  time_seconds = static_cast<double>(nanoseconds) / 1e9;
+bool dyno::convert(const rclcpp::Time& time, dyno::Timestamp& timestamp) {
+  timestamp = dyno::Timestamp::fromNanoseconds(time.nanoseconds());
   return true;
 }
 
 template <>
-bool dyno::convert(const dyno::Timestamp& time_seconds,
+bool dyno::convert(const dyno::Timestamp& timestamp,
                    builtin_interfaces::msg::Time& time) {
-  rclcpp::Time ros_time;
-  convert(time_seconds, ros_time);
-  time = ros_time;
+  time.sec = static_cast<int32_t>(timestamp.sec());
+  time.nanosec = timestamp.nanosec();
   return true;
 }
 
 template <>
 bool dyno::convert(const builtin_interfaces::msg::Time& time,
-                   dyno::Timestamp& time_seconds) {
-  rclcpp::Time ros_time = time;
-  convert(ros_time, time_seconds);
+                   dyno::Timestamp& timestamp) {
+  timestamp = dyno::Timestamp(time.sec, time.nanosec);
   return true;
 }
 

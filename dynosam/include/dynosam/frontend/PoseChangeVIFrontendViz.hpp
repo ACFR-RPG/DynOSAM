@@ -39,8 +39,9 @@ class ViTrackingViz {
   struct TemporalObjectState {
     ObjectId object_id;
 
-    Timestamp first_seen_time = -1.0;
-    Timestamp last_seen_time = -1.0;
+    //! negative = not seen yet
+    Timestamp first_seen_time{std::chrono::seconds(-1)};
+    Timestamp last_seen_time{std::chrono::seconds(-1)};
 
     float appear_progress = 0.0f;
 

@@ -81,7 +81,7 @@ gtsam::Vector6 calculateBodyMotion(const gtsam::Pose3& H_W_km1_k,
                                    const gtsam::Pose3& L_W_km1,
                                    Timestamp timestamp_k,
                                    Timestamp timestamp_km1) {
-  double dt = timestamp_k - timestamp_km1;
+  const double dt = (timestamp_k - timestamp_km1).seconds();
   if (dt <= 1e-6) {
     LOG(WARNING) << "Bad timestamp detected! Return zero velocity!";
     return gtsam::Vector6::Zero();

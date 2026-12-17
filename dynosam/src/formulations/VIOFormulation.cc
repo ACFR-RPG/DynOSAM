@@ -44,7 +44,7 @@ StateQuery<gtsam::NavState> VIOAccessor::getNavState(FrameId frame_id) const {
 
   // calculate relative pose
   const gtsam::Pose3 T_km1_k = X_W_km1_query->inverse() * X_W_k_query.get();
-  const double dt = timestamp_k - timestamp_km1;
+  const double dt = (timestamp_k - timestamp_km1).seconds();
   CHECK_GT(dt, 0);
   // discrete derivative
   const gtsam::Vector3 V_C_k = T_km1_k.translation() / dt;

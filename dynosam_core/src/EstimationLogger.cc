@@ -226,7 +226,8 @@ void EstimationModuleLogger::logObjectSE3(CsvWriter& writer,
                                           const gtsam::Pose3& se3_gt,
                                           Timestamp timestamp, FrameId frame_id,
                                           ObjectId object_id) {
-  const auto timestamp_nano = timestampToNano(timestamp);
+  // CSV stamps are integer nanoseconds (exact)
+  const int64_t timestamp_nano = timestamp.nanoseconds();
 
   const auto& quat_est = se3_est.rotation().toQuaternion();
   const auto& gt_quat = se3_gt.rotation().toQuaternion();
@@ -243,7 +244,8 @@ void EstimationModuleLogger::logCameraSE3(CsvWriter& writer,
                                           const gtsam::Pose3& se3_gt,
                                           Timestamp timestamp,
                                           FrameId frame_id) {
-  const auto timestamp_nano = timestampToNano(timestamp);
+  // CSV stamps are integer nanoseconds (exact)
+  const int64_t timestamp_nano = timestamp.nanoseconds();
 
   const auto& quat_est = se3_est.rotation().toQuaternion();
   const auto& gt_quat = se3_gt.rotation().toQuaternion();

@@ -397,8 +397,8 @@ void DoGraph::setStateMotionAndVelocityFromPose(DOGraphState& current_state) {
 
   const dyno::Timestamp dt =
       current_state.timestamp - previous_state->timestamp;
-  current_state.velocity_W =
-      computeWorldVelocity(previous_state->L_W_k, current_state.L_W_k, dt);
+  current_state.velocity_W = computeWorldVelocity(
+      previous_state->L_W_k, current_state.L_W_k, dt.seconds());
 }
 
 bool isValidRotation(const gtsam::Pose3& pose, double tolerance = 1e-6) {

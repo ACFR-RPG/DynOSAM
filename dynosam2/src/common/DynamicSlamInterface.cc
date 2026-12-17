@@ -67,7 +67,7 @@ void DynamicSlamInterface::validateInput(
 }
 
 void DynamicSlamDiagnostics::tickFrameProcessed(dyno::Timestamp frame_timestamp,
-                                                dyno::Timestamp compute_dt) {
+                                                double compute_dt_ms) {
   TimeDetail image_sync_detail;
 
   {
@@ -79,9 +79,11 @@ void DynamicSlamDiagnostics::tickFrameProcessed(dyno::Timestamp frame_timestamp,
   ++num_frames_processed;
   pipeline_output_ri_.tick();
 
-  const double dt = image_sync_detail.image_time - frame_timestamp;
-  time_lag_ri_.tickDelta(dt);
-  compute_ri_.tickDelta(compute_dt);
+  // lag between the newest synced image and the frame just processed (ms)
+  const double lag_ms =
+      (image_sync_detail.image_time - frame_timestamp).seconds() * 1000.0;
+  time_lag_ri_.tickDelta(lag_ms);
+  compute_ri_.tickDelta(compute_dt_ms);
 }
 
 void DynamicSlamDiagnostics::updateImageSyncTimeDetail(

@@ -184,7 +184,7 @@ class HybridObjectMotionSmoother : public HybridObjectMotionSolverImpl,
     ISAM2Stats smoother_stats;
     ObjectId object_id{0};
     FrameId frame_id{0};
-    Timestamp timestamp{0};
+    Timestamp timestamp{};
 
     // tracking data
     size_t average_feature_age{0};

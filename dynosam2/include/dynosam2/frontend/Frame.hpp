@@ -85,7 +85,8 @@ struct Frame {
   dyno::ImageContainer::Ptr image_container{nullptr};
 
   // Probavly make protected?
-  Frame(FrameId fi = FrameId(0), Timestamp ts = 0, ObjectId o = ObjectId(0))
+  Frame(FrameId fi = FrameId(0), Timestamp ts = Timestamp(),
+        ObjectId o = ObjectId(0))
       : frame_id(fi), timestamp(ts), object_id(o) {}
   virtual ~Frame() = default;
 

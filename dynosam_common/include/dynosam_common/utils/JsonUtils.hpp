@@ -82,6 +82,15 @@ struct adl_serializer<dyno::NamedId<Tag, T>> {
   }
 };
 
+// Timestamp is written as seconds (a double), as when Timestamp was a double
+template <>
+struct adl_serializer<dyno::Timestamp> {
+  static void to_json(json& j, const dyno::Timestamp& t) { j = t.seconds(); }
+  static void from_json(const json& j, dyno::Timestamp& t) {
+    t = dyno::Timestamp::fromSeconds(j.template get<double>());
+  }
+};
+
 template <typename T>
 struct adl_serializer<std::optional<T>> {
   static void to_json(json& j, const std::optional<T>& opt) {

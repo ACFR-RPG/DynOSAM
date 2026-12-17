@@ -977,9 +977,7 @@ class OMDOldAllLoader {
     return std::min(rgb_file_names_.size(), ground_truths_.size());
   }
 
-  double getTimestamp(size_t idx) {
-    return static_cast<double>(timestamps_.at(idx));
-  }
+  Timestamp getTimestamp(size_t idx) { return timestamps_.at(idx); }
 
   cv::Mat getRGB(size_t idx) const {
     CHECK_LT(idx, rgb_file_names_.size());
@@ -1062,9 +1060,10 @@ class OMDOldAllLoader {
       if (!s.empty()) {
         std::stringstream ss;
         ss << s;
+        // times.txt holds seconds as text
         double t;
         ss >> t;
-        timestamps_.push_back(t);
+        timestamps_.push_back(Timestamp::fromSeconds(t));
       }
     }
     times_stream.close();
@@ -1392,7 +1391,7 @@ struct OMMTimestampLoader : public TimestampBaseLoader {
 
   size_t size() const override { return loader_->size(); }
 
-  double getItem(size_t idx) override { return loader_->getTimestamp(idx); }
+  Timestamp getItem(size_t idx) override { return loader_->getTimestamp(idx); }
 };
 
 OMDDataLoader::OMDDataLoader(const fs::path& dataset_path)

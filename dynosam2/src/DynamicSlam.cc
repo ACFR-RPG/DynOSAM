@@ -438,8 +438,7 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
   }
 
   const auto t2 = dyno::utils::Timer::tic();
-  using Seconds = dyno::utils::Timer::Seconds;
-  visualization_data->dt = dyno::utils::Timer::diffUnits<Seconds>(t2, t1);
+  visualization_data->dt = t2 - t1;  // chrono duration -> Timestamp (exact)
 
   frontend_viz_data_queue_.push(visualization_data);
 

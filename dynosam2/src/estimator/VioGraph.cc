@@ -112,8 +112,8 @@ void VioGraph::setStateVelocityFromPose(VioGraphState& current_state) {
   CHECK_NOTNULL(previous_state);
   const dyno::Timestamp dt =
       current_state.timestamp - previous_state->timestamp;
-  current_state.velocity_W =
-      computeWorldVelocity(previous_state->pose_W, current_state.pose_W, dt);
+  current_state.velocity_W = computeWorldVelocity(
+      previous_state->pose_W, current_state.pose_W, dt.seconds());
 }
 
 const VioGraphState& VioGraph::getVioState(dyno::FrameId frame_id) const {
@@ -607,8 +607,8 @@ void VioGraphEstimator::addImuFactors(
   const auto imu_params = getImuConfig();
   CHECK(imu_params);
   const auto bias_prior_noise = [&](dyno::FrameId k) {
-    const double dt =
-        std::max(getVioState(k).timestamp - bias_reference_.timestamp, 1e-3);
+    const double dt = std::max(
+        (getVioState(k).timestamp - bias_reference_.timestamp).seconds(), 1e-3);
     const double acc_sigma =
         std::sqrt(imu_params->biasAccCovariance(0, 0) * dt);
     const double gyro_sigma =

@@ -82,7 +82,7 @@ void SensorSyncDiagnostics::tick(const std::vector<Timestamp>& timestamps) {
   const auto [min_it, max_it] =
       std::minmax_element(timestamps.begin(), timestamps.end());
 
-  const double timestamp_difference_ms = (*max_it - *min_it) * 1000.0;
+  const double timestamp_difference_ms = (*max_it - *min_it).seconds() * 1000.0;
 
   const auto now = Clock::now();
 

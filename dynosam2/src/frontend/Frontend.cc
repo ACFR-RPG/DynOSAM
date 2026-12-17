@@ -629,6 +629,7 @@ VioMotionPropagation Frontend::predictFromMotion(
   // TODO: but we add states even when we have no tracks so previous state
   //  will likely always be the previous state!
   const dyno::Timestamp dt = timestamp - vio_state_previous.timestamp;
+  const double dt_s = dt.seconds();
 
   VioMotionPropagation propagation;
   propagation.success = false;
@@ -660,14 +661,14 @@ VioMotionPropagation Frontend::predictFromMotion(
     // TODO: can only predict with constant velocity so bar back!
     const gtsam::Pose3& previous_pose_W = vio_state_previous.pose_W;
     gtsam::Pose3 X_W_k = predictPoseConstantVelocity(
-        previous_pose_W, vio_state_previous.velocity_W, dt);
+        previous_pose_W, vio_state_previous.velocity_W, dt_s);
     propagation.predicted_pv.pose = X_W_k;
     propagation.predicted_pv.velocity = vio_state_previous.velocity_W;
 
     gtsam::Matrix66 sqrt_information;
     sqrt_information.setIdentity();
 
-    const dyno::Timestamp sqrt_dt = sqrt(dt);
+    const double sqrt_dt = std::sqrt(dt_s);
     // fill rotation
     sqrt_information.block<3, 3>(0, 0) *= 0.10 / sqrt_dt;
     // fill translation

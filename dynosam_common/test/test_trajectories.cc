@@ -21,29 +21,30 @@ TEST(TrajectoryBase, EmptyTrajectory) {
 TEST(TrajectoryBase, InsertAndAccess) {
   TestTrajectoryInt traj;
 
-  traj.insert(FrameId(0), 0.0, 42);
-  traj.insert(FrameId(1), 0.1, 43);
+  traj.insert(FrameId(0), Timestamp::fromSeconds(0.0), 42);
+  traj.insert(FrameId(1), Timestamp::fromSeconds(0.1), 43);
 
   EXPECT_FALSE(traj.empty());
   EXPECT_EQ(traj.size(), 2u);
 
   EXPECT_EQ(traj.at(FrameId(0)), 42);
   EXPECT_EQ(traj.at(FrameId(1)), 43);
-  EXPECT_DOUBLE_EQ(traj.timeAt(FrameId(1)), 0.1);
+  EXPECT_EQ(traj.timeAt(FrameId(1)), Timestamp::fromSeconds(0.1));
 }
 
 TEST(TrajectoryBase, DuplicateInsertThrows) {
   TestTrajectoryInt traj;
 
-  traj.insert(FrameId(0), 0.0, 42);
+  traj.insert(FrameId(0), Timestamp::fromSeconds(0.0), 42);
 
-  EXPECT_THROW(traj.insert(FrameId(0), 0.1, 43), TrajectoryEntryAlreadyExists);
+  EXPECT_THROW(traj.insert(FrameId(0), Timestamp::fromSeconds(0.1), 43),
+               TrajectoryEntryAlreadyExists);
 }
 
 TEST(TrajectoryBase, Exists) {
   TestTrajectoryInt traj;
 
-  traj.insert(FrameId(5), 0.5, 10);
+  traj.insert(FrameId(5), Timestamp::fromSeconds(0.5), 10);
 
   EXPECT_TRUE(traj.exists(FrameId(5)));
   EXPECT_FALSE(traj.exists(FrameId(6)));
@@ -52,9 +53,9 @@ TEST(TrajectoryBase, Exists) {
 TEST(TrajectoryBase, FirstAndLast) {
   TestTrajectoryInt traj;
 
-  traj.insert(FrameId(10), 1.0, 100);
-  traj.insert(FrameId(12), 1.2, 120);
-  traj.insert(FrameId(11), 1.1, 110);
+  traj.insert(FrameId(10), Timestamp::fromSeconds(1.0), 100);
+  traj.insert(FrameId(12), Timestamp::fromSeconds(1.2), 120);
+  traj.insert(FrameId(11), Timestamp::fromSeconds(1.1), 110);
 
   EXPECT_EQ(traj.first().frame_id, 10);
   EXPECT_EQ(traj.last().frame_id, 12);
@@ -65,7 +66,7 @@ TEST(TrajectoryBase, FirstAndLast) {
 
 TEST(TrajectoryBase, Update) {
   TestTrajectoryInt traj;
-  traj.insert(FrameId(0), 0.0, 1);
+  traj.insert(FrameId(0), Timestamp::fromSeconds(0.0), 1);
 
   EXPECT_TRUE(traj.update(FrameId(0), 99));
   EXPECT_EQ(traj.at(FrameId(0)), 99);
@@ -76,9 +77,9 @@ TEST(TrajectoryBase, Update) {
 TEST(TrajectoryBase, GetPrevious) {
   TestTrajectoryInt traj;
 
-  traj.insert(FrameId(1), 0.1, 10);
-  traj.insert(FrameId(3), 0.3, 30);
-  traj.insert(FrameId(5), 0.5, 50);
+  traj.insert(FrameId(1), Timestamp::fromSeconds(0.1), 10);
+  traj.insert(FrameId(3), Timestamp::fromSeconds(0.3), 30);
+  traj.insert(FrameId(5), Timestamp::fromSeconds(0.5), 50);
 
   TestTrajectoryInt::Entry prev;
 
@@ -91,11 +92,11 @@ TEST(TrajectoryBase, GetPrevious) {
 TEST(TrajectoryBase, Segments) {
   TestTrajectoryInt traj;
 
-  traj.insert(FrameId(0), 0.0, 0);
-  traj.insert(FrameId(1), 0.1, 1);
-  traj.insert(FrameId(3), 0.3, 3);
-  traj.insert(FrameId(4), 0.4, 4);
-  traj.insert(FrameId(6), 0.6, 6);
+  traj.insert(FrameId(0), Timestamp::fromSeconds(0.0), 0);
+  traj.insert(FrameId(1), Timestamp::fromSeconds(0.1), 1);
+  traj.insert(FrameId(3), Timestamp::fromSeconds(0.3), 3);
+  traj.insert(FrameId(4), Timestamp::fromSeconds(0.4), 4);
+  traj.insert(FrameId(6), Timestamp::fromSeconds(0.6), 6);
 
   auto segments = traj.segments();
 
@@ -117,8 +118,8 @@ TEST(TrajectoryBase, Segments) {
 TEST(TrajectoryBase, ToVector) {
   TestTrajectoryInt traj;
 
-  traj.insert(FrameId(2), 0.2, 20);
-  traj.insert(FrameId(1), 0.1, 10);
+  traj.insert(FrameId(2), Timestamp::fromSeconds(0.2), 20);
+  traj.insert(FrameId(1), Timestamp::fromSeconds(0.1), 10);
 
   auto vec = traj.toVector();
 
@@ -129,12 +130,12 @@ TEST(TrajectoryBase, ToVector) {
 
 TEST(TrajectoryBase, InsertFromOtherTrajectory) {
   TestTrajectoryInt src;
-  src.insert(FrameId(0), 0.0, 10)
-      .insert(FrameId(1), 1.0, 20)
-      .insert(FrameId(2), 2.0, 30);
+  src.insert(FrameId(0), Timestamp::fromSeconds(0.0), 10)
+      .insert(FrameId(1), Timestamp::fromSeconds(1.0), 20)
+      .insert(FrameId(2), Timestamp::fromSeconds(2.0), 30);
 
   TestTrajectoryInt dst;
-  dst.insert(FrameId(5), 5.0, 100);
+  dst.insert(FrameId(5), Timestamp::fromSeconds(5.0), 100);
 
   dst.insert(src);
 
@@ -153,21 +154,22 @@ TEST(TrajectoryBase, InsertFromOtherTrajectory) {
 
 TEST(TrajectoryBase, InsertThrowsIfFrameExists) {
   TestTrajectoryInt src;
-  src.insert(FrameId(0), 0.0, 10);
+  src.insert(FrameId(0), Timestamp::fromSeconds(0.0), 10);
 
   TestTrajectoryInt dst;
-  dst.insert(FrameId(0), 0.0, 999);
+  dst.insert(FrameId(0), Timestamp::fromSeconds(0.0), 999);
 
   EXPECT_THROW(dst.insert(src), TrajectoryEntryAlreadyExists);
 }
 
 TEST(TrajectoryBase, InsertOrUpdateFromOtherTrajectory) {
   TestTrajectoryInt src;
-  src.insert(FrameId(0), 0.0, 10).insert(FrameId(1), 1.0, 20);
+  src.insert(FrameId(0), Timestamp::fromSeconds(0.0), 10)
+      .insert(FrameId(1), Timestamp::fromSeconds(1.0), 20);
 
   TestTrajectoryInt dst;
-  dst.insert(FrameId(1), 1.0, 999)  // will be updated
-      .insert(FrameId(2), 2.0, 30);
+  dst.insert(FrameId(1), Timestamp::fromSeconds(1.0), 999)  // will be updated
+      .insert(FrameId(2), Timestamp::fromSeconds(2.0), 30);
 
   dst.insertOrUpdate(src);
 
@@ -185,16 +187,17 @@ TEST(TrajectoryBase, InsertOrUpdateFromOtherTrajectory) {
 
 TEST(TrajectoryBase, SelfInsertDoesNotCorrupt) {
   TestTrajectoryInt traj;
-  traj.insert(FrameId(0), 0.0, 10).insert(FrameId(1), 1.0, 20);
+  traj.insert(FrameId(0), Timestamp::fromSeconds(0.0), 10)
+      .insert(FrameId(1), Timestamp::fromSeconds(1.0), 20);
 
   EXPECT_THROW(traj.insert(traj), TrajectoryEntryAlreadyExists);
 }
 
 TEST(TrajectoryBase, ReturnsPreviousEntryInContinuousTrajectory) {
   Trajectory<int> traj;
-  traj.insert(FrameId(0), 0.0, 10)
-      .insert(FrameId(1), 1.0, 20)
-      .insert(FrameId(2), 2.0, 30);
+  traj.insert(FrameId(0), Timestamp::fromSeconds(0.0), 10)
+      .insert(FrameId(1), Timestamp::fromSeconds(1.0), 20)
+      .insert(FrameId(2), Timestamp::fromSeconds(2.0), 30);
 
   Trajectory<int>::Entry query = traj.get(FrameId(2));
   Trajectory<int>::Entry previous;
@@ -208,7 +211,8 @@ TEST(TrajectoryBase, ReturnsPreviousEntryInContinuousTrajectory) {
 
 TEST(TrajectoryBase, ReturnsFalseForFirstElement) {
   Trajectory<int> traj;
-  traj.insert(FrameId(0), 0.0, 10).insert(FrameId(1), 1.0, 20);
+  traj.insert(FrameId(0), Timestamp::fromSeconds(0.0), 10)
+      .insert(FrameId(1), Timestamp::fromSeconds(1.0), 20);
 
   Trajectory<int>::Entry query = traj.get(FrameId(0));
   Trajectory<int>::Entry previous;
@@ -220,9 +224,11 @@ TEST(TrajectoryBase, ReturnsFalseForFirstElement) {
 
 TEST(TrajectoryBase, ReturnsFalseIfQueryDoesNotExist) {
   Trajectory<int> traj;
-  traj.insert(FrameId(0), 0.0, 10).insert(FrameId(1), 1.0, 20);
+  traj.insert(FrameId(0), Timestamp::fromSeconds(0.0), 10)
+      .insert(FrameId(1), Timestamp::fromSeconds(1.0), 20);
 
-  Trajectory<int>::Entry fake_query{FrameId(5), 5.0, 999};
+  Trajectory<int>::Entry fake_query{FrameId(5), Timestamp::fromSeconds(5.0),
+                                    999};
   Trajectory<int>::Entry previous;
 
   bool found = traj.getPrevious(previous, fake_query);
@@ -232,7 +238,7 @@ TEST(TrajectoryBase, ReturnsFalseIfQueryDoesNotExist) {
 
 TEST(TrajectoryBase, SingleElementTrajectoryReturnsFalse) {
   Trajectory<int> traj;
-  traj.insert(FrameId(0), 0.0, 10);
+  traj.insert(FrameId(0), Timestamp::fromSeconds(0.0), 10);
 
   Trajectory<int>::Entry query = traj.get(FrameId(0));
   Trajectory<int>::Entry previous;
@@ -244,9 +250,9 @@ TEST(TrajectoryBase, SingleElementTrajectoryReturnsFalse) {
 
 TEST(TrajectoryBase, WorksAcrossDiscontinuousSegments) {
   Trajectory<int> traj;
-  traj.insert(FrameId(0), 0.0, 10)
-      .insert(FrameId(1), 1.0, 20)
-      .insert(FrameId(5), 5.0, 50);  // discontinuity
+  traj.insert(FrameId(0), Timestamp::fromSeconds(0.0), 10)
+      .insert(FrameId(1), Timestamp::fromSeconds(1.0), 20)
+      .insert(FrameId(5), Timestamp::fromSeconds(5.0), 50);  // discontinuity
 
   Trajectory<int>::Entry query = traj.get(FrameId(5));
   Trajectory<int>::Entry previous;
@@ -262,10 +268,11 @@ TEST(TrajectoryBase, WorksAcrossDiscontinuousSegments) {
 
 TEST(TrajectoryBase, DoesNotModifyPreviousIfNotFound) {
   Trajectory<int> traj;
-  traj.insert(FrameId(0), 0.0, 10);
+  traj.insert(FrameId(0), Timestamp::fromSeconds(0.0), 10);
 
   Trajectory<int>::Entry query = traj.get(FrameId(0));
-  Trajectory<int>::Entry previous{FrameId(999), 999.0, 999};
+  Trajectory<int>::Entry previous{FrameId(999), Timestamp::fromSeconds(999.0),
+                                  999};
 
   bool found = traj.getPrevious(previous, query);
 
@@ -280,7 +287,8 @@ TEST(TrajectoryBase, GetRangeBasicAndClamping) {
 
   // Insert frames 0..4
   for (FrameId i(0); i <= 4; ++i) {
-    traj.insert(i, static_cast<double>(i) * 0.1, static_cast<int>(i));
+    traj.insert(i, Timestamp::fromSeconds(static_cast<double>(i) * 0.1),
+                static_cast<int>(i));
   }
 
   // --- 1. Full range ---
@@ -317,9 +325,9 @@ TEST(TrajectoryBase, GetRangeBasicAndClamping) {
 TEST(TrajectoryBase, Find) {
   TestTrajectoryInt traj;
 
-  traj.insert(FrameId(0), 0.0, 10);
-  traj.insert(FrameId(2), 2.0, 20);
-  traj.insert(FrameId(5), 5.0, 50);
+  traj.insert(FrameId(0), Timestamp::fromSeconds(0.0), 10);
+  traj.insert(FrameId(2), Timestamp::fromSeconds(2.0), 20);
+  traj.insert(FrameId(5), Timestamp::fromSeconds(5.0), 50);
 
   // Existing frame: find() should return a valid iterator.
   {
@@ -327,7 +335,7 @@ TEST(TrajectoryBase, Find) {
 
     EXPECT_NE(it, traj.end());
     EXPECT_EQ(it->frame_id, 2);
-    EXPECT_EQ(it->timestamp, 2.0);
+    EXPECT_EQ(it->timestamp, Timestamp::fromSeconds(2.0));
     EXPECT_EQ(it->data, 20);
   }
 
@@ -365,8 +373,8 @@ TEST(TrajectoryBase, Find) {
 TEST(TrajectoryBase, FindBegin) {
   TestTrajectoryInt traj;
 
-  traj.insert(FrameId(10), 10.0, 100);
-  traj.insert(FrameId(20), 20.0, 200);
+  traj.insert(FrameId(10), Timestamp::fromSeconds(10.0), 100);
+  traj.insert(FrameId(20), Timestamp::fromSeconds(20.0), 200);
 
   auto it = traj.find(FrameId(10));
 
@@ -378,8 +386,8 @@ TEST(TrajectoryBase, FindBegin) {
 TEST(TrajectoryBase, FindConst) {
   TestTrajectoryInt traj;
 
-  traj.insert(FrameId(10), 10.0, 100);
-  traj.insert(FrameId(20), 20.0, 200);
+  traj.insert(FrameId(10), Timestamp::fromSeconds(10.0), 100);
+  traj.insert(FrameId(20), Timestamp::fromSeconds(20.0), 200);
 
   const TestTrajectoryInt& const_traj = traj;
 
