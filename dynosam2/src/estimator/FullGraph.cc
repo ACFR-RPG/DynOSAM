@@ -24,17 +24,19 @@ FullGraph::FullGraph(dyno::Camera::Ptr camera)
     : K_stereo_(dyno::RGBDCamera::Calibration(camera)),
       is_running_full_opt_(false),
       has_update_(false),
-      needs_full_graph_opt_(false) {
-  PgoTrajectoryRecovery::PgoParams pgo_params;
-  pgo_params.max_iterations = 5;
-  trajectory_recovery_ = std::make_shared<PgoTrajectoryRecovery>(pgo_params);
-
-  gtsam::ISAM2Params params;
-  params.evaluateNonlinearError = true;
-  params.relinearizeThreshold = 0.01;
-  params.relinearizeSkip = 1;
-  isam_ = std::make_unique<gtsam::ISAM2>(params);
-}
+      needs_full_graph_opt_(false),
+      trajectory_recovery_([] {
+        PgoTrajectoryRecovery::PgoParams pgo_params;
+        pgo_params.max_iterations = 5;
+        return std::make_shared<PgoTrajectoryRecovery>(pgo_params);
+      }()),
+      isam_([] {
+        gtsam::ISAM2Params params;
+        params.evaluateNonlinearError = true;
+        params.relinearizeThreshold = 0.01;
+        params.relinearizeSkip = 1;
+        return std::make_unique<gtsam::ISAM2>(params);
+      }()) {}
 
 FullGraph::~FullGraph() {
   if (full_graph_opt_thread_.joinable()) {

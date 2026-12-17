@@ -58,22 +58,6 @@ struct VioFullGraphUpdate {
   ImuError::Ptr imu;
 };
 
-template <typename STATE>
-class KeyframeStates : public States<STATE> {
- public:
-  using Base = States<STATE>;
-
-  using Base::lastState;
-  using Base::state;
-  using Base::stateByAge;
-
-  auto begin() { return this->states_.begin(); }
-  auto end() { return this->states_.end(); }
-
-  auto begin() const { return this->states_.begin(); }
-  auto end() const { return this->states_.end(); }
-};
-
 /**
  * @brief Solves the full Dynamic SLAM problem via incremental inference using
  * iSAM2
@@ -199,6 +183,22 @@ class FullGraph : public States<FullGraphState>, public LandmarkMap {
 
   //! written by the solve thread before has_update_, read by synchronise
   SyncResult sync_result_;
+
+  template <typename STATE>
+  class KeyframeStates : public States<STATE> {
+   public:
+    using Base = States<STATE>;
+
+    using Base::lastState;
+    using Base::state;
+    using Base::stateByAge;
+
+    auto begin() { return this->states_.begin(); }
+    auto end() { return this->states_.end(); }
+
+    auto begin() const { return this->states_.begin(); }
+    auto end() const { return this->states_.end(); }
+  };
 
   //! Quick look up for Vio states (ie keyframes) that have been optimised
   //! Pointer to valid VioGraphState held in FullGraphState of the same frame
