@@ -645,6 +645,23 @@ YoloV8ObjectDetector::YoloV8ObjectDetector(const ModelConfig& config,
 
 YoloV8ObjectDetector::~YoloV8ObjectDetector() = default;
 
+void YoloV8ObjectDetector::warmUp(const cv::Size& image_size) {
+  utils::ChronoTimingStats timing("yolov8_detection.warmup");
+
+  // Dummy image of the real size, so the full path runs (preprocessing and its
+  // buffers, GPU allocation, TensorRT inference, post-processing). Noise, not
+  // a constant image; it will usually give no detections, so per-detection mask
+  // decoding may not be exercised
+  cv::Mat dummy(image_size, CV_8UC3);
+  cv::randu(dummy, cv::Scalar::all(0), cv::Scalar::all(255));
+
+  // Keep the dummy runs out of the per-frame yolov8_detection.* statistics
+  utils::ScopedTimingSuppression suppress_timing;
+  for (int i = 0; i < kWarmUpIterations; i++) {
+    detect(dummy);
+  }
+}
+
 std::vector<ObjectDetection> YoloV8ObjectDetector::detect(
     const cv::Mat& image) {
   utils::ChronoTimingStats timing("yolov8_detection.process");

@@ -101,6 +101,27 @@ namespace utils {
 // std::ostream& operator<<(std::ostream& os, const TimingStatsNamespace&
 // stats_namespace);
 
+namespace internal {
+//! Number of active ScopedTimingSuppression objects on this thread
+inline thread_local int timing_suppression_depth = 0;
+}  // namespace internal
+
+/**
+ * @brief While an instance is alive, timers on the current thread do not record
+ * samples (they still measure, e.g. stop() still returns the duration).
+ *
+ * For work that should not appear in the per-frame statistics, such as warm-up
+ * runs of a network before the first frame. Nestable; other threads are not
+ * affected.
+ */
+class ScopedTimingSuppression {
+ public:
+  ScopedTimingSuppression() { internal::timing_suppression_depth++; }
+  ~ScopedTimingSuppression() { internal::timing_suppression_depth--; }
+  ScopedTimingSuppression(const ScopedTimingSuppression&) = delete;
+  ScopedTimingSuppression& operator=(const ScopedTimingSuppression&) = delete;
+};
+
 /**
  * @brief Timing logger that allows for scoped timing and manual (ie.
  * start/stop) and access (ie. get the delta without logging) functionalities.
@@ -147,7 +168,8 @@ class BaseTimingStatsCollector {
     if (isTiming()) {
       milliseconds = deltaMilliseconds();
 
-      if (shouldGlog()) {
+      // not recorded while suppressed on this thread (ScopedTimingSuppression)
+      if (shouldGlog() && internal::timing_suppression_depth == 0) {
         log(milliseconds);
       }
     }

@@ -98,6 +98,15 @@ class YoloV8ObjectDetector : public ObjectDetectionEngine, public TRTEngine {
 
   std::vector<ObjectDetection> detect(const cv::Mat& rgb) override;
 
+  /**
+   * @brief Runs detect() kWarmUpIterations times on a dummy image of
+   * image_size. Timed as yolov8_detection.warmup; the dummy runs are kept out
+   * of the per-frame yolov8_detection.* statistics.
+   */
+  void warmUp(const cv::Size& image_size) override;
+
+  static constexpr int kWarmUpIterations = 3;
+
  private:
   struct Impl;
   std::unique_ptr<Impl> impl_;

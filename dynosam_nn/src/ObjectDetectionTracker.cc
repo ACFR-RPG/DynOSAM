@@ -25,6 +25,10 @@ ObjectDetectionTracker::ObjectDetectionTracker(
     ObjectDetectionEngine::Ptr detector, ObjectTracker::Ptr tracker)
     : detector_(CHECK_NOTNULL(detector)), tracker_(CHECK_NOTNULL(tracker)) {}
 
+void ObjectDetectionTracker::warmUp(const cv::Size& image_size) {
+  detector_->warmUp(image_size);
+}
+
 ObjectDetectionResult ObjectDetectionTracker::process(const cv::Mat& rgb) {
   // Untracked detections of this image
   const std::vector<ObjectDetection> detections = detector_->detect(rgb);

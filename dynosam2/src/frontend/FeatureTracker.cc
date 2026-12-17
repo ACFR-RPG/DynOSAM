@@ -43,6 +43,12 @@ FeatureTracker::FeatureTracker(const FrontendParameters& parameters,
         }
       }()) {
   setDilationKernel(camera->getParams().imageSize());
+
+  // Pay the network's one-off start-up costs now, not on the first frame
+  if (object_detection_engine_) {
+    LOG(INFO) << "Warming up object detection engine";
+    object_detection_engine_->warmUp(camera->getParams().imageSize());
+  }
 }
 
 FeatureTracker::Result FeatureTracker::track(

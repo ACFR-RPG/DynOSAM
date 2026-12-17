@@ -51,6 +51,16 @@ class ObjectDetectionTrackerBase {
   virtual ObjectDetectionResult result() const = 0;
 
   /**
+   * @brief Warm up before the first image (see ObjectDetectionEngine::warmUp).
+   * Call once, at start-up. Must not create or change tracks.
+   *
+   * Default: nothing to warm up.
+   *
+   * @param image_size const cv::Size& size of the images process() will get
+   */
+  virtual void warmUp(const cv::Size& image_size) {}
+
+  /**
    * @brief Get the generated labelled object mask.
    * All pixels == 0 are background and all pixels >0 represents a unique object
    * label $j$ which is the tracked obejct instance.
@@ -97,6 +107,13 @@ class ObjectDetectionTracker : public ObjectDetectionTrackerBase {
 
   ObjectDetectionResult process(const cv::Mat& rgb) override;
   ObjectDetectionResult result() const override { return result_; }
+
+  /**
+   * @brief Warms up the detector only (ObjectDetectionEngine::warmUp); the
+   * tracker is not touched, so no tracks are created from warm-up images.
+   * Derived classes can override this to warm up more.
+   */
+  void warmUp(const cv::Size& image_size) override;
 
  private:
   ObjectDetectionEngine::Ptr detector_;

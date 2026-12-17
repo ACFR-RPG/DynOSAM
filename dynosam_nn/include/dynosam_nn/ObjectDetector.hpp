@@ -35,6 +35,17 @@ class ObjectDetectionEngine {
    * @return std::vector<ObjectDetection>
    */
   virtual std::vector<ObjectDetection> detect(const cv::Mat& rgb) = 0;
+
+  /**
+   * @brief Warm up the network before the first real image, so one-off costs
+   * (e.g. GPU buffer allocation, lazy CUDA kernel loading, TensorRT's first
+   * inference) are paid at start-up instead of on the first frame.
+   *
+   * Must not change any state that affects later detections.
+   *
+   * @param image_size const cv::Size& size of the images detect() will get
+   */
+  virtual void warmUp(const cv::Size& image_size) = 0;
 };
 
 }  // namespace dyno
