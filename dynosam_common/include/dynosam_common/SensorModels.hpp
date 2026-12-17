@@ -221,40 +221,6 @@ template <typename T>
 using GenericValueTrackWithCov =
     GenericValueTrack<MeasurementWithCovariance<T>>;
 
-struct LandmarkStatus : public GenericValueTrackWithCov<Landmark> {
-  using Base = GenericValueTrackWithCov<Landmark>;
-  using Base::Base;
-
-  // Alias for MeasurementWithCovariance<Landmark>
-  using Base::Value;
-
-  static LandmarkStatus Static(const Value& lmk, FrameId frame_id,
-                               Timestamp timestamp, TrackletId tracklet_id,
-                               ReferenceFrame reference_frame);
-
-  static LandmarkStatus StaticInLocal(const Value& lmk, FrameId frame_id,
-                                      Timestamp timestamp,
-                                      TrackletId tracklet_id);
-
-  static LandmarkStatus StaticInGlobal(const Value& lmk, FrameId frame_id,
-                                       Timestamp timestamp,
-                                       TrackletId tracklet_id);
-
-  static LandmarkStatus Dynamic(const Value& lmk, FrameId frame_id,
-                                Timestamp timestamp, TrackletId tracklet_id,
-                                ObjectId object_id,
-                                ReferenceFrame reference_frame);
-
-  static LandmarkStatus DynamicInLocal(const Value& lmk, FrameId frame_id,
-                                       Timestamp timestamp,
-                                       TrackletId tracklet_id,
-                                       ObjectId object_id);
-
-  static LandmarkStatus DynamicInGlobal(const Value& lmk, FrameId frame_id,
-                                        Timestamp timestamp,
-                                        TrackletId tracklet_id,
-                                        ObjectId object_id);
-};
 /// @brief Alias for a keypoint measurement with 2x2 covariance.
 typedef GenericValueTrackWithCov<Keypoint> KeypointStatus;
 
@@ -282,8 +248,6 @@ typedef GenericTrackedStatusVector<StereoMeasurementStatus>
 //  and we have to do gross copying all the time!!!!
 //  and then going from measurement to status involves a lot of copying!!!!
 
-/// @brief A vector of LandmarkStatus
-typedef GenericTrackedStatusVector<LandmarkStatus> StatusLandmarkVector;
 /// @brief A vector of KeypointStatus
 typedef GenericTrackedStatusVector<KeypointStatus> StatusKeypointVector;
 

@@ -30,6 +30,8 @@
 
 #include "dynosam/backend/ParallelObjectISAM.hpp"
 
+#include "dynosam/common/PointCloudProcess.hpp"
+#include "dynosam/common/SensorModels.hpp"
 #include "dynosam/common/Types.hpp"
 #include "dynosam_common/utils/TimingStats.hpp"
 #include "dynosam_core/PointCloudProcess.hpp"

@@ -5,7 +5,7 @@
 #include "dynosam2/frontend/Frame.hpp"
 #include "dynosam_common/StructuredContainers.hpp"
 #include "dynosam_common/Types.hpp"
-#include "dynosam_core/DynoState.hpp"
+#include "dynosam_core/TrackingState.hpp"
 #include "dynosam_sensors/Camera.hpp"
 #include "dynosam_sensors/ImageContainer.hpp"
 #include "dynosam_sensors/RGBDCamera.hpp"

@@ -49,6 +49,9 @@ include_directories(
 
 # build library
 add_library(${PROJECT_NAME} SHARED
+  src/common/DynamicObjects.cc
+  src/common/DynoState.cc
+  src/common/PointCloudProcess.cc
   src/common/SensorModels.cc
   src/common/StructuredContainers.cc
   src/frontend/solvers/PnPRansac.cc

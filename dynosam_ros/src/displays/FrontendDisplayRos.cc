@@ -31,6 +31,7 @@
 #include "dynosam_ros/displays/FrontendDisplayRos.hpp"
 
 #include "cv_bridge/cv_bridge.hpp"
+#include "dynosam/common/DynoState.hpp"
 #include "dynosam_ros_common/RosUtils.hpp"
 #include "rclcpp/qos.hpp"
 

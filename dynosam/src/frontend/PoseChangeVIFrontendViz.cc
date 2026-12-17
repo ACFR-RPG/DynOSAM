@@ -1,7 +1,9 @@
 #include "dynosam/frontend/PoseChangeVIFrontendViz.hpp"
 
+#include "dynosam/common/DynamicObjects.hpp"
+#include "dynosam/common/DynoState.hpp"
 #include "dynosam_common/viz/Colour.hpp"
-#include "dynosam_core/DynoState.hpp"
+#include "dynosam_core/TrackingState.hpp"
 
 namespace dyno {
 

@@ -2,6 +2,7 @@
 
 #include <gflags/gflags.h>
 
+#include "dynosam/common/DynamicObjects.hpp"
 #include "dynosam/common/SensorModels.hpp"
 #include "dynosam/frontend/vision/FeatureTrackerBase.hpp"  // just for tracklet mananger
 #include "dynosam_core/PointCloudProcess.hpp"

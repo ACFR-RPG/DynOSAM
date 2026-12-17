@@ -22,10 +22,6 @@ enum class DoKeyframeType {
   AnchorKeyFrame = 2
 };
 
-inline bool isDoKeyframe(const DoKeyframeType& keyframe_type) {
-  return keyframe_type == DoKeyframeType::NonKeyFrame ? false : true;
-}
-
 struct ViTrackingState {
   FrameId frame_id;
   bool is_keyframe{false};
@@ -39,34 +35,6 @@ struct DoTrackingState {
   bool isKeyframe() const {
     return keyframe_type != DoKeyframeType::NonKeyFrame;
   }
-};
-
-struct DynoStateTrajectories {
-  // trajectories
-  PoseTrajectory camera_trajectory;
-  MultiObjectTrajectories object_trajectories;
-};
-
-// really this is just Dyno1State!
-// TODO: move to dynosam(1)!
-struct DynoState : public DynoStateTrajectories {
-  DYNO_POINTER_TYPEDEFS(DynoState)
-
-  //! Must be filled or we get weird behaviour in visualisation
-  FrameId frame_id;
-  Timestamp timestamp;
-
-  // if nothing in the trajectory this segfaults :/
-  gtsam::Pose3 cameraPose() const;
-  MotionEstimateMap objectMotions() const;
-
-  //! Expect both to be in the world frame as defined by the camera pose
-  //! at k
-  StatusLandmarkVector static_map;
-  StatusLandmarkVector dynamic_map;
-
-  ViTrackingState vi_tracking_state;
-  std::vector<DoTrackingState> do_tracking_states;
 };
 
 }  // namespace dyno

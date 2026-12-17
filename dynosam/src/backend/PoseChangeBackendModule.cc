@@ -2,6 +2,7 @@
 
 #include <gtsam/nonlinear/ISAM2Params.h>
 
+#include "dynosam/common/DynoState.hpp"
 #include "dynosam_core/PointCloudProcess.hpp"
 #include "dynosam_opt/FactorGraphTools.hpp"
 #include "dynosam_opt/IncrementalOptimization.hpp"

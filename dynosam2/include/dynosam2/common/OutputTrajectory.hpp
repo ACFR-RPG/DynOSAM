@@ -14,7 +14,6 @@ namespace dyno2 {
 class EstimationLogger : public EstimationModuleLogger {
  public:
   using EstimationModuleLogger::EstimationModuleLogger;
-  using EstimationModuleLogger::logMapPoints;
 
   /// Map points (world frame) into <module>_map_points_log.csv, each with the
   /// frame it is logged at

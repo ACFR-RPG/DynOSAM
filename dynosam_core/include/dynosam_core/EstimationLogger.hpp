@@ -43,8 +43,6 @@ class EstimationModuleLogger {
       const PoseTrajectory& camera_poses,
       const std::optional<GroundTruthPacketMap>& gt_packets = {});
 
-  virtual void logMapPoints(const StatusLandmarkVector& landmarks);
-
   inline const std::string& moduleName() const { return module_name_; }
 
  protected:

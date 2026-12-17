@@ -1,6 +1,9 @@
 #pragma once
 
 #include "dynosam/backend/PoseChangeBackendModule.hpp"
+#include "dynosam/common/DynamicObjects.hpp"
+#include "dynosam/common/DynoState.hpp"
+#include "dynosam/common/SensorModels.hpp"
 #include "dynosam/formulations/KeyFrameHybridEstimator.hpp"
 #include "dynosam/frontend/PoseChangeVIFrontendViz.hpp"
 #include "dynosam/frontend/VIFrontend.hpp"

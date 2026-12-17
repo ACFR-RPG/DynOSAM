@@ -2,6 +2,7 @@
 
 #include "dynosam/backend/ParallelHybridBackendModule.hpp"
 #include "dynosam/backend/PoseChangeBackendModule.hpp"
+#include "dynosam/common/DynoState.hpp"
 #include "dynosam/formulations/HybridEstimator.hpp"
 #include "dynosam_ros/displays/BackendModuleDisplayRos.hpp"
 #include "dynosam_ros/displays/DisplaysCommon.hpp"

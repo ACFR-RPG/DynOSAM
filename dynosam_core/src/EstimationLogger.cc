@@ -114,24 +114,6 @@ bool EstimationModuleLogger::logCameraPoseEntry(
   return true;
 }
 
-void EstimationModuleLogger::logMapPoints(
-    const StatusLandmarkVector& landmarks) {
-  for (const auto& status_lmks : landmarks) {
-    const TrackletId tracklet_id = status_lmks.trackletId();
-    ObjectId object_id = status_lmks.objectId();
-    Landmark lmk_world = status_lmks.value();
-    FrameId frame_id = status_lmks.frameId();
-
-    if (status_lmks.referenceFrame() != ReferenceFrame::GLOBAL) {
-      throw DynosamException(
-          "Failure in logMapPoints(): Map point is not in the GLOBAL frame");
-    }
-
-    map_points_csv_ << frame_id << object_id << tracklet_id << lmk_world(0)
-                    << lmk_world(1) << lmk_world(2);
-  }
-}
-
 bool EstimationModuleLogger::logObjectTrajectoryEntry(
     const PoseWithMotionEntry& entry, const ObjectId object_id,
     const std::optional<GroundTruthPacketMap>& gt_packets) {

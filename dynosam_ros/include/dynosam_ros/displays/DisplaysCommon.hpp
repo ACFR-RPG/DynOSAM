@@ -34,6 +34,7 @@
 
 #include <sensor_msgs/msg/point_cloud2.hpp>
 
+#include "dynosam/common/SensorModels.hpp"
 #include "dynosam_common/Types.hpp"
 #include "dynosam_core/PointCloudProcess.hpp"  //for CloudPerObject
 #include "dynosam_sensors/SensorRig.hpp"

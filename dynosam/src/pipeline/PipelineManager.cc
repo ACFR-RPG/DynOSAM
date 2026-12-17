@@ -34,6 +34,7 @@
 
 #include "dynosam/backend/BackendFactory.hpp"
 #include "dynosam/backend/PoseChangeBackendPipeline.hpp"
+#include "dynosam/common/DynoState.hpp"
 #include "dynosam/frontend/PoseChangeVIFrontend.hpp"
 #include "dynosam/frontend/RegularVIFrontend.hpp"
 #include "dynosam_common/utils/TimingStats.hpp"

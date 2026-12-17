@@ -35,6 +35,8 @@
 #include <pcl/point_types.h>
 #include <pcl/surface/concave_hull.h>
 
+#include "dynosam/common/DynoState.hpp"
+#include "dynosam/common/PointCloudProcess.hpp"
 #include "dynosam_common/utils/Timing.hpp"
 
 namespace dyno {

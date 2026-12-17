@@ -1,5 +1,7 @@
 #pragma once
 
+#include "dynosam/common/DynamicObjects.hpp"
+#include "dynosam/common/SensorModels.hpp"
 #include "dynosam/frontend/MotionKeyFrame.hpp"
 #include "dynosam/frontend/vision/FeatureTrackerBase.hpp"  //ImageTracksParams
 #include "dynosam/frontend/vision/Frame.hpp"

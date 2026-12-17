@@ -2,6 +2,7 @@
 
 #include <pcl/common/centroid.h>
 
+#include "dynosam/common/PointCloudProcess.hpp"
 #include "dynosam/common/SensorModels.hpp"
 
 namespace dyno {

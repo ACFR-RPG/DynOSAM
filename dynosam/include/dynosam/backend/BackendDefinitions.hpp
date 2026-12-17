@@ -39,6 +39,7 @@
 #include <unordered_map>
 
 #include "dynosam/backend/BackendParams.hpp"
+#include "dynosam/common/SensorModels.hpp"
 #include "dynosam/frontend/Frontend-Definitions.hpp"
 #include "dynosam_common/Exceptions.hpp"
 #include "dynosam_common/Types.hpp"
@@ -208,6 +209,10 @@ class BackendLogger : public EstimationModuleLogger {
   DYNO_POINTER_TYPEDEFS(BackendLogger)
   BackendLogger(const std::string& name_prefix);
   virtual ~BackendLogger() = default;
+
+  /// Map points (must be in the GLOBAL frame) into
+  /// <module>_map_points_log.csv
+  void logMapPoints(const StatusLandmarkVector& landmarks);
 
  private:
 };

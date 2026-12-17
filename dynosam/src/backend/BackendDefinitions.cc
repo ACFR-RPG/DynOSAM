@@ -33,6 +33,7 @@
 #include <gtsam/inference/LabeledSymbol.h>
 #include <gtsam/inference/Symbol.h>
 
+#include "dynosam/common/SensorModels.hpp"
 #include "dynosam_common/logger/Logger.hpp"
 #include "dynosam_common/utils/Metrics.hpp"
 
@@ -121,7 +122,8 @@ ApplyFunctionalSymbol& ApplyFunctionalSymbol::dynamicLandmark(
   return *this;
 }
 
-void FormulationHooks::setGroundTruthPacketRequest(const SharedGroundTruth shared_ground_truth) {
+void FormulationHooks::setGroundTruthPacketRequest(
+    const SharedGroundTruth shared_ground_truth) {
   this->ground_truth_packets_request = [shared_ground_truth]() {
     return shared_ground_truth.access();
   };
@@ -243,5 +245,22 @@ const DebugInfo::ObjectInfo& DebugInfo::getObjectInfo(
 
 BackendLogger::BackendLogger(const std::string& name_prefix)
     : EstimationModuleLogger(name_prefix + "_backend") {}
+
+void BackendLogger::logMapPoints(const StatusLandmarkVector& landmarks) {
+  for (const auto& status_lmks : landmarks) {
+    const TrackletId tracklet_id = status_lmks.trackletId();
+    ObjectId object_id = status_lmks.objectId();
+    Landmark lmk_world = status_lmks.value();
+    FrameId frame_id = status_lmks.frameId();
+
+    if (status_lmks.referenceFrame() != ReferenceFrame::GLOBAL) {
+      throw DynosamException(
+          "Failure in logMapPoints(): Map point is not in the GLOBAL frame");
+    }
+
+    map_points_csv_ << frame_id << object_id << tracklet_id << lmk_world(0)
+                    << lmk_world(1) << lmk_world(2);
+  }
+}
 
 }  // namespace dyno

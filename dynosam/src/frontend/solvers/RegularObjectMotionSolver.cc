@@ -1,5 +1,7 @@
 #include "dynosam/frontend/solvers/RegularObjectMotionSolver.hpp"
 
+#include "dynosam/common/DynamicObjects.hpp"
+
 namespace dyno {
 
 void declare_config(RegularObjectMotionSolverParams& config) {

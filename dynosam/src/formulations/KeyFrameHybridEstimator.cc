@@ -1,5 +1,6 @@
 #include "dynosam/formulations/KeyFrameHybridEstimator.hpp"
 
+#include "dynosam/common/SensorModels.hpp"
 #include "dynosam/common/Types.hpp"
 #include "dynosam_opt/NonlinearOptimizer.hpp"
 #include "dynosam_opt/factors/MotionBetweenFactor.hpp"

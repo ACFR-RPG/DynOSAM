@@ -4,6 +4,8 @@
 #include <tbb/blocked_range.h>
 #include <tbb/parallel_for.h>
 
+#include "dynosam/common/DynamicObjects.hpp"
+#include "dynosam/common/PointCloudProcess.hpp"
 #include "dynosam/common/SensorModels.hpp"
 #include "dynosam/common/Types.hpp"
 #include "dynosam/frontend/solvers/PnPRansac.hpp"

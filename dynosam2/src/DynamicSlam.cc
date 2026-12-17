@@ -411,8 +411,7 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
     auto& do_track_viz = visualization_data->do_tracks[object_id];
     do_track_viz.frame = estimator.getFramePtr(frame_id);
     do_track_viz.correspondences = object_correspondences.at(i);
-    do_track_viz.is_keyframe =
-        isDoKeyframe(do_tracking_states.back().keyframe_type);
+    do_track_viz.is_keyframe = do_tracking_states.back().isKeyframe();
   }
 
   // full graph: never wait on its solve. First take a finished solve's

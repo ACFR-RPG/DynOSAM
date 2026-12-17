@@ -51,44 +51,6 @@ using PointLabelRGB = pcl::PointXYZRGBL;
 /// @brief Alias to a PCL Point Cloud of type PointLabelRGB
 using PointCloudLabelRGB = pcl::PointCloud<PointLabelRGB>;
 
-template <>
-inline bool convert(const LandmarkStatus& status, pcl::PointXYZRGB& point) {
-  const gtsam::Point3 lmk = status.value();
-  const ObjectId object_id = status.objectId();
-  if (status.isStatic()) {
-    point =
-        pcl::PointXYZRGB(static_cast<float>(lmk(0)), static_cast<float>(lmk(1)),
-                         static_cast<float>(lmk(2)), 0, 0, 0);
-  } else {
-    // has to recalculate this every time!!
-    const Color colour = Color::uniqueObjectId(object_id);
-    point = pcl::PointXYZRGB(
-        static_cast<float>(lmk(0)), static_cast<float>(lmk(1)),
-        static_cast<float>(lmk(2)), static_cast<std::uint8_t>(colour.r),
-        static_cast<std::uint8_t>(colour.g),
-        static_cast<std::uint8_t>(colour.b));
-  }
-  return true;
-}
-
-template <typename Value, typename Point>
-void convert_pcl(const GenericTrackedStatusVector<Value>& status_vector,
-                 pcl::PointCloud<Point>& cloud) {
-  for (const auto& value : status_vector) {
-    Point point;
-    // call the status type to the point type explicitly
-    // allows any type w
-    convert(value, point);
-    cloud.push_back(point);
-  }
-}
-
-template <typename Point>
-void convert(const StatusLandmarkVector& status_vector,
-             pcl::PointCloud<Point>& cloud) {
-  convert_pcl(status_vector, cloud);
-}
-
 template <typename PointT>
 bool convert(const gtsam::Point3& gtsam_point, PointT& pcl_point) {
   pcl_point.x = static_cast<decltype(pcl_point.x)>(gtsam_point(0));
@@ -112,15 +74,6 @@ inline gtsam::Point3 pclPointToGtsam(const PointT& point) {
                        static_cast<double>(point.y),
                        static_cast<double>(point.z));
 }
-
-/**
- * @brief Save a StatusLandmarkVector to file as a .pcd.
- *
- * @param landmarks const StatusLandmarkVector&
- * @param filepath const std::string& Full file path.
- */
-void saveAsPointCloud(const StatusLandmarkVector& landmarks,
-                      const std::string& filepath);
 
 /**
  * @brief A struct for bounding boxes estimated by pcl - both oriented (OBB) and
@@ -156,48 +109,6 @@ void point3ToCloud(const gtsam::Point3Vector& points,
                    pcl::PointCloud<pcl::PointXYZ>& cloud_out);
 void statisticalOutlierRemoval(const gtsam::Point3Vector& points,
                                std::vector<uint8_t>& point_status);
-
-/**
- * @brief This function goes through the input 3D landmarks and group them into
- * point clusters based on their object labels these 3D landmarks.
- *
- * @param landmarks const StatusLandmarkVector&
- * @param colour_generator std::function<Color(ObjectId)> functional colour
- * generator based on the object id. Defaults to Color::uniqueId.
- * @param point_cb std::function<void(const pcl::PointXYZRGB&, ObjectId)>
- * callback for each created PCL point. Default is nullptr
- * @return CloudPerObject XYZRGB point cloud per obect in the world frame
- */
-CloudPerObject groupObjectCloud(
-    const StatusLandmarkVector& landmarks,
-    std::function<Color(ObjectId)> colour_generator = Color::uniqueObjectId,
-    std::function<void(const pcl::PointXYZRGB&, ObjectId)> point_cb = nullptr);
-
-/**
- * @brief Overload of groupObjectCloud.
- *
- * @param landmarks const StatusLandmarkVector&
- * @param point_cb std::function<void(const pcl::PointXYZRGB&, ObjectId)>
- * @return CloudPerObject
- */
-inline CloudPerObject groupObjectCloud(
-    const StatusLandmarkVector& landmarks,
-    std::function<void(const pcl::PointXYZRGB&, ObjectId)> point_cb) {
-  return groupObjectCloud(landmarks, Color::uniqueObjectId, point_cb);
-}
-
-/**
- * @brief Overload of groupObjectCloud.
- *
- * @param landmarks const StatusLandmarkVector&
- * @param colour_generator std::function<Color(ObjectId)>
- * @return CloudPerObject
- */
-inline CloudPerObject groupObjectCloud(
-    const StatusLandmarkVector& landmarks,
-    std::function<Color(ObjectId)> colour_generator) {
-  return groupObjectCloud(landmarks, colour_generator, nullptr);
-}
 
 /**
  * @brief Compute a MomentOfInertiaEstimation using an input point cloud.

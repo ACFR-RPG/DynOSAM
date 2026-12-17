@@ -38,6 +38,7 @@
 #include <nlohmann/json.hpp>
 
 #include "dynosam/backend/BackendDefinitions.hpp"
+#include "dynosam/common/SensorModels.hpp"
 #include "dynosam/common/Types.hpp"
 #include "dynosam/formulations/RegularHybridEstimator.hpp"
 #include "dynosam_common/Exceptions.hpp"

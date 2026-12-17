@@ -383,23 +383,6 @@ struct adl_serializer<gtsam::FastSet<VALUE>> {
 };
 // end gtsam::FastSet
 
-// begin dyno::TemporalObjectCentricMap
-template <typename VALUE>
-struct adl_serializer<dyno::TemporalObjectCentricMap<VALUE>> {
-  using Map = dyno::TemporalObjectCentricMap<VALUE>;
-
-  static void to_json(json& j,
-                      const dyno::TemporalObjectCentricMap<VALUE>& map) {
-    j = static_cast<typename Map::Base>(map);
-  }
-
-  static void from_json(const json& j,
-                        dyno::TemporalObjectCentricMap<VALUE>& map) {
-    map = Map(j.template get<typename Map::Base>());
-  }
-};
-// end dyno::TemporalObjectCentricMap
-
 template <typename T>
 struct adl_serializer<cv::Rect_<T>> {
   static void to_json(json& j, const cv::Rect_<T>& rect) {

@@ -31,6 +31,7 @@
 #include "dynosam/formulations/WorldMotionEstimator.hpp"
 
 #include "dynosam/backend/BackendDefinitions.hpp"
+#include "dynosam/common/DynamicObjects.hpp"
 #include "dynosam/common/Types.hpp"
 #include "dynosam_opt/factors/LandmarkMotionTernaryFactor.hpp"
 

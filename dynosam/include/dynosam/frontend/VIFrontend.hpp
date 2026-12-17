@@ -1,5 +1,7 @@
 #pragma once
 
+#include "dynosam/common/DynoState.hpp"
+#include "dynosam/common/RealtimeOutput.hpp"
 #include "dynosam/common/SensorModels.hpp"
 #include "dynosam/common/StructuredContainers.hpp"
 #include "dynosam/common/Types.hpp"
@@ -11,8 +13,7 @@
 #include "dynosam_common/ModuleBase.hpp"
 #include "dynosam_common/Trajectories.hpp"
 #include "dynosam_common/utils/Variant.hpp"
-#include "dynosam_core/DynoState.hpp"
-#include "dynosam_core/RealtimeOutput.hpp"
+#include "dynosam_core/TrackingState.hpp"
 #include "dynosam_sensors/ImuFrontend.hpp"
 #include "dynosam_sensors/RGBDCamera.hpp"
 #include "dynosam_sensors/VIFrontendInput.hpp"

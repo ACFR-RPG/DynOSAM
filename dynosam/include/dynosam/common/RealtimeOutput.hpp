@@ -1,7 +1,8 @@
 #pragma once
 
+#include "dynosam/common/DynoState.hpp"
 #include "dynosam_common/Types.hpp"
-#include "dynosam_core/DynoState.hpp"
+#include "dynosam_core/GroundTruthPacket.hpp"
 #include "dynosam_core/PointCloudProcess.hpp"
 
 namespace dyno {

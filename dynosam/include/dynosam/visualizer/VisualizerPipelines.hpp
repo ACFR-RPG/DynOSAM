@@ -30,10 +30,11 @@
 
 #pragma once
 
+#include "dynosam/common/DynoState.hpp"
+#include "dynosam/common/RealtimeOutput.hpp"
 #include "dynosam_common/Types.hpp"
-#include "dynosam_core/DynoState.hpp"
 #include "dynosam_core/GroundTruthPacket.hpp"
-#include "dynosam_core/RealtimeOutput.hpp"
+#include "dynosam_core/TrackingState.hpp"
 #include "dynosam_processing/ImageViewer.hpp"
 #include "dynosam_processing/PipelineBase.hpp"
 

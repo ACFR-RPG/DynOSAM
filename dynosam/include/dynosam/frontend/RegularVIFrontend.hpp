@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dynosam/common/DynoState.hpp"
 #include "dynosam/frontend/VIFrontend.hpp"
 #include "dynosam/frontend/VisionImuOutputPacket.hpp"
 #include "dynosam/frontend/solvers/RegularObjectMotionSolver.hpp"
