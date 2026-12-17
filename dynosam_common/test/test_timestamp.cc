@@ -254,3 +254,18 @@ TEST(Timestamp, NumericLimitsForwardToInt64) {
   EXPECT_EQ(std::numeric_limits<Timestamp>::epsilon().nanoseconds(), 1);
   EXPECT_GT(std::numeric_limits<Timestamp>::max(), Timestamp(1000000, 0));
 }
+
+TEST(Timestamp, SignPredicates) {
+  static_assert(Timestamp::fromNanoseconds(-1).isNegative());
+  EXPECT_TRUE(Timestamp::fromNanoseconds(-1).isNegative());
+  EXPECT_FALSE(Timestamp::fromNanoseconds(-1).isZero());
+  EXPECT_FALSE(Timestamp::fromNanoseconds(-1).isPositive());
+
+  EXPECT_TRUE(Timestamp().isZero());
+  EXPECT_FALSE(Timestamp().isNegative());
+  EXPECT_FALSE(Timestamp().isPositive());
+
+  EXPECT_TRUE(Timestamp::fromNanoseconds(1).isPositive());
+  // a difference keeps its sign
+  EXPECT_TRUE((Timestamp(1, 0) - Timestamp(2, 0)).isNegative());
+}

@@ -80,6 +80,14 @@ class Timestamp {
   /// @brief Exact nanosecond count
   constexpr int64_t nanoseconds() const noexcept { return ns_; }
 
+  // ---- sign (meaningful for a time point and for a time difference) ----
+  /// @brief Strictly before 0 ns (e.g. a dt where t1 precedes t0)
+  constexpr bool isNegative() const noexcept { return ns_ < 0; }
+  /// @brief Exactly 0 ns
+  constexpr bool isZero() const noexcept { return ns_ == 0; }
+  /// @brief Strictly after 0 ns
+  constexpr bool isPositive() const noexcept { return ns_ > 0; }
+
   /// @brief Whole seconds, rounded down (so -0.5 s is sec -1, nanosec 5e8)
   constexpr int64_t sec() const noexcept {
     int64_t s = ns_ / kNanosecondsPerSecond;
@@ -195,7 +203,7 @@ class Timestamp {
 
 /// @brief Absolute value (e.g. of a time difference)
 constexpr Timestamp abs(Timestamp t) noexcept {
-  return t < Timestamp() ? -t : t;
+  return t.isNegative() ? -t : t;
 }
 
 }  // namespace dyno

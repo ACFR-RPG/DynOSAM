@@ -348,7 +348,7 @@ class TrajectoryBase {
  protected:
   TrajectoryBase(const TrajectoryImpl& trajectory) : trajectory_(trajectory) {}
   Derived& insert(const Entry& entry) {
-    if (entry.timestamp < Timestamp()) {
+    if (entry.timestamp.isNegative()) {
       throw DynosamException("Negative timestamp provided to" +
                              trajectoryName() + " at frame id " +
                              dyno::to_string(entry.frame_id));

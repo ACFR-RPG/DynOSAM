@@ -295,7 +295,7 @@ class ViodeAllLoader {
           // add no measurements at first time
           imu_measrements_.insert2(frame, ImuMeasurements{});
         } else {
-          CHECK_GE(previous_timestamp, Timestamp());
+          CHECK(!previous_timestamp.isNegative());
 
           Timestamps imu_timestamps;
           ImuAccGyrs imu_measurements;

@@ -13,7 +13,7 @@ namespace dyno2 {
 inline Velocity3 computeWorldVelocity(const gtsam::Pose3& T_WB_prev,
                                       const gtsam::Pose3& T_WB_curr,
                                       dyno::Timestamp dt_stamp) {
-  if (dt_stamp <= dyno::Timestamp()) {
+  if (!dt_stamp.isPositive()) {
     throw std::invalid_argument("dt must be positive");
   }
   const double dt = dt_stamp.seconds();
@@ -37,7 +37,7 @@ inline Velocity3 computeWorldVelocity(const gtsam::Pose3& T_WB_prev,
 inline gtsam::Pose3 predictPoseConstantVelocity(const gtsam::Pose3& pose,
                                                 const Velocity3& velocity_W,
                                                 dyno::Timestamp dt_stamp) {
-  if (dt_stamp < dyno::Timestamp()) {
+  if (dt_stamp.isNegative()) {
     throw std::invalid_argument("Prediction horizon must be non-negative");
   }
   const double dt = dt_stamp.seconds();
