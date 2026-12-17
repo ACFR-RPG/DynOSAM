@@ -77,7 +77,7 @@ namespace dyno {
 static Timestamp Sec(double s) { return Timestamp::fromSeconds(s); }
 
 TEST(ThreadsafeImuBuffer, PopFromEmptyBuffer) {
-  dyno::ThreadsafeImuBuffer buffer(Sec(-1));
+  dyno::ThreadsafeImuBuffer buffer(kInfiniteBufferLength);
   // Pop from empty buffer.
   Timestamps imu_timestamps(1, 2);
   ImuAccGyrs imu_measurements(6, 2);
@@ -124,7 +124,7 @@ TEST(ThreadsafeImuBuffer, LinearInterpolate) {
 }
 
 TEST(ThreadsafeImuBuffer, getImuDataBtwTimestamps) {
-  dyno::ThreadsafeImuBuffer buffer(Sec(-1));
+  dyno::ThreadsafeImuBuffer buffer(kInfiniteBufferLength);
   buffer.addMeasurement(Sec(10), ImuAccGyr::Constant(10.0));
   buffer.addMeasurement(Sec(15), ImuAccGyr::Constant(15.0));
   buffer.addMeasurement(Sec(20), ImuAccGyr::Constant(20.0));
@@ -239,7 +239,7 @@ TEST(ThreadsafeImuBuffer, getImuDataBtwTimestamps) {
 }
 
 TEST(ThreadsafeImuBuffer, getImuDataInterpolatedBorders) {
-  dyno::ThreadsafeImuBuffer buffer(Sec(-1));
+  dyno::ThreadsafeImuBuffer buffer(kInfiniteBufferLength);
   buffer.addMeasurement(Sec(10), ImuAccGyr::Constant(10.0));
   buffer.addMeasurement(Sec(15), ImuAccGyr::Constant(15.0));
   buffer.addMeasurement(Sec(20), ImuAccGyr::Constant(20.0));
@@ -328,7 +328,7 @@ TEST(ThreadsafeImuBuffer, getImuDataInterpolatedBorders) {
 }
 
 TEST(ThreadsafeImuBuffer, getImuDataInterpolatedUpperBorder) {
-  dyno::ThreadsafeImuBuffer buffer(Sec(-1));
+  dyno::ThreadsafeImuBuffer buffer(kInfiniteBufferLength);
   buffer.addMeasurement(Sec(10), ImuAccGyr::Constant(10.0));
   buffer.addMeasurement(Sec(15), ImuAccGyr::Constant(15.0));
   buffer.addMeasurement(Sec(20), ImuAccGyr::Constant(20.0));
@@ -414,7 +414,7 @@ TEST(ThreadsafeImuBuffer, getImuDataInterpolatedUpperBorder) {
 
 //// Disabled because CppUnitTests does not support Expect DEATH.
 // TEST(ThreadsafeImuBuffer, DeathOnAddDataNotIncreasingTimestamp) {
-//  dyno::ThreadsafeImuBuffer buffer(Sec(-1));
+//  dyno::ThreadsafeImuBuffer buffer(kInfiniteBufferLength);
 //
 //  ImuAccGyr imu_measurement;
 //  imu_measurement.setRandom();
@@ -426,7 +426,7 @@ TEST(ThreadsafeImuBuffer, getImuDataInterpolatedUpperBorder) {
 
 TEST(ThreadsafeImuBuffer, TestAddMeasurements) {
   const size_t kNumMeasurements = 10;
-  dyno::ThreadsafeImuBuffer buffer(Sec(-1));
+  dyno::ThreadsafeImuBuffer buffer(kInfiniteBufferLength);
 
   // Create IMU measurements and fill buffer.
   Timestamps imu_timestamps_groundtruth(1, kNumMeasurements);

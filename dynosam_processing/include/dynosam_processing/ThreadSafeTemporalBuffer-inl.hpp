@@ -18,12 +18,18 @@
 namespace dyno {
 template <typename ValueType, typename AllocatorType>
 ThreadsafeTemporalBuffer<ValueType, AllocatorType>::ThreadsafeTemporalBuffer()
-    : buffer_length_seconds_(std::chrono::seconds(-1)) {}
+    : buffer_length_seconds_(kInfiniteBufferLength) {}
 
 template <typename ValueType, typename AllocatorType>
 ThreadsafeTemporalBuffer<ValueType, AllocatorType>::ThreadsafeTemporalBuffer(
-    Timestamp buffer_length_seconds)
-    : buffer_length_seconds_(buffer_length_seconds) {}
+    Timestamp buffer_length)
+    : buffer_length_seconds_(buffer_length) {
+  if (buffer_length != kInfiniteBufferLength && !buffer_length.isPositive()) {
+    throw std::invalid_argument(
+        "ThreadsafeTemporalBuffer length must be positive or "
+        "kInfiniteBufferLength");
+  }
+}
 
 template <typename ValueType, typename AllocatorType>
 ThreadsafeTemporalBuffer<ValueType, AllocatorType>::ThreadsafeTemporalBuffer(
@@ -390,7 +396,7 @@ bool ThreadsafeTemporalBuffer<ValueType, AllocatorType>::getNearestValueToTime(
 template <typename ValueType, typename AllocatorType>
 void ThreadsafeTemporalBuffer<ValueType, AllocatorType>::removeOutdatedItems() {
   std::lock_guard<std::recursive_mutex> lock(mutex_);
-  if (empty() || buffer_length_seconds_ <= Timestamp()) {
+  if (empty() || buffer_length_seconds_ == kInfiniteBufferLength) {
     return;
   }
 

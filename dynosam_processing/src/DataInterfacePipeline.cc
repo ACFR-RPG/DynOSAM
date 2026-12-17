@@ -42,7 +42,7 @@ DataInterfacePipeline::DataInterfacePipeline(
     : MIMO("data-interface"),
       sensor_rig_(CHECK_NOTNULL(sensor_rig)),
       parallel_run_(parallel_run),
-      imu_buffer_(Timestamp(std::chrono::seconds(-1))),  // infinite length
+      imu_buffer_(kInfiniteBufferLength),
       timestamp_last_frame_(InvalidTimestamp),
       is_ready_{false} {
   shared_ground_truth_ = ground_truth_publisher_.handle();

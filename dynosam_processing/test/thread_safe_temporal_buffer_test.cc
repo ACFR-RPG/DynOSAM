@@ -49,10 +49,10 @@ struct TestData {
 };
 
 TEST(ThreadsafeTemporalBuffer, testEqualsOverloading) {
-  ThreadsafeTemporalBuffer<TestData> buffer_1(Sec(-1));
+  ThreadsafeTemporalBuffer<TestData> buffer_1(kInfiniteBufferLength);
   ThreadsafeTemporalBuffer<TestData> buffer_2(Sec(100));
 
-  EXPECT_EQ(buffer_1.bufferLength(), Sec(-1));
+  EXPECT_EQ(buffer_1.bufferLength(), kInfiniteBufferLength);
   EXPECT_EQ(buffer_2.bufferLength(), Sec(100));
 
   buffer_1.addValue(Sec(0), TestData(Sec(0)));
@@ -66,8 +66,8 @@ TEST(ThreadsafeTemporalBuffer, testEqualsOverloading) {
   EXPECT_EQ(buffer_1.size(), 3u);
   EXPECT_EQ(buffer_2.size(), 3u);
 
-  EXPECT_EQ(buffer_1.bufferLength(), Sec(-1));
-  EXPECT_EQ(buffer_2.bufferLength(), Sec(-1));
+  EXPECT_EQ(buffer_1.bufferLength(), kInfiniteBufferLength);
+  EXPECT_EQ(buffer_2.bufferLength(), kInfiniteBufferLength);
 
   // change buffer1 and buffer 2 should not change
   buffer_1.addValue(Sec(3), TestData(Sec(3)));
@@ -76,7 +76,7 @@ TEST(ThreadsafeTemporalBuffer, testEqualsOverloading) {
 }
 
 TEST(ThreadsafeTemporalBuffer, testLagSizeInfinite) {
-  ThreadsafeTemporalBuffer<TestData> buffer_(Sec(-1));
+  ThreadsafeTemporalBuffer<TestData> buffer_(kInfiniteBufferLength);
   buffer_.addValue(Sec(0), TestData(Sec(0)));
   EXPECT_EQ(buffer_.size(), 1u);
   buffer_.addValue(Sec(1271839713), TestData(Sec(1271839713)));
@@ -486,6 +486,16 @@ TEST_F(ThreadsafeTemporalBufferFixture, DeltetingValuesAtTimestampsWork) {
   EXPECT_EQ(stored_timestamp, Sec(56));
   EXPECT_TRUE(buffer_.deleteValueAtTime(stored_timestamp));
   EXPECT_EQ(buffer_.size(), 2u);
+}
+
+TEST(ThreadsafeTemporalBuffer, LengthMustBePositiveOrInfinite) {
+  EXPECT_NO_THROW(ThreadsafeTemporalBuffer<TestData>{kInfiniteBufferLength});
+  EXPECT_NO_THROW(ThreadsafeTemporalBuffer<TestData>{Sec(0.001)});
+  // 0 and other negatives are not "infinite": they are rejected
+  EXPECT_THROW(ThreadsafeTemporalBuffer<TestData>{Sec(0)},
+               std::invalid_argument);
+  EXPECT_THROW(ThreadsafeTemporalBuffer<TestData>{Sec(-2)},
+               std::invalid_argument);
 }
 
 }  // namespace dyno

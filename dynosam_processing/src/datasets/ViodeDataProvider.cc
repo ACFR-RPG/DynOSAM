@@ -214,7 +214,7 @@ class ViodeAllLoader {
     static const gtsam::Rot3 R_cv_robotic(
         (gtsam::Matrix3() << 0, -1, 0, 0, 0, -1, 1, 0, 0).finished());
 
-    ThreadsafeImuBuffer imu_buffer{Timestamp(std::chrono::seconds(-1))};
+    ThreadsafeImuBuffer imu_buffer{kInfiniteBufferLength};
     const CsvReader imu_reader(imu_infile);
     for (const auto& row : imu_reader) {
       // time is in seconds (text written from a double, ~100 ns resolution)
