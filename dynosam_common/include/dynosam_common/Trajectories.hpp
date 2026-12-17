@@ -1,5 +1,8 @@
 #pragma once
 
+#include <algorithm>
+#include <iterator>
+
 #include "dynosam_common/StructuredContainers.hpp"
 #include "dynosam_common/Types.hpp"
 
@@ -397,38 +400,97 @@ struct PoseWithMotion {
 using PoseWithMotionTrajectory = Trajectory<PoseWithMotion>;
 using PoseWithMotionEntry = PoseWithMotionTrajectory::Entry;
 
-class MultiObjectTrajectories
-    : public gtsam::FastMap<ObjectId, PoseWithMotionTrajectory> {
+/**
+ * @brief Trajectories of several objects: one Trajectory<Data> per object,
+ * keyed by object id.
+ *
+ * Data is the per-frame entry of an object (e.g. PoseWithMotion). The methods
+ * only rely on Trajectory<Data>, so any entry type can be used.
+ *
+ * @tparam Data per-frame data of one object
+ */
+template <typename Data>
+class MultiObjectTrajectoriesT
+    : public gtsam::FastMap<ObjectId, Trajectory<Data>> {
  public:
-  using Base = gtsam::FastMap<ObjectId, PoseWithMotionTrajectory>;
+  using This = MultiObjectTrajectoriesT<Data>;
+  using DataType = Data;
+  using ObjectTrajectory = Trajectory<Data>;
+  using Base = gtsam::FastMap<ObjectId, ObjectTrajectory>;
   using Base::at;
   using Base::Base;  // all the stl map stuff
   using Base::exists;
   using Base::insert2;
 
-  using Entry = PoseWithMotionTrajectory::Entry;
+  using Entry = typename ObjectTrajectory::Entry;
   using EntryMap = gtsam::FastMap<ObjectId, Entry>;
 
-  MultiObjectTrajectories() = default;
+  MultiObjectTrajectoriesT() = default;
 
   void insert(ObjectId object_id, FrameId frame_id, Timestamp timestamp,
-              const PoseWithMotion& data);
+              const Data& data) {
+    if (!hasObject(object_id)) {
+      this->insert2(object_id, ObjectTrajectory{});
+    }
+    this->at(object_id).insert(frame_id, timestamp, data);
+  }
 
-  bool hasObject(ObjectId object_id) const;
-  size_t numObjects() const;
-  ObjectIds objectIds() const;
+  bool hasObject(ObjectId object_id) const { return this->exists(object_id); }
+  size_t numObjects() const { return this->size(); }
+  ObjectIds objectIds() const {
+    ObjectIds object_ids;
+    std::transform(this->begin(), this->end(), std::back_inserter(object_ids),
+                   [](const auto& entry) { return entry.first; });
+    return object_ids;
+  }
 
-  bool hasFrame(ObjectId object_id, FrameId frame_id) const;
-  EntryMap entriesAtFrame(FrameId frame_id) const;
-  MultiObjectTrajectories trajectoriesAtFrame(FrameId frame_id) const;
+  bool hasFrame(ObjectId object_id, FrameId frame_id) const {
+    if (!hasObject(object_id)) {
+      return false;
+    }
+    return this->at(object_id).exists(frame_id);
+  }
 
-  // Most recent frame for any object
-  FrameId lastFrame() const;
-  // Most recent timestamp for any object
-  Timestamp lastTimestamp() const;
+  EntryMap entriesAtFrame(FrameId frame_id) const {
+    EntryMap entry_map;
+    for (const auto& [object_id, trajectory] : *this) {
+      if (trajectory.exists(frame_id)) {
+        entry_map.insert2(object_id, trajectory.get(frame_id));
+      }
+    }
+    return entry_map;
+  }
 
-  friend std::ostream& operator<<(std::ostream& os,
-                                  const MultiObjectTrajectories& trajectory) {
+  /**
+   * @brief The (whole) trajectories of the objects that have an entry at
+   * frame_id.
+   */
+  This trajectoriesAtFrame(FrameId frame_id) const {
+    This trajectories;
+    for (const auto& [object_id, trajectory] : *this) {
+      if (trajectory.exists(frame_id)) {
+        trajectories.insert2(object_id, trajectory);
+      }
+    }
+    return trajectories;
+  }
+
+  //! Most recent frame for any object
+  FrameId lastFrame() const {
+    FrameId frame_id;
+    Timestamp timestamp;
+    CHECK(getTemporalLastEntry(frame_id, timestamp));
+    return frame_id;
+  }
+  //! Most recent timestamp for any object
+  Timestamp lastTimestamp() const {
+    FrameId frame_id;
+    Timestamp timestamp;
+    CHECK(getTemporalLastEntry(frame_id, timestamp));
+    return timestamp;
+  }
+
+  friend std::ostream& operator<<(std::ostream& os, const This& trajectory) {
     os << "MultiObjectTrajectories: (# objects=" << trajectory.size() << ")\n";
     for (const auto& [object_id, traj] : trajectory) {
       os << "Object " << object_id << " " << traj << "\n";
@@ -437,10 +499,29 @@ class MultiObjectTrajectories
   }
 
  private:
-  // only searches by frame and assumes that timestamps in all entries are
-  // correct since multiple objects can exist at one frame we assume all
-  // timestamps are correct accross entries
-  bool getTemporalLastEntry(FrameId& frame_id, Timestamp& timestamp) const;
+  /**
+   * @brief Frame and timestamp of the most recent entry of any object.
+   *
+   * Only searches by frame: since multiple objects can exist at one frame,
+   * timestamps are assumed to be correct across entries.
+   */
+  bool getTemporalLastEntry(FrameId& frame_id, Timestamp& timestamp) const {
+    if (this->empty()) {
+      return false;
+    }
+    const auto max_it = std::max_element(
+        this->begin(), this->end(), [](const auto& a, const auto& b) {
+          return a.second.maxFrame() < b.second.maxFrame();
+        });
+    frame_id = max_it->second.maxFrame();
+    timestamp = max_it->second.endTime();
+    return true;
+  }
 };
+
+//! Object trajectories of poses and frame-to-frame motions (DynoSAM 1 and the
+//! dynosam2 output logging)
+using MultiObjectTrajectories = MultiObjectTrajectoriesT<PoseWithMotion>;
+extern template class MultiObjectTrajectoriesT<PoseWithMotion>;
 
 }  // namespace dyno
