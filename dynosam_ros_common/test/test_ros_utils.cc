@@ -37,7 +37,9 @@
 using namespace dyno;
 using namespace dyno::ros;
 
+#include "dynamic_slam_interfaces/msg/object_odometry.hpp"
 #include "geometry_msgs/msg/point.hpp"
+#include "geometry_msgs/msg/pose_stamped.hpp"
 #include "nav_msgs/msg/odometry.hpp"
 
 TEST(TestConcepts, SubNodeNamespacing) {
@@ -55,6 +57,132 @@ TEST(RosUtils, HasMsgHeader) {
   EXPECT_TRUE(ros::internal::HasMsgHeader<nav_msgs::msg::Odometry>::value);
 }
 
+// --- MsgFrameAccess / convertWithHeader -------------------------------------
+
+namespace {
+// input type of the convertWithHeader tests: a position, converted into the
+// content of each test message (not its header or child frame)
+struct TestPosition {
+  double x{0}, y{0}, z{0};
+};
+}  // namespace
+
+template <>
+bool dyno::convert(const TestPosition& in, nav_msgs::msg::Odometry& msg) {
+  msg.pose.pose.position.x = in.x;
+  msg.pose.pose.position.y = in.y;
+  msg.pose.pose.position.z = in.z;
+  return true;
+}
+
+template <>
+bool dyno::convert(const TestPosition& in,
+                   geometry_msgs::msg::PoseStamped& msg) {
+  msg.pose.position.x = in.x;
+  msg.pose.position.y = in.y;
+  msg.pose.position.z = in.z;
+  return true;
+}
+
+template <>
+bool dyno::convert(const TestPosition& in, geometry_msgs::msg::Point& msg) {
+  msg.x = in.x;
+  msg.y = in.y;
+  msg.z = in.z;
+  return true;
+}
+
+template <>
+bool dyno::convert(const TestPosition& in,
+                   dynamic_slam_interfaces::msg::ObjectOdometry& msg) {
+  msg.odom.pose.pose.position.x = in.x;
+  msg.odom.pose.pose.position.y = in.y;
+  msg.odom.pose.pose.position.z = in.z;
+  msg.object_id = 7;
+  return true;
+}
+
+TEST(MsgFrameAccess, DefaultFindsTopLevelMembers) {
+  // header and child frame
+  static_assert(MsgFrameAccess<nav_msgs::msg::Odometry>::has_header);
+  static_assert(MsgFrameAccess<nav_msgs::msg::Odometry>::has_child_frame);
+  // header only
+  static_assert(MsgFrameAccess<geometry_msgs::msg::PoseStamped>::has_header);
+  static_assert(
+      !MsgFrameAccess<geometry_msgs::msg::PoseStamped>::has_child_frame);
+  // neither
+  static_assert(!MsgFrameAccess<geometry_msgs::msg::Point>::has_header);
+  static_assert(!MsgFrameAccess<geometry_msgs::msg::Point>::has_child_frame);
+
+  // the accessors return the message's own members
+  nav_msgs::msg::Odometry odom;
+  EXPECT_EQ(&MsgFrameAccess<nav_msgs::msg::Odometry>::header(odom),
+            &odom.header);
+  EXPECT_EQ(&MsgFrameAccess<nav_msgs::msg::Odometry>::childFrame(odom),
+            &odom.child_frame_id);
+}
+
+TEST(MsgFrameAccess, ObjectOdometryUsesNestedOdom) {
+  using Msg = dynamic_slam_interfaces::msg::ObjectOdometry;
+  // the message has no top-level header, but MsgFrameAccess finds odom's
+  static_assert(!ros::internal::HasMsgHeader<Msg>::value);
+  static_assert(MsgFrameAccess<Msg>::has_header);
+  static_assert(MsgFrameAccess<Msg>::has_child_frame);
+
+  Msg msg;
+  EXPECT_EQ(&MsgFrameAccess<Msg>::header(msg), &msg.odom.header);
+  EXPECT_EQ(&MsgFrameAccess<Msg>::childFrame(msg), &msg.odom.child_frame_id);
+}
+
+TEST(ConvertWithHeader, HeaderAndChildFrame) {
+  const Timestamp t(12, 345);
+  nav_msgs::msg::Odometry msg;
+  ASSERT_TRUE(convertWithHeader(TestPosition{1, 2, 3}, msg, t, "odom",
+                                std::string("base_link")));
+  EXPECT_EQ(msg.header.stamp.sec, 12);
+  EXPECT_EQ(msg.header.stamp.nanosec, 345u);
+  EXPECT_EQ(msg.header.frame_id, "odom");
+  EXPECT_EQ(msg.child_frame_id, "base_link");
+  EXPECT_DOUBLE_EQ(msg.pose.pose.position.y, 2.0);
+}
+
+TEST(ConvertWithHeader, ChildFrameOnlySetWhenGiven) {
+  nav_msgs::msg::Odometry msg;
+  ASSERT_TRUE(convertWithHeader(TestPosition{}, msg, Timestamp(1, 0), "odom"));
+  EXPECT_EQ(msg.header.frame_id, "odom");
+  EXPECT_TRUE(msg.child_frame_id.empty());
+}
+
+TEST(ConvertWithHeader, HeaderOnlyIgnoresChildFrame) {
+  geometry_msgs::msg::PoseStamped msg;
+  ASSERT_TRUE(convertWithHeader(TestPosition{4, 5, 6}, msg, Timestamp(2, 0),
+                                "map", std::string("ignored")));
+  EXPECT_EQ(msg.header.frame_id, "map");
+  EXPECT_EQ(msg.header.stamp.sec, 2);
+  EXPECT_EQ(msg.header.stamp.nanosec, 0u);
+  EXPECT_DOUBLE_EQ(msg.pose.position.z, 6.0);
+}
+
+TEST(ConvertWithHeader, NoHeaderOnlyConverts) {
+  geometry_msgs::msg::Point msg;
+  ASSERT_TRUE(convertWithHeader(TestPosition{7, 8, 9}, msg, Timestamp(3, 0),
+                                "map", std::string("ignored")));
+  EXPECT_DOUBLE_EQ(msg.x, 7.0);
+}
+
+TEST(ConvertWithHeader, ObjectOdometryStampsNestedOdom) {
+  const Timestamp t(5, 6);
+  dynamic_slam_interfaces::msg::ObjectOdometry msg;
+  ASSERT_TRUE(convertWithHeader(TestPosition{1, 1, 1}, msg, t, "odom",
+                                std::string("object_7_link")));
+  EXPECT_EQ(msg.odom.header.stamp.sec, 5);
+  EXPECT_EQ(msg.odom.header.stamp.nanosec, 6u);
+  EXPECT_EQ(msg.odom.header.frame_id, "odom");
+  EXPECT_EQ(msg.odom.child_frame_id, "object_7_link");
+  EXPECT_EQ(msg.object_id, 7);
+  EXPECT_DOUBLE_EQ(msg.odom.pose.pose.position.x, 1.0);
+}
+
 TEST(RosTraits, testParamTypes) {
   EXPECT_TRUE(
       (std::is_same_v<
@@ -68,8 +196,8 @@ TEST(RosTraits, testParamTypes) {
       (std::is_same_v<
           dyno::ros::param_traits<
               rcl_interfaces::msg::ParameterType::PARAMETER_STRING>::cpp_type,
-          const char *>));
-  EXPECT_EQ(dyno::traits<const char *>::ros_parameter_type,
+          const char*>));
+  EXPECT_EQ(dyno::traits<const char*>::ros_parameter_type,
             rcl_interfaces::msg::ParameterType::PARAMETER_STRING);
 
   EXPECT_TRUE((std::is_same_v<
@@ -83,7 +211,7 @@ TEST(RosTraits, testParamTypes) {
 TEST(ParameterBuilder, defaultConstructionShared) {
   auto node = std::make_shared<rclcpp::Node>("test_node");
   ros::Parameter::Builder pc(node, "test_param");
-  const rclcpp::ParameterValue &pc_as_value = pc;
+  const rclcpp::ParameterValue& pc_as_value = pc;
   EXPECT_EQ(pc_as_value.get_type(), rclcpp::PARAMETER_NOT_SET);
   EXPECT_EQ(pc.name(), "test_param");
 }
@@ -91,7 +219,7 @@ TEST(ParameterBuilder, defaultConstructionShared) {
 TEST(ParameterBuilder, defaultConstructionRawP) {
   auto node = std::make_shared<rclcpp::Node>("test_node");
   ros::Parameter::Builder pc(node.get(), "test_param");
-  const rclcpp::ParameterValue &pc_as_value = pc;
+  const rclcpp::ParameterValue& pc_as_value = pc;
   EXPECT_EQ(pc_as_value.get_type(), rclcpp::PARAMETER_NOT_SET);
   EXPECT_EQ(pc.name(), "test_param");
 }
@@ -99,7 +227,7 @@ TEST(ParameterBuilder, defaultConstructionRawP) {
 TEST(ParameterBuilder, valueConstruction) {
   auto node = std::make_shared<rclcpp::Node>("test_node");
   ros::Parameter::Builder pc(node, "test_param", 10);
-  const rclcpp::ParameterValue &pc_as_value = pc;
+  const rclcpp::ParameterValue& pc_as_value = pc;
   EXPECT_EQ(pc_as_value.get_type(), rclcpp::PARAMETER_INTEGER);
   EXPECT_EQ(pc_as_value.get<int>(), 10);
   EXPECT_EQ(pc.name(), "test_param");
@@ -110,7 +238,7 @@ TEST(ParameterBuilder, testOptionUpdates) {
   ros::Parameter::Builder pc = ros::Parameter::Builder(node, "test_param", 10)
                                    .description("a test")
                                    .read_only(true);
-  const rcl_interfaces::msg::ParameterDescriptor &p_as_descriptor = pc;
+  const rcl_interfaces::msg::ParameterDescriptor& p_as_descriptor = pc;
   EXPECT_EQ(p_as_descriptor.description, "a test");
   EXPECT_EQ(p_as_descriptor.read_only, true);
 }
@@ -121,7 +249,7 @@ TEST(ParameterBuilder, testFinishWithDefault) {
                          .description("a test")
                          .read_only(true)
                          .finish();
-  const rclcpp::ParameterValue &detail_as_value = detail;
+  const rclcpp::ParameterValue& detail_as_value = detail;
   EXPECT_EQ(detail_as_value.get_type(), rclcpp::PARAMETER_INTEGER);
   EXPECT_EQ(detail_as_value.get<int>(), 10);
 }
@@ -152,7 +280,7 @@ TEST(ParameterBuilder, testFinishWithoutDefaultButOverwrite) {
                          .description("a test")
                          .read_only(true)
                          .finish();
-  const rclcpp::ParameterValue &detail_as_value = detail;
+  const rclcpp::ParameterValue& detail_as_value = detail;
   EXPECT_EQ(detail_as_value.get_type(), rclcpp::PARAMETER_INTEGER);
   EXPECT_EQ(detail_as_value.get<int>(), 10);
   EXPECT_EQ(detail.get<int>(), 10);

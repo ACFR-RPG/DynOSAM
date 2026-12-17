@@ -32,6 +32,7 @@
 
 #include <type_traits>
 
+#include "dynamic_slam_interfaces/msg/object_odometry.hpp"
 #include "dynosam_common/Exceptions.hpp"
 #include "dynosam_common/Types.hpp"
 #include "dynosam_sensors/CameraParams.hpp"
@@ -500,13 +501,53 @@ Timestamp fromRosTime(const rclcpp::Time &time);
 rclcpp::Time toRosTime(Timestamp timestamp);
 
 /**
+ * @brief Where a ROS message keeps its header and child frame id.
+ *
+ * The default finds top-level `header` / `child_frame_id` members (e.g.
+ * nav_msgs::msg::Odometry has both, geometry_msgs::msg::PoseStamped only a
+ * header). Specialise it for a message that keeps them elsewhere, e.g. nested
+ * in a field, so that convertWithHeader can stamp it.
+ *
+ * The accessors are only instantiated behind `if constexpr (has_...)`, so a
+ * message without those members still compiles.
+ *
+ * @tparam Msg ROS message type
+ */
+template <typename Msg>
+struct MsgFrameAccess {
+  static constexpr bool has_header = internal::HasMsgHeader<Msg>::value;
+  static constexpr bool has_child_frame = internal::HasChildFrame<Msg>::value;
+  static auto &header(Msg &msg) { return msg.header; }
+  static auto &childFrame(Msg &msg) { return msg.child_frame_id; }
+};
+
+/**
+ * @brief dynamic_slam_interfaces ObjectOdometry has no header of its own: its
+ * stamp and frames are those of the nested odom (see the message definition).
+ */
+template <>
+struct MsgFrameAccess<dynamic_slam_interfaces::msg::ObjectOdometry> {
+  using Msg = dynamic_slam_interfaces::msg::ObjectOdometry;
+  static constexpr bool has_header = true;
+  static constexpr bool has_child_frame = true;
+  static auto &header(Msg &msg) { return msg.odom.header; }
+  static auto &childFrame(Msg &msg) { return msg.odom.child_frame_id; }
+};
+
+/**
  * @brief Converts from input type to output type where output type is a ROS
- * message with a header. OUTPUT type MUST be a ROS message type
+ * message, then sets its header and child frame id.
  *
- * Checks if the OUTPUT type has a variable called header and then sets the
- * timestamp and frame id Checks if the OUTPUT type has a variable called
- * child_frame_id and, if child_frame_id provided, sets the value
+ * Uses dyno::convert<INPUT, OUTPUT> for the content. Then, if the message has
+ * a header (MsgFrameAccess<OUTPUT>::has_header) sets its stamp and frame id,
+ * and if it has a child frame id and child_frame_id is given, sets it.
  *
+ * @param input value to convert
+ * @param output [out] ROS message
+ * @param timestamp header stamp
+ * @param frame_id header frame id
+ * @param child_frame_id child frame id, if the message has one
+ * @return false if dyno::convert failed
  */
 template <typename INPUT, typename OUTPUT,
           typename = std::enable_if_t<
@@ -517,16 +558,17 @@ bool convertWithHeader(
     std::optional<std::string> child_frame_id = std::nullopt) {
   if (!dyno::convert<INPUT, OUTPUT>(input, output)) return false;
 
-  // does actually have a header
-  if constexpr (internal::HasMsgHeader<OUTPUT>::value) {
-    output.header.stamp = toRosTime(timestamp);
-    output.header.frame_id = frame_id;
+  using Access = MsgFrameAccess<OUTPUT>;
+  // stamp the header, wherever the message keeps it
+  if constexpr (Access::has_header) {
+    Access::header(output).stamp = toRosTime(timestamp);
+    Access::header(output).frame_id = frame_id;
   }
 
-  // if has child frame id
-  if constexpr (internal::HasChildFrame<OUTPUT>::value) {
+  // set the child frame id, if the message has one and it is given
+  if constexpr (Access::has_child_frame) {
     if (child_frame_id) {
-      output.child_frame_id = child_frame_id.value();
+      Access::childFrame(output) = child_frame_id.value();
     }
   }
 
