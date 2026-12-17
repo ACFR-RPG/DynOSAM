@@ -175,6 +175,9 @@ class FullGraph : public States<FullGraphState>, public LandmarkMap {
   std::exception_ptr solve_failure_;
   //! indeterminant systems handled with a weak prior (solve thread only)
   size_t num_indeterminant_systems_{0};
+  //! the recovery's method: carries the frames along with the full-graph
+  //! keyframes (PGO, 5 iterations, as before TrajectoryRecovery)
+  TrajectoryRecovery::Ptr trajectory_recovery_;
   std::unique_ptr<gtsam::ISAM2> isam_;
 
   //! VIO updates committed since the last solve started, applied (in order)
@@ -217,9 +220,6 @@ class FullGraph : public States<FullGraphState>, public LandmarkMap {
   //! through its own commit, see VioStager::commit), synchronised with its
   //! pose
   bool with_imu_{false};
-  //! the recovery's method: carries the frames along with the full-graph
-  //! keyframes (PGO, 5 iterations, as before TrajectoryRecovery)
-  TrajectoryRecovery::Ptr trajectory_recovery_;
 
   std::thread full_graph_opt_thread_;
 };
