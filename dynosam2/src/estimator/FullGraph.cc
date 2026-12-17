@@ -44,16 +44,23 @@ FullGraph::~FullGraph() {
   }
 }
 
+void FullGraph::enableImu() {
+  CHECK(!last_keyframe_)
+      << "enableImu must be called before the first keyframe";
+  with_imu_ = true;
+}
+
 void FullGraph::addVioUpdate(const VioFullGraphUpdate& vio_update) {
   // Queue only. Commits happen every frame, also while a solve runs, and the
   // solve thread uses the states, landmark map and iSAM2: changing those here
   // was a data race (e.g. inserting into the landmark flat map can move every
   // element while the solve thread writes optimised values into it)
+  const dyno::FrameId keyframe = vio_update.keyframe_state.frame_id;
   if (last_keyframe_) {
-    CHECK_GT(vio_update.keyframe, *last_keyframe_);
+    CHECK_GT(keyframe, *last_keyframe_);
   }
   queued_vio_updates_.push_back(vio_update);
-  last_keyframe_ = vio_update.keyframe;
+  last_keyframe_ = keyframe;
   num_keyframes_committed_++;
 
   // ask for a solve once there are a few keyframes
@@ -65,13 +72,19 @@ void FullGraph::addVioUpdate(const VioFullGraphUpdate& vio_update) {
 void FullGraph::applyVioUpdate(const VioFullGraphUpdate& vio_update,
                                IncrementalUpdate& update) {
   // 1. A new keyframe: VIO keyframe ids increase monotonically
-  const dyno::FrameId keyframe = vio_update.keyframe;
+  const VioGraphState& keyframe_state = vio_update.keyframe_state;
+  const dyno::FrameId keyframe = keyframe_state.frame_id;
   const bool is_first_keyframe = states_.empty();
+  // the previous full-graph keyframe (updates are applied in order)
+  std::optional<dyno::FrameId> previous_keyframe;
   if (!is_first_keyframe) {
-    CHECK_GT(keyframe, currentFrameId());
+    previous_keyframe = currentFrameId();
+    CHECK_GT(keyframe, *previous_keyframe);
   }
-  with_imu_ = vio_update.with_imu;
-  const VioGraphState& keyframe_state = vio_update.keyframe_states.at(keyframe);
+  // an IMU link without the IMU path means the graphs disagree on the setting
+  CHECK(with_imu_ || !vio_update.imu)
+      << "IMU factor for keyframe " << keyframe
+      << " but the full graph is not using the IMU (see enableImu)";
   const gtsam::Symbol x_sym = dyno::IdSymbol('x', keyframe),
                       v_sym = dyno::IdSymbol('v', keyframe),
                       b_sym = dyno::IdSymbol('b', keyframe);
@@ -116,7 +129,7 @@ void FullGraph::applyVioUpdate(const VioFullGraphUpdate& vio_update,
           << " in VIO mode (frontend failure)";
     }
     const dyno::FrameId from = vio_update.imu->from();
-    CHECK(vio_update.imu_from && *vio_update.imu_from == from);
+    CHECK_EQ(from, *previous_keyframe);
     CHECK_EQ(vio_update.imu->to(), keyframe);
     CHECK(stateExists(from));
     update.new_factors.emplace_shared<gtsam::CombinedImuFactor>(

@@ -38,6 +38,7 @@ DynamicSlam::DynamicSlam(const PipelineParameters& parameters,
     vio_estimator.addImu(imu_params_,
                          ImuError::Bias(imu_calibration.init_accel_bias,
                                         imu_calibration.init_gyro_bias));
+    estimator_.fullGraph().enableImu();
   }
 
   if (parameters_.estimator.enforce_realtime) {

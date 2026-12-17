@@ -29,11 +29,14 @@ struct FullGraphState {
 typedef std::unordered_map<dyno::ObjectId, DoGraph*> DoGraphPtrMap;
 
 /**
- * @brief Static (VIO) content of one frame handed to the full graph
- * (VioStager::commit): observations made at keyframes, plus initial values,
- * one per variable, for every keyframe and landmark they observe. The stager
- * does not know what the full graph already has, so it sends a value for
- * each; the full graph uses it only for a variable that is new to it.
+ * @brief Static (VIO) content of one keyframe handed to the full graph
+ * (VioStager::commit): observations made at keyframes, the keyframe's state,
+ * and an initial value for every landmark observed. Each update adds exactly
+ * one new keyframe to the full graph (keyframe ids increase, so the IMU path
+ * can link it to the previous one); every other keyframe it observes is
+ * already there, so only this keyframe's state is sent. The stager does not
+ * know which landmarks the full graph already has, so it sends a value for
+ * each; the full graph uses it only for a landmark that is new to it.
  * Plain data: committed while a solve may run, applied when none does.
  */
 struct VioFullGraphUpdate {
@@ -42,19 +45,16 @@ struct VioFullGraphUpdate {
     dyno::StereoMeasurement measurement;
   };
   std::vector<Observation> observations;
-  //! initial value: state of every keyframe observed
-  std::unordered_map<dyno::FrameId, VioGraphState> keyframe_states;
   //! initial value: landmark (m_W) of every landmark observed
   std::unordered_map<dyno::TrackletId, dyno::Landmark> landmarks;
 
-  //! the keyframe this update is for (its state is in keyframe_states)
-  dyno::FrameId keyframe{0};
-  //! IMU path: the keyframe always enters the full graph with velocity and
-  //! bias variables, linked to the previous full-graph keyframe (imu_from) by
-  //! an IMU factor on imu (the merged preintegration imu_from -> keyframe).
-  //! imu is null if a frame in between has no IMU measurements
-  bool with_imu{false};
-  std::optional<dyno::FrameId> imu_from;
+  //! the keyframe this update is for (keyframe_state.frame_id) and its VIO
+  //! state: initial value of its full-graph variables
+  VioGraphState keyframe_state;
+  //! IMU path (FullGraph::usingImu): the merged preintegration from the
+  //! previous full-graph keyframe (imu->from()) to this keyframe, for the IMU
+  //! factor linking them. Null for the first keyframe, and if a frame in
+  //! between has no IMU measurements (a frontend failure on the IMU path)
   ImuError::Ptr imu;
 };
 
@@ -67,6 +67,12 @@ class FullGraph : public States<FullGraphState>, public LandmarkMap {
  public:
   FullGraph(dyno::Camera::Ptr camera);
   ~FullGraph();
+
+  /// IMU path: every keyframe gets velocity and bias variables, linked to the
+  /// previous keyframe by an IMU factor. A setting for the whole run, so set
+  /// before the first keyframe is added (as VioGraph::addImu)
+  void enableImu();
+  inline bool usingImu() const { return with_imu_; }
 
   /// Queues a new VIO keyframe and its measurements for the next solve. Safe
   /// while a solve runs: it touches only the queue (applied in optimize(),

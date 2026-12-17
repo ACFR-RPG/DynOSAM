@@ -157,10 +157,7 @@ void VioStager::commit(FullGraph& full_graph) const {
     CHECK(graph_.getMeasurement(kpi, observation.measurement));
     update.observations.push_back(observation);
 
-    // initial values, once per keyframe and per landmark
-    if (update.keyframe_states.count(fid) == 0) {
-      update.keyframe_states.emplace(fid, graph_.getVioState(fid));
-    }
+    // initial value, once per landmark
     const dyno::TrackletId tid = kpi.trackletId();
     if (update.landmarks.count(tid) == 0) {
       CHECK(graph_.landmarkExists(tid));
@@ -169,13 +166,10 @@ void VioStager::commit(FullGraph& full_graph) const {
   }
   // the keyframe itself, observed or not (on the IMU path it always enters
   // the full graph, linked to the previous full-graph keyframe)
-  update.keyframe = frame_id_;
-  update.keyframe_states.emplace(frame_id_, graph_.getVioState(frame_id_));
+  update.keyframe_state = graph_.getVioState(frame_id_);
   if (graph_.usingImu()) {
-    update.with_imu = true;
     const std::optional<dyno::FrameId> previous = full_graph.lastKeyframe();
     if (previous && *previous < frame_id_) {
-      update.imu_from = *previous;
       update.imu = graph_.mergedImuError(*previous, frame_id_);
     }
   }
