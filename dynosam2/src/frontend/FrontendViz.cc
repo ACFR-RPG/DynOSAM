@@ -230,14 +230,14 @@ void FrontendViz::updateObjectTrackingBox(
 
   const dyno::ObjectId oid = detection.object_id;
   TemporalObjectState& state = states_[oid];
-  if (state.first_seen_time < dyno::Timestamp()) {
+  if (!state.first_seen_time) {
     state.first_seen_time = now;
     state.object_id = oid;
   }
 
   state.last_seen_time = now;
   // time-based progress
-  const dyno::Timestamp elapsed = now - state.first_seen_time;
+  const dyno::Timestamp elapsed = now - *state.first_seen_time;
   state.appear_progress = std::min(
       static_cast<float>(elapsed.seconds() / appear_duration_sec_), 1.0f);
 
