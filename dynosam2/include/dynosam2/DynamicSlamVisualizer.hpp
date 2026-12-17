@@ -66,6 +66,43 @@ class DynamicSlamVisualizer {
     return entry_W_R;
   }
 
+  /**
+   * @brief Converts an object's body velocity into the robot convention.
+   *
+   * Object poses are converted with changeBasis, L_R = T_RC * L * T_RC^-1,
+   * which changes the body frame as well as the world frame, so the body twist
+   * transforms with the adjoint: twist_R = Ad(T_RC) * twist (exact even when
+   * T_RC has a translation).
+   *
+   * @param velocity_L body velocity (DoGraph::getBodyVelocity) in the
+   * estimator's object frame L (camera convention)
+   * @return Velocity3 body velocity in the object frame in the robot
+   * convention
+   */
+  inline Velocity3 cameraToRobotFrame(const Velocity3& velocity_L) {
+    const gtsam::Vector6 twist_R = T_RC_.AdjointMap() * velocity_L.twist();
+    return Velocity3{twist_R.tail<3>(), twist_R.head<3>()};
+  }
+
+  /**
+   * @brief Converts an object's odometry into the robot convention.
+   *
+   * The pose and the motion change basis (changeBasis), the body velocity as
+   * in cameraToRobotFrame(const Velocity3&); the object id and timestamp are
+   * unchanged.
+   *
+   * @param odometry_C object odometry in the estimator's (camera) convention
+   * @return ObjectOdometry the same odometry in the robot convention
+   */
+  inline ObjectOdometry cameraToRobotFrame(const ObjectOdometry& odometry_C) {
+    ObjectOdometry odometry_R = odometry_C;
+    odometry_R.L_W_k = dyno::changeBasis(T_RC_, odometry_C.L_W_k);
+    const gtsam::Pose3& H_W_km1_k_C = odometry_C.H_W_km1_k;
+    odometry_R.H_W_km1_k.estimate() = dyno::changeBasis(T_RC_, H_W_km1_k_C);
+    odometry_R.velocity_L = cameraToRobotFrame(odometry_C.velocity_L);
+    return odometry_R;
+  }
+
   bool getGroundtruthPacket(
       FrameId fid, dyno::GroundTruthInputPacket& ground_truth_packet) const;
   bool updateGroundtruthTrajectories(dyno::FrameId fid);
@@ -85,7 +122,8 @@ class DynamicSlamVisualizer {
 
   // keep the camera in robot coordinate frame, not estimated (camera) frame
   VIOTrajectory camera_trajectory_;
-  dyno::MultiObjectTrajectories object_trajectories_;
+  //! estimated object odometry, in the robot convention
+  ObjectOdometryTrajectories object_trajectories_;
 
   dyno::PoseTrajectory camera_trajectory_gt_;
   dyno::MultiObjectTrajectories object_trajectories_gt_;

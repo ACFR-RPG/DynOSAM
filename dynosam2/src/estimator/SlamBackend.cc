@@ -55,6 +55,20 @@ bool SlamBackend::getDooBodyVelocity(dyno::TemporalObjectId id,
       .getBodyVelocity(id.frame_id, velocity_L);
 }
 
+ObjectOdometry SlamBackend::getDooOdometry(dyno::TemporalObjectId id) const {
+  CHECK(hasObjectEstimator(id.object_id));
+  const DoGraphEstimator& do_graph = object_estimators_.at(id.object_id);
+
+  ObjectOdometry odometry;
+  odometry.object_id = id.object_id;
+  odometry.timestamp = do_graph.getTimestamp(id.frame_id);
+  odometry.L_W_k = do_graph.getPose(id.frame_id);
+  odometry.H_W_km1_k = do_graph.getMotion(id.frame_id);
+  // stays zero if there is no velocity at k
+  do_graph.getBodyVelocity(id.frame_id, odometry.velocity_L);
+  return odometry;
+}
+
 bool SlamBackend::isCameraKeyframe(dyno::FrameId frame_id) const {
   return vio_estimator_.isKeyframe(frame_id);
 }

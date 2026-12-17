@@ -17,6 +17,17 @@ Velocity3 PoseVelocity3::bodyVelocity() const {
                    rot.unrotate(velocity.angular)};
 }
 
+std::ostream& operator<<(std::ostream& os, const ObjectOdometry& odometry) {
+  os << "ObjectOdometry j=" << odometry.object_id
+     << " k=" << odometry.H_W_km1_k.to() << " t=" << odometry.timestamp
+     << "\nL_W_k: " << odometry.L_W_k
+     << "H_W_km1_k (from k=" << odometry.H_W_km1_k.from()
+     << "): " << odometry.H_W_km1_k.estimate() << "velocity_L: angular "
+     << odometry.velocity_L.angular.transpose() << " linear "
+     << odometry.velocity_L.linear.transpose();
+  return os;
+}
+
 UpdatedStates& UpdatedStates::merge(const UpdatedStates other) {
   vo.insert(vo.begin(), other.vo.begin(), other.vo.end());
   objects.insert(objects.begin(), other.objects.begin(), other.objects.end());

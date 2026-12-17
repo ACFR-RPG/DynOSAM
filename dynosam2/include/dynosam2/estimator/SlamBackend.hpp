@@ -63,6 +63,16 @@ class SlamBackend {
   bool getDooBodyVelocity(dyno::TemporalObjectId id,
                           Velocity3& velocity_L) const;
 
+  /**
+   * @brief Odometry of object j at k: pose, motion, body velocity and
+   * timestamp, from its DoGraph.
+   *
+   * @param id object j and frame k (must have a state)
+   * @return ObjectOdometry the velocity is zero if there is none (e.g. at an
+   * anchor keyframe)
+   */
+  ObjectOdometry getDooOdometry(dyno::TemporalObjectId id) const;
+
   bool isCameraKeyframe(dyno::FrameId frame_id) const;
 
   bool isObjectKeyframe(dyno::TemporalObjectId id,

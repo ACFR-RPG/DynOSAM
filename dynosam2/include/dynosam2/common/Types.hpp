@@ -25,6 +25,7 @@ using UnorderedFlatMap = phmap::parallel_flat_hash_map<Key, Value>;
 #include <vector>
 
 #include "dynosam_common/SensorModels.hpp"
+#include "dynosam_common/Trajectories.hpp"
 #include "dynosam_common/Types.hpp"
 
 namespace dyno2 {
@@ -57,6 +58,32 @@ struct PoseVelocity3 {
 
   Velocity3 bodyVelocity() const;
 };
+
+/**
+ * @brief Odometry of one object at one frame k: everything the ROS
+ * ObjectOdometryMsg carries, in the estimator's conventions (W, OpenCV axes).
+ *
+ * Frame k is the trajectory entry's frame and H_W_km1_k.to().
+ */
+struct ObjectOdometry {
+  //! object j
+  dyno::ObjectId object_id{};
+  //! time of frame k
+  dyno::Timestamp timestamp{};
+  //! object pose in W at k
+  gtsam::Pose3 L_W_k{};
+  //! motion in W from the object's previous state to k (DoGraph::getMotion)
+  dyno::Motion3ReferenceFrame H_W_km1_k{};
+  //! body velocity at k in the object frame L (DoGraph::getBodyVelocity);
+  //! zero if there is none (e.g. at an anchor keyframe)
+  Velocity3 velocity_L{};
+};
+
+std::ostream& operator<<(std::ostream& os, const ObjectOdometry& odometry);
+
+//! per object, the trajectory of its ObjectOdometry
+using ObjectOdometryTrajectories =
+    dyno::MultiObjectTrajectoriesT<ObjectOdometry>;
 
 /// What the VIO map matching of one keyframe re-found (verified matches
 /// only). The keyframe is the frame being processed (e.g. the

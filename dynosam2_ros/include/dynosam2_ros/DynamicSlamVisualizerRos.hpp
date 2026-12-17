@@ -54,12 +54,12 @@ using OdometryPub = rclcpp::Publisher<nav_msgs::msg::Odometry>;
 using PathPub = rclcpp::Publisher<nav_msgs::msg::Path>;
 using MarkerArrayPub = rclcpp::Publisher<MarkerArray>;
 
-using ObjectOdometry = dynamic_slam_interfaces::msg::ObjectOdometry;
+using ObjectOdometryMsg = dynamic_slam_interfaces::msg::ObjectOdometry;
 using ObjectOdometryPath = dynamic_slam_interfaces::msg::ObjectOdometryPath;
 using MultiObjectOdometryPath =
     dynamic_slam_interfaces::msg::MultiObjectOdometryPath;
 
-using ObjectOdometryPub = rclcpp::Publisher<ObjectOdometry>;
+using ObjectOdometryPub = rclcpp::Publisher<ObjectOdometryMsg>;
 using MultiObjectOdometryPathPub = rclcpp::Publisher<MultiObjectOdometryPath>;
 
 using PointCloud2 = sensor_msgs::msg::PointCloud2;

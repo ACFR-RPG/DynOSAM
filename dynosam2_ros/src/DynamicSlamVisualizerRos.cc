@@ -77,8 +77,8 @@ DynamicSlamVisualizerRos::DynamicSlamVisualizerRos(
           "odometry_path", odom_qos_)),
       vo_keyframes_publisher_(
           node->create_publisher<MarkerArray>("keyframes", odom_qos_)),
-      object_odom_publisher_(
-          node->create_publisher<ObjectOdometry>("object_odometry", odom_qos_)),
+      object_odom_publisher_(node->create_publisher<ObjectOdometryMsg>(
+          "object_odometry", odom_qos_)),
       multi_object_odom_path_publisher_(
           node->create_publisher<MultiObjectOdometryPath>(
               "object_odometry_path", odom_qos_)),
@@ -346,25 +346,17 @@ void DynamicSlamVisualizerRos::publishObjects(
   const dyno::Timestamp timestamp = publication_data.timestamp;
   const auto timestamp_ros = dyno::ros::toRosTime(timestamp);
 
-  // now for objects
-  // TODO: estimator should hold the velocities
-  // and we should make a set of object trajectories that holds them
-  // instead of calculating the velocity every time like we do in the old
-  // publishObjects function!
+  // update the object trajectories with the odometry (pose, motion, body
+  // velocity, timestamp) of every object state the estimator updated, in the
+  // robot convention: the published messages are converted from these entries
   for (dyno::TemporalObjectId updated_state :
        publication_data.updated_states.objects) {
-    dyno::PoseWithMotion L_W_R = cameraToRobotFrame(
-        dyno::PoseWithMotion{estimator_->getDooPose(updated_state),
-                             estimator_->getDooMotion(updated_state)});
-
-    // // bit of a hack but we can get the timestamps from the camera
-    // trajectory?
-    CHECK(camera_trajectory_.exists(updated_state.frame_id))
-        << updated_state.frame_id;
-    const dyno::Timestamp timestamp =
-        camera_trajectory_.timeAt(updated_state.frame_id);
+    const ObjectOdometry odometry_R =
+        cameraToRobotFrame(estimator_->getDooOdometry(updated_state));
+    CHECK_EQ(odometry_R.object_id, updated_state.object_id);
+    CHECK_EQ(odometry_R.H_W_km1_k.to(), updated_state.frame_id);
     object_trajectories_[updated_state.object_id].insertOrUpdate(
-        updated_state.frame_id, timestamp, L_W_R);
+        updated_state.frame_id, odometry_R.timestamp, odometry_R);
   }
 
   if (!publication_data.do_tracking_states.empty()) {
@@ -384,7 +376,6 @@ void DynamicSlamVisualizerRos::publishObjects(
     for (const dyno::DoTrackingState& tracking_state :
          publication_data.do_tracking_states) {
       const dyno::ObjectId object_id = tracking_state.object_id;
-      // TODO: estimator should give us velocity!
       const auto& object_trajectory = object_trajectories_[object_id];
 
       if (object_trajectory.size() < 2) {
@@ -429,18 +420,17 @@ void DynamicSlamVisualizerRos::publishObjects(
       for (const auto& entry_k : object_trajectory.toVector()) {
         path_per_segment.object_odometries.emplace_back();
 
-        const gtsam::Pose3& L_W_k = entry_k.data.pose;
-        const dyno::Timestamp timestamp_k = entry_k.timestamp;
+        const ObjectOdometry& odometry_k = entry_k.data;
+        const gtsam::Pose3& L_W_k = odometry_k.L_W_k;
         const dyno::FrameId frame_id_k = entry_k.frame_id;
 
-        ObjectOdometry& object_odom = path_per_segment.object_odometries.back();
-        dyno::ros::convertWithHeader(L_W_k, object_odom.odom, timestamp_k,
-                                     frame_link, child_link);
-
-        object_odom.object_id =
-            static_cast<decltype(object_odom.object_id)>(object_id);
-        object_odom.sequence =
-            static_cast<decltype(object_odom.sequence)>(frame_id_k);
+        // the whole message from the odometry entry (already in the robot
+        // convention), stamped with the entry's time
+        ObjectOdometryMsg& object_odom =
+            path_per_segment.object_odometries.back();
+        dyno::ros::convertWithHeader(odometry_k, object_odom,
+                                     odometry_k.timestamp, frame_link,
+                                     child_link);
 
         // fill object keyframes;
         dyno::DoKeyframeType keyframe_status;
