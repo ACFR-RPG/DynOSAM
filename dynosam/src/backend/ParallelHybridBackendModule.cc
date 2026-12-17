@@ -36,6 +36,9 @@
 #include <gtsam/nonlinear/Marginals.h>
 #include <tbb/tbb.h>
 
+#include "dynosam/common/SensorModels.hpp"
+#include "dynosam/common/Types.hpp"
+
 DEFINE_bool(use_relinearize_threshold_as_double, false,
             "If only a single value should be used as the realinerization "
             "threshold for all variables.");

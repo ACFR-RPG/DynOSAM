@@ -32,6 +32,7 @@
 
 #include <glog/logging.h>
 
+#include "dynosam/common/Types.hpp"
 #include "dynosam_common/Exceptions.hpp"
 
 namespace dyno {

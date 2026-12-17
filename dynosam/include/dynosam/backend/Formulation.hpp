@@ -42,6 +42,7 @@
 #include "dynosam_opt/Map.hpp"
 
 // really this should be in a more 'core' file
+#include "dynosam/common/SensorModels.hpp"
 #include "dynosam/frontend/VisionImuOutputPacket.hpp"
 #include "dynosam_opt/IncrementalOptimization.hpp"  // only for ErrorHandlingHooks
 

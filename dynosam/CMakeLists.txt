@@ -49,6 +49,8 @@ include_directories(
 
 # build library
 add_library(${PROJECT_NAME} SHARED
+  src/common/SensorModels.cc
+  src/common/StructuredContainers.cc
   src/frontend/solvers/PnPRansac.cc
   src/frontend/solvers/HybridObjectMotionSRIF.cc
   src/frontend/solvers/ObjectMotionSolver.cc

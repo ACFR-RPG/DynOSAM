@@ -38,6 +38,7 @@
 #include <mutex>
 #include <opencv4/opencv2/opencv.hpp>
 
+#include "dynosam/common/Types.hpp"
 #include "dynosam/frontend/vision/VisionTools.hpp"
 #include "dynosam_common/Types.hpp"
 #include "dynosam_common/anms/NonMaximumSuppression.h"

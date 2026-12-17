@@ -1,5 +1,8 @@
 #include "dynosam/frontend/RegularVIFrontend.hpp"
 
+#include "dynosam/common/SensorModels.hpp"
+#include "dynosam/common/Types.hpp"
+
 namespace dyno {
 
 RegularVIFrontend::RegularVIFrontend(

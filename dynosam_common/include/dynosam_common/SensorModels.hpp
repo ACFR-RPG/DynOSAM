@@ -41,9 +41,6 @@
 
 namespace dyno {
 
-template <typename M>
-struct measurement_traits {};
-
 /**
  * @brief Defines a measurement/value with associated covariance matrix.
  *
@@ -260,70 +257,12 @@ struct LandmarkStatus : public GenericValueTrackWithCov<Landmark> {
 };
 /// @brief Alias for a keypoint measurement with 2x2 covariance.
 typedef GenericValueTrackWithCov<Keypoint> KeypointStatus;
-/// @brief Alias for a depth measurement with scalar covariance.
-typedef GenericValueTrackWithCov<Depth> DepthStatus;
-/// @brief Alias for a stereo measurement with 3x3 covariance.
-typedef GenericValueTrackWithCov<gtsam::StereoPoint2> StereoStatus;
 
 /// @brief (gtsam) Pose3 with covariance
 typedef MeasurementWithCovariance<gtsam::Pose3> Pose3Measurement;
 
-/// @brief (gtsam) Point3 with covariance
-typedef MeasurementWithCovariance<gtsam::Point3> Point3Measurement;
-
-/// @brief Keypoint with covariance
-typedef MeasurementWithCovariance<Keypoint> KeypointMeasurement;
-
 /// @brief Stereo Keypoint with covariance
 typedef MeasurementWithCovariance<gtsam::StereoPoint2> StereoMeasurement;
-
-/**
- * @brief Structure to contain all possible visual measurements from a camera
- * setup including monocular, RGBD and stereo measurements with covariance
- * matrices
- *
- */
-class CameraMeasurement {
- public:
-  // CameraMeasurement() = default;
-  CameraMeasurement(const MeasurementWithCovariance<Keypoint>& keypoint);
-
-  CameraMeasurement& keypoint(
-      const MeasurementWithCovariance<Keypoint>& keypoint);
-  CameraMeasurement& landmark(
-      const MeasurementWithCovariance<Landmark>& landmark);
-  CameraMeasurement& depth(const MeasurementWithCovariance<Depth>& depth);
-  CameraMeasurement& rightKeypoint(
-      const MeasurementWithCovariance<Keypoint>& right_keypoint);
-
-  bool monocular() const;
-  bool rgbd() const;
-  bool stereo() const;
-
-  bool hasLandmark() const;
-
-  const MeasurementWithCovariance<Keypoint>& keypoint() const;
-  const MeasurementWithCovariance<Landmark>& landmark() const;
-  const MeasurementWithCovariance<Depth>& depth() const;
-  const MeasurementWithCovariance<Keypoint>& rightKeypoint() const;
-
-  StereoMeasurement::Optional stereoMeasurement() const;
-
- protected:
-  //! 2D keypoint measurement with covariance.
-  //! If the measurement is stereo, then this is expected to be the left
-  //! keypoint.
-  MeasurementWithCovariance<Keypoint> keypoint_;
-  //! 3d Landmark measurement in the camera frame with covariance
-  MeasurementWithCovariance<Landmark>::Optional landmark_ = {};
-  //! Depth measurement associated with an RGBD camera. Usually used to project
-  //! a 2D keypoint into a 3D landmark. There should never be a case where we
-  //! have depth without a landmark
-  MeasurementWithCovariance<Depth>::Optional depth_ = {};
-  //! Right 2D keypoint measurement with covariance (associated with the right
-  //! frame of a stereo pair).
-  MeasurementWithCovariance<Keypoint>::Optional right_keypoint_ = {};
-};
 
 // TODO: I think we can depricate a lot of this functionality now we have just
 // one visual measurement
@@ -335,7 +274,6 @@ class CameraMeasurement {
 // using GenericValueTrackWithCov =
 //     VisualMeasurementStatus<MeasurementWithCovariance<T>>;
 
-using CameraMeasurementStatus = GenericValueTrack<CameraMeasurement>;
 using StereoMeasurementStatus = GenericValueTrack<StereoMeasurement>;
 typedef GenericTrackedStatusVector<StereoMeasurementStatus>
     StereoMeasurementStatusVector;
@@ -348,52 +286,6 @@ typedef GenericTrackedStatusVector<StereoMeasurementStatus>
 typedef GenericTrackedStatusVector<LandmarkStatus> StatusLandmarkVector;
 /// @brief A vector of KeypointStatus
 typedef GenericTrackedStatusVector<KeypointStatus> StatusKeypointVector;
-/// @brief A vector of CameraMeasurementStatus
-typedef GenericTrackedStatusVector<CameraMeasurementStatus>
-    CameraMeasurementStatusVector;
-
-// TODO: streamline this strucure SHould return an option if not exists and
-// just return the masurement itsself!!
-template <>
-struct measurement_traits<CameraMeasurement> {
-  // static constexpr bool has_point = true;
-  // static constexpr bool has_keypoint = true;
-
-  static Landmark point(const CameraMeasurement& measurement) {
-    return measurement.landmark();
-  }
-
-  static std::pair<Landmark, gtsam::SharedNoiseModel> pointWithCovariance(
-      const CameraMeasurement& measurement) {
-    return {measurement.landmark().measurement(),
-            measurement.landmark().model()};
-  }
-
-  static Keypoint keypoint(const CameraMeasurement& measurement) {
-    return measurement.keypoint();
-  }
-
-  static std::pair<Keypoint, gtsam::SharedNoiseModel> keypointWithCovariance(
-      const CameraMeasurement& measurement) {
-    return {measurement.keypoint().measurement(),
-            measurement.keypoint().model()};
-  }
-
-  static Keypoint rightKeypoint(const CameraMeasurement& measurement) {
-    return measurement.rightKeypoint();
-  }
-
-  static std::pair<Keypoint, gtsam::SharedNoiseModel>
-  rightKeypointWithCovariance(const CameraMeasurement& measurement) {
-    return {measurement.rightKeypoint().measurement(),
-            measurement.rightKeypoint().model()};
-  }
-
-  static StereoMeasurement::Optional stereo(
-      const CameraMeasurement& measurement) {
-    return measurement.stereoMeasurement();
-  }
-};
 
 }  // namespace dyno
 

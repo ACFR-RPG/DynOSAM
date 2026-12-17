@@ -2,6 +2,8 @@
 
 #include <pcl/common/centroid.h>
 
+#include "dynosam/common/SensorModels.hpp"
+
 namespace dyno {
 
 // this needs to happen (mostly) before factor graph construction to take

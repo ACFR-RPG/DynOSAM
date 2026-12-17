@@ -1667,9 +1667,4 @@ using ObjectNode2d = Map2d::ObjectNodeT;
 using LandmarkNode2d = Map2d::LandmarkNodeT;
 using FrameNode2d = Map2d::FrameNodeT;
 
-using MapVision = RegularMap<CameraMeasurement>;
-using ObjectNodeV = MapVision::ObjectNodeT;
-using LandmarkNodeV = MapVision::LandmarkNodeT;
-using FrameNodeV = MapVision::FrameNodeT;
-
 }  // namespace dyno

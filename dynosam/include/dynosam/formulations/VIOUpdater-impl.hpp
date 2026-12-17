@@ -2,6 +2,7 @@
 
 #include <gtsam/geometry/triangulation.h>
 
+#include "dynosam/common/SensorModels.hpp"
 #include "dynosam/formulations/VIOFormulation.hpp"
 #include "dynosam_cv/CvUtils.hpp"
 

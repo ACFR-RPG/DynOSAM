@@ -267,6 +267,7 @@
 
 #include <exception>
 
+#include "dynosam/common/SensorModels.hpp"
 #include "dynosam/formulations/KeyFrameHybridEstimator.hpp"
 #include "dynosam/formulations/KeyFrameHybridMap.hpp"
 #include "dynosam_common/Types.hpp"

@@ -35,6 +35,8 @@
 #include <unordered_set>
 #include <vector>
 
+#include "dynosam/common/StructuredContainers.hpp"
+#include "dynosam/common/Types.hpp"
 #include "dynosam_common/StructuredContainers.hpp"
 #include "dynosam_common/Types.hpp"
 #include "dynosam_common/utils/GtsamUtils.hpp"

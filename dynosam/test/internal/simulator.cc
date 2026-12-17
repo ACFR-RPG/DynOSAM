@@ -33,6 +33,8 @@
 #include <random>
 #include <variant>
 
+#include "dynosam/common/SensorModels.hpp"
+
 std::mt19937 gen(42);  // Fixed seed for reproducibility
 
 namespace dyno_testing {

@@ -32,6 +32,7 @@
 
 #include <tbb/parallel_for.h>
 
+#include "dynosam/common/Types.hpp"
 #include "dynosam/frontend/vision/FeatureTracker.hpp"
 #include "dynosam/frontend/vision/VisionTools.hpp"
 #include "dynosam_common/Exceptions.hpp"

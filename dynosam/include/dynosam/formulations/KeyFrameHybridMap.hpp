@@ -2,6 +2,7 @@
 
 #include <unordered_set>
 
+#include "dynosam/common/SensorModels.hpp"
 #include "dynosam_common/SensorModels.hpp"
 #include "dynosam_opt/Map.hpp"
 

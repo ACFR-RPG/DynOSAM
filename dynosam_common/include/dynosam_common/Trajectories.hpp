@@ -411,12 +411,6 @@ class MultiObjectTrajectories
 
   MultiObjectTrajectories() = default;
 
-  // this is basically copying everything over and is therefore slow
-  // only needed for backwards compatability
-  MultiObjectTrajectories(const ObjectPoseMap& poses,
-                          const ObjectMotionMap& motion,
-                          const FrameIdTimestampMap& times);
-
   void insert(ObjectId object_id, FrameId frame_id, Timestamp timestamp,
               const PoseWithMotion& data);
 
@@ -432,11 +426,6 @@ class MultiObjectTrajectories
   FrameId lastFrame() const;
   // Most recent timestamp for any object
   Timestamp lastTimestamp() const;
-
-  // Slow - mostly needed for backwards compatability
-  // TODO: actually not needed I think!!
-  ObjectPoseMap toObjectPoseMap() const;
-  ObjectMotionMap toObjectMotionMap() const;
 
   friend std::ostream& operator<<(std::ostream& os,
                                   const MultiObjectTrajectories& trajectory) {

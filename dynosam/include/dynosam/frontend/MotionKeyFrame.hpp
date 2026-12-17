@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dynosam/common/Types.hpp"
 #include "dynosam_common/Types.hpp"
 #include "dynosam_core/DynamicObjects.hpp"
 #include "dynosam_core/DynoState.hpp"

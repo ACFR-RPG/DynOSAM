@@ -32,16 +32,4 @@
 
 #include <unordered_map>
 
-namespace dyno {
-
-bool FrameRangeBase::contains(FrameId frame_id) const {
-  bool r = start <= frame_id;
-  // only check against the end frame if not active
-  if (!is_active) {
-    r &= frame_id < end;
-  }
-  // does not include the end frame
-  return r;
-}
-
-}  // namespace dyno
+namespace dyno {}  // namespace dyno

@@ -30,6 +30,8 @@
 
 #pragma once
 
+#include "dynosam/common/SensorModels.hpp"
+#include "dynosam/common/Types.hpp"
 #include "dynosam/frontend/Frontend-Definitions.hpp"
 #include "dynosam_common/SensorModels.hpp"
 #include "dynosam_common/Types.hpp"

@@ -31,6 +31,7 @@
 
 #include <functional>
 
+#include "dynosam/common/Types.hpp"
 #include "dynosam/frontend/vision/Feature.hpp"
 #include "dynosam/frontend/vision/Vision-Definitions.hpp"
 #include "dynosam_common/StructuredContainers.hpp"

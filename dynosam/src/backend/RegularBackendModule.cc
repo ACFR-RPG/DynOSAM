@@ -37,6 +37,7 @@
 #include "dynosam/backend/Accessor.hpp"
 #include "dynosam/backend/BackendFactory.hpp"
 #include "dynosam/backend/Formulation.hpp"
+#include "dynosam/common/SensorModels.hpp"
 #include "dynosam_common/Flags.hpp"
 #include "dynosam_common/logger/Logger.hpp"
 #include "dynosam_common/utils/SafeCast.hpp"

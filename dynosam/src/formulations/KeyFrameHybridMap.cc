@@ -1,5 +1,7 @@
 #include "dynosam/formulations/KeyFrameHybridMap.hpp"
 
+#include "dynosam/common/SensorModels.hpp"
+
 namespace dyno {
 
 void LandmarkKFNode::add(SharedFrame frame_node,

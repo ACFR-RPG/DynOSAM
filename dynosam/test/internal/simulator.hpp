@@ -35,6 +35,9 @@
 #include <optional>
 #include <variant>
 
+#include "dynosam/common/SensorModels.hpp"
+#include "dynosam/common/StructuredContainers.hpp"
+#include "dynosam/common/Types.hpp"
 #include "dynosam/frontend/VisionImuOutputPacket.hpp"
 #include "dynosam_common/StructuredContainers.hpp"
 #include "dynosam_common/Types.hpp"

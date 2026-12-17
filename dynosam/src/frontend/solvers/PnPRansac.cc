@@ -8,6 +8,7 @@
 #include <opengv/sac_problems/relative_pose/CentralRelativePoseSacProblem.hpp>
 #include <opengv/sac_problems/relative_pose/TranslationOnlySacProblem.hpp>
 
+#include "dynosam/common/Types.hpp"
 #include "dynosam_common/utils/TimingStats.hpp"
 
 namespace dyno {

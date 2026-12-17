@@ -37,6 +37,8 @@
 #include "dynosam/backend/Accessor.hpp"
 #include "dynosam/backend/BackendDefinitions.hpp"
 #include "dynosam/backend/Formulation.hpp"
+#include "dynosam/common/SensorModels.hpp"
+#include "dynosam/common/StructuredContainers.hpp"
 #include "dynosam/formulations/VIOFormulation.hpp"
 #include "dynosam/frontend/MotionKeyFrame.hpp"
 #include "dynosam_common/StructuredContainers.hpp"  //for FrameRange

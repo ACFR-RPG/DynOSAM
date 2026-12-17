@@ -32,6 +32,8 @@
 
 #include "dynosam/backend/Accessor.hpp"
 #include "dynosam/backend/Formulation.hpp"
+#include "dynosam/common/SensorModels.hpp"
+#include "dynosam/common/Types.hpp"
 #include "dynosam/formulations/WorldPoseEstimator.hpp"
 #include "dynosam_opt/Map.hpp"
 

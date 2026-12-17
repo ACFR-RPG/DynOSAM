@@ -33,6 +33,8 @@
 #include <glog/logging.h>
 
 #include "dynosam/backend/Accessor.hpp"
+#include "dynosam/common/SensorModels.hpp"
+#include "dynosam/common/Types.hpp"
 
 namespace dyno {
 

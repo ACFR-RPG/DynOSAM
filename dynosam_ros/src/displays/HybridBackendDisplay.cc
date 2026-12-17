@@ -1,5 +1,6 @@
 #include "dynosam_ros/displays/HybridBackendDisplay.hpp"
 
+#include "dynosam/common/StructuredContainers.hpp"
 #include "dynosam_core/PointCloudProcess.hpp"
 #include "dynosam_ros/BackendDisplayPolicyRos.hpp"
 #include "dynosam_ros/displays/BackendDisplayRos.hpp"

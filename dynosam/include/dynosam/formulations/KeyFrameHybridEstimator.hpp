@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dynosam/common/Types.hpp"
 #include "dynosam/formulations/HybridEstimator.hpp"
 #include "dynosam/formulations/KeyFrameHybridMap.hpp"
 #include "dynosam/frontend/vision/Frame.hpp"

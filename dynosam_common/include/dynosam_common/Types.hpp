@@ -101,9 +101,6 @@ using TrackletIds = std::vector<TrackletId>;
 /// @brief Tracklet id of an invalid landmark/feature
 constexpr static TrackletId InvalidTrackletId{-1};
 
-using BearingVectors =
-    std::vector<gtsam::Vector3, Eigen::aligned_allocator<gtsam::Vector3>>;
-
 /// \brief Eigen aligned std::vector.
 template <typename VALUE_T>
 using AlignedVector = std::vector<VALUE_T, Eigen::aligned_allocator<VALUE_T>>;
@@ -113,10 +110,6 @@ template <typename KEY_T, typename VALUE_T>
 using AlignedMap =
     std::map<KEY_T, VALUE_T, std::less<KEY_T>,
              Eigen::aligned_allocator<std::pair<const KEY_T, VALUE_T>>>;
-
-/// \brief Eigen aligned std::set.
-template <typename VALUE_T>
-using AlignedSet = std::set<VALUE_T, Eigen::aligned_allocator<VALUE_T>>;
 
 using Landmark = gtsam::Point3;
 using Landmarks = gtsam::Point3Vector;  //! Vector of Landmarks using gtsam's
@@ -134,16 +127,6 @@ using KeypointCV = cv::KeyPoint;
 using KeypointsCV = std::vector<KeypointCV>;
 
 using Motion3 = gtsam::Pose3;
-using MotionMap =
-    gtsam::FastMap<TrackletId,
-                   Motion3>;  //! Map of tracklet ids to Motion3 (gtsam::Pose3)
-
-/// @brief Map of FrameIds (k) to Timestamps
-using FrameIdTimestampMap = gtsam::FastMap<FrameId, Timestamp>;
-
-/// @brief Alias to a map of object ids to a vector of tracklet/point pairs
-using TrackedPointsPerObject =
-    gtsam::FastMap<ObjectId, std::vector<std::pair<TrackletId, gtsam::Point3>>>;
 
 // T is expected to have (at least) bitwise | (OR) support
 template <typename T>
@@ -251,15 +234,6 @@ struct TemporalObjectId {
     }
   };
 
-  /// @brief Comparator that orders primarily by object id
-  struct ObjectOrderedComparator {
-    bool operator()(const TemporalObjectId& a,
-                    const TemporalObjectId& b) const noexcept {
-      return std::tie(a.object_id, a.frame_id) <
-             std::tie(b.object_id, b.frame_id);
-    }
-  };
-
   /// @brief Frame ordered comparison
   /// @param other
   /// @return
@@ -309,8 +283,6 @@ struct KeypointIdentifier {
     return os;
   }
 };
-
-enum KeyPointType { STATIC, DYNAMIC };
 
 enum ReferenceFrame { GLOBAL, LOCAL, OBJECT };
 
@@ -697,15 +669,6 @@ class GenericTrackedStatusVector : public std::vector<DERIVEDSTATUS> {
   }
 };
 
-/**
- * @brief Map of key to an estimate containting a reference frame
- *
- * @tparam Key
- * @tparam Estimate
- */
-template <typename Key, typename Estimate>
-using EstimateMap = gtsam::FastMap<Key, ReferenceFrameValue<Estimate>>;
-
 /// @brief Map of key to a MotionReferenceFrame. Used specifically for motions.
 /// @tparam Key
 /// @tparam Estimate
@@ -718,9 +681,6 @@ using MotionEstimateMap = MotionReferenceEstimateMap<ObjectId, Motion3>;
 
 /// @brief Alias of a MotionReferenceFrame using Motion3 (Pose3)
 using Motion3ReferenceFrame = MotionReferenceFrame<Motion3>;
-
-/// @brief Map of object id's to gtsam::Pose3
-using PoseEstimateMap = gtsam::FastMap<ObjectId, gtsam::Pose3>;
 
 // TODO: outer layer should be a unorderd map!
 // TODO: should be more generic than encoding a FrameId!
@@ -917,19 +877,6 @@ class TemporalObjectCentricMap
     return frame_ids;
   }
 };
-
-/// @brief Map of object poses per object per frame
-using ObjectPoseMap = TemporalObjectCentricMap<gtsam::Pose3>;
-/// @brief Map of object motions per object per frame
-using ObjectMotionMap = TemporalObjectCentricMap<Motion3ReferenceFrame>;
-
-// Optional string that can be modified directly (similar to old-stype
-// boost::optional) to access the mutable reference the internal string must be
-// accessed with get()
-//  e.g. optional->get() = "updated string value";
-// This is to overcome the fact that the stdlib does not support
-// std::optional<T&> directly
-using OptionalString = std::optional<std::reference_wrapper<std::string>>;
 
 // template <typename T>
 // std::string to_string(const T& t) {

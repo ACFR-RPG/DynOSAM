@@ -1,5 +1,8 @@
 #pragma once
 
+#include "dynosam/common/SensorModels.hpp"
+#include "dynosam/common/StructuredContainers.hpp"
+#include "dynosam/common/Types.hpp"
 #include "dynosam/frontend/solvers/OpticalFlowAndPoseSolver.hpp"
 #include "dynosam/frontend/solvers/PnPRansac.hpp"
 #include "dynosam/frontend/vision/FeatureTracker.hpp"
