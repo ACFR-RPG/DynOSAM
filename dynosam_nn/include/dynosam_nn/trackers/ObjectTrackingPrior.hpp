@@ -55,6 +55,8 @@ struct ObjectTrackingPrior {
     gtsam::Pose3 L_W{};
     //! time of that estimate
     Timestamp timestamp{};
+    //! camera pose in W at the time of that estimate
+    gtsam::Pose3 X_W{};
     //! body velocity at that estimate: twist [angular; linear] (rad/s, m/s) in
     //! the object frame L, so L_W(t + dt) = L_W * Exp(twist_L * dt)
     gtsam::Vector6 twist_L{gtsam::Vector6::Zero()};

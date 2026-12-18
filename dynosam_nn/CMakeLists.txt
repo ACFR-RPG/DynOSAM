@@ -154,6 +154,7 @@ add_library(${PROJECT_NAME} SHARED
   src/trackers/byte_tracker/Rect.cc
   src/trackers/byte_tracker/STrack.cc
   src/trackers/ByteObjectTracker.cc
+  src/trackers/ObjectBoxPredictor.cc
 
   src/bindings/PyBoostWrapper.cc
 )
@@ -296,6 +297,7 @@ if(BUILD_TESTING)
   ament_add_gmock(${PROJECT_NAME}_test
     test/test_main.cc
     test/test_byte_tracker.cc
+    test/test_box_predictor.cc
   )
   target_link_libraries(${PROJECT_NAME}_test ${PROJECT_NAME})
   install(TARGETS
