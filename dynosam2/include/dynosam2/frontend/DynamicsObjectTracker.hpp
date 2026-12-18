@@ -174,8 +174,6 @@ class DynamicsObjectTracker : public dyno::FactorGraphObjectTracker {
   std::ofstream prior_csv_;
   dyno::FrameId last_frame_id_{0};
   dyno::Timestamp last_timestamp_{};
-  //! debug: predicted camera pose of the last image
-  gtsam::Pose3 last_X_W_k_{};
   std::ofstream dynamics_csv_;
 };
 

@@ -109,8 +109,39 @@ Other measurements:
 
 **Owner's decision:** the estimator must provide smoothed velocities. This is vital and needs dedicated design time. The span stand-in is for testing only.
 
+## Results of 2026-12-18 (evening): dynamics and edge residual both made tracking worse
+
+Mean ± std over 3 runs, no depth. The byte3d / FG / FG + depth runs used the two-pose velocity; the FG + dynamics runs used the 5-state stand-in, whose effect was not isolated.
+
+| Id switches | `mpt_5p_2` (held out) | `mpt_5p_5` (fitting) |
+|---|---|---|
+| byte3d + shift + history | 22.0 ± 2.2 | 31.3 ± 0.9 |
+| **FG** | **18.0 ± 2.2** | **31.0 ± 1.4** |
+| FG + depth | 17.7 ± 0.9 | 31.3 ± 1.3 |
+| FG + dynamics (linear velocity) | 23.7 ± 4.6 | 33.7 ± 3.1 |
+| FG + edge residual (reverted) | 25.7 ± 1.7 | 47.7 ± 0.9 |
+| FG + dynamics + edge + gating on the total (reverted) | 51.0 ± 5.4 | 68.3 ± 8.2 |
+
+The figures are `compare_trackers.png` and `timeline2_*_r1.png` in `results/tracker_eval/` on the desktop; `tracker_eval_compare.py` regenerates them.
+
+**Smoothing the velocity over 5 states did not fix the drift** (1-frame prediction error 1.6 → 2.3 cm; 2-frame 12 → 14 cm). The frame 9 predicted box was the same with either velocity.
+
+**Box check** (map projected at the object's own estimate, no prediction): the map box is about 0.67 × 0.73 the size of the detection and misses the legs. Only 45% of the map points fall inside the object's own mask. The motion-shift box moves the last detection box by the change in the map median and scales it by the change in the map spread, so a partial, outlier-heavy map gives a poor shift and scale when people turn.
+
+**Partial views:** about a third of new ids (23/69 on `mpt_5p_5`, 18/64 on `mpt_5p_2`) are detections mostly inside a larger predicted box of an existing track. The centre + size residual penalises truncation twice (the centre moves as well as the size), and its σ's are tight; Autoware's ByteTrack makes the same point about aspect ratio and uses the top-left corner plus size.
+
+**The edge-wise residual was tried and reverted.** Inward edges got a wide σ (0.25) and outward edges tight fitted σ's, with the gate and birth constants re-placed by hand. It was much worse, because the tight outward σ's and the hand-placed birth constant fragment tracks. Lesson: constants placed one by one, by hand, don't hold up; fit jointly (replay) or use fewer parameters.
+
+**Dynamics term parked** (code kept, `--object_tracker=factor_graph_dynamics`). Its one-frame linear-velocity residual (correct track 1.2 m/s against others 1.7–1.8 m/s) is dominated by PnP noise (about 8 cm per frame ≈ 1.2 m/s). Revisit once the estimator provides smoothed velocities.
+
+## Owner feedback (2026-12-18)
+- Too much code was written before ideas were proven. Outline first, prototype small, prune what fails.
+- Want a method with **minimal tuning / parameters**.
+- Candidate: **point voting**. j's features tracked by optical flow into image k vote for the detection masks they land in; Hungarian matching on vote shares; about one parameter (minimum votes). Size and aspect ratio don't enter, so partial views are handled naturally. The 3D state would be a fallback only when there are no votes (full occlusion). Not started; outline it to the owner first.
+
 ## Next steps
 
+0. (Done on 2026-12-18 evening, see above: the span stand-in and the edge residual didn't help.) Old plan:
 1. Run `trk_dbg_dyn_mpt_5p_5` with the span stand-in and check:
    - frame 9;
    - prediction error against horizon;

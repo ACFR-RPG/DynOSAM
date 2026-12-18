@@ -59,7 +59,6 @@ std::vector<dyno::TrackedObjectDetection> DynamicsObjectTracker::track(
   last_estimates_.clear();
   last_frame_id_ = prior.frame_id;
   last_timestamp_ = prior.timestamp;
-  last_X_W_k_ = prior.X_W_k;
 
   const std::vector<dyno::TrackedObjectDetection> tracked =
       dyno::FactorGraphObjectTracker::track(detections, prior, depth);
@@ -361,8 +360,7 @@ void DynamicsObjectTracker::writeDebugOutput(const cv::Mat& rgb) {
     }
     dynamics_csv_ << "\n";
     prior_csv_.open(std::filesystem::path(debug_folder_) / "prior_poses.csv");
-    prior_csv_ << "frame_id,track_id,estimate_timestamp_ns,tx,ty,tz,rx,ry,rz,"
-                  "X_W_k_tx,X_W_k_ty,X_W_k_tz,X_W_k_rx,X_W_k_ry,X_W_k_rz\n";
+    prior_csv_ << "frame_id,track_id,estimate_timestamp_ns,tx,ty,tz,rx,ry,rz\n";
   }
   const auto pose_csv = [](std::ostream& os, const gtsam::Pose3& T) {
     const gtsam::Vector3 r = gtsam::Rot3::Logmap(T.rotation());
@@ -374,7 +372,6 @@ void DynamicsObjectTracker::writeDebugOutput(const cv::Mat& rgb) {
                << static_cast<int>(p.track_id) << ","
                << p.timestamp.nanoseconds();
     pose_csv(prior_csv_, p.L_W);
-    pose_csv(prior_csv_, last_X_W_k_);
     prior_csv_ << "\n";
   }
   prior_csv_.flush();
