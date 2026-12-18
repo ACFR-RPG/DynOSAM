@@ -89,6 +89,10 @@ void byte_track::STrack::predict() {
     mean_[7] = 0;
   }
   kalman_filter_.predict(mean_, covariance_);
+  // the box used for association (getRect) is the predicted one, as in the
+  // original ByteTrack; without this the last updated box was used, i.e. no
+  // motion prediction
+  updateRect();
 }
 
 void byte_track::STrack::update(const STrack& new_track,
