@@ -33,6 +33,8 @@ class PyObjectDetectorWrapper : public ObjectDetectionTrackerBase {
   static ObjectDetectionTrackerBase::Ptr CreateYoloDetector();
   static ObjectDetectionTrackerBase::Ptr CreateRTDETRDetector();
 
+  // keep the base's process(rgb, prior) visible (it ignores the prior)
+  using ObjectDetectionTrackerBase::process;
   ObjectDetectionResult process(const cv::Mat& image) override;
   ObjectDetectionResult result() const override;
 

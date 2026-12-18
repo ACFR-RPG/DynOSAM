@@ -63,7 +63,12 @@ PYBIND11_MODULE(_core, m) {
       // we need to translate this to a np.dtype (ie. np.int32!!)
       //  .def_readonly_static("MaskDType",
       //  &dyno::ObjectDetectionTrackerBase::MaskDType)
-      .def("process", &dyno::ObjectDetectionTrackerBase::process)
+      // the image-only overload: Python engines do not take an
+      // ObjectTrackingPrior
+      .def("process",
+           static_cast<dyno::ObjectDetectionResult (
+               dyno::ObjectDetectionTrackerBase::*)(const cv::Mat &)>(
+               &dyno::ObjectDetectionTrackerBase::process))
       .def("on_destruction",
            &dyno::PyObjectDetectionTrackerTrampoline::onDestruction)
       .def("mask", &dyno::ObjectDetectionTrackerBase::mask)

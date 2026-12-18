@@ -44,6 +44,22 @@ class ObjectDetectionTrackerBase {
   virtual ObjectDetectionResult process(const cv::Mat& rgb) = 0;
 
   /**
+   * @brief Detect and track objects in the next RGB image, given estimated
+   * object states that the tracker may use to predict its tracks.
+   *
+   * Default: the prior is ignored (process(rgb)).
+   *
+   * @param rgb const cv::Mat&
+   * @param prior estimated object states for this image
+   * @return ObjectDetectionResult
+   */
+  virtual ObjectDetectionResult process(const cv::Mat& rgb,
+                                        const ObjectTrackingPrior& prior) {
+    (void)prior;
+    return process(rgb);
+  }
+
+  /**
    * @brief The latest result produced by process().
    *
    * @return ObjectDetectionResult
@@ -105,7 +121,17 @@ class ObjectDetectionTracker : public ObjectDetectionTrackerBase {
   ObjectDetectionTracker(ObjectDetectionEngine::Ptr detector,
                          ObjectTracker::Ptr tracker);
 
+  /**
+   * @brief Detect and track with no prior (process(rgb,
+   * ObjectTrackingPrior{})).
+   */
   ObjectDetectionResult process(const cv::Mat& rgb) override;
+  /**
+   * @brief Detect, then track with the prior passed to the tracker
+   * (ObjectTracker::track(detections, prior)).
+   */
+  ObjectDetectionResult process(const cv::Mat& rgb,
+                                const ObjectTrackingPrior& prior) override;
   ObjectDetectionResult result() const override { return result_; }
 
   /**

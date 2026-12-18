@@ -45,6 +45,9 @@ class ByteObjectTracker : public ObjectTracker {
  public:
   DYNO_POINTER_TYPEDEFS(ByteObjectTracker)
 
+  // keep the base's track(detections, prior) visible (it ignores the prior)
+  using ObjectTracker::track;
+
   std::vector<TrackedObjectDetection> track(
       const std::vector<ObjectDetection>& detections) override;
 

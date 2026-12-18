@@ -34,6 +34,7 @@
 
 #include "dynosam_common/Types.hpp"
 #include "dynosam_core/DynamicObjects.hpp"
+#include "dynosam_nn/trackers/ObjectTrackingPrior.hpp"
 
 namespace dyno {
 
@@ -52,6 +53,23 @@ class ObjectTracker {
   virtual ~ObjectTracker() = default;
   virtual std::vector<TrackedObjectDetection> track(
       const std::vector<ObjectDetection>& detections) = 0;
+
+  /**
+   * @brief Tracks the detections of the next image, given estimated object
+   * states that the tracker may use to predict its tracks.
+   *
+   * Default: the prior is ignored (track(detections)).
+   *
+   * @param detections untracked detections of image k
+   * @param prior estimated object states for image k
+   * @return std::vector<TrackedObjectDetection>
+   */
+  virtual std::vector<TrackedObjectDetection> track(
+      const std::vector<ObjectDetection>& detections,
+      const ObjectTrackingPrior& prior) {
+    (void)prior;
+    return track(detections);
+  }
 };
 
 }  // namespace dyno

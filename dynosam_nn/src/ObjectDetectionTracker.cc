@@ -30,6 +30,11 @@ void ObjectDetectionTracker::warmUp(const cv::Size& image_size) {
 }
 
 ObjectDetectionResult ObjectDetectionTracker::process(const cv::Mat& rgb) {
+  return process(rgb, ObjectTrackingPrior{});
+}
+
+ObjectDetectionResult ObjectDetectionTracker::process(
+    const cv::Mat& rgb, const ObjectTrackingPrior& prior) {
   // Untracked detections of this image
   const std::vector<ObjectDetection> detections = detector_->detect(rgb);
 
@@ -38,7 +43,7 @@ ObjectDetectionResult ObjectDetectionTracker::process(const cv::Mat& rgb) {
   std::vector<TrackedObjectDetection> tracked_detections;
   {
     utils::ChronoTimingStats timing("object_detection_tracker.track", 5);
-    tracked_detections = tracker_->track(detections);
+    tracked_detections = tracker_->track(detections, prior);
   }
 
   ObjectDetectionResult result;
