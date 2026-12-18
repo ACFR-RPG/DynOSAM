@@ -72,6 +72,44 @@ class ObjectTracker {
   }
 
   /**
+   * @brief Tracks with a prior and a depth image registered to the detections'
+   * image (to measure each detection's depth).
+   *
+   * Default: the depth is ignored (track(detections, prior)).
+   *
+   * @param detections untracked detections of image k
+   * @param prior estimated object states for image k
+   * @param depth depth [m] per pixel (CV_64F); empty when not available
+   * @return std::vector<TrackedObjectDetection>
+   */
+  virtual std::vector<TrackedObjectDetection> track(
+      const std::vector<ObjectDetection>& detections,
+      const ObjectTrackingPrior& prior, const cv::Mat& depth) {
+    (void)depth;
+    return track(detections, prior);
+  }
+
+  /**
+   * @brief Tracks with a prior, a depth image and the image the detections
+   * were made on (e.g. to track points between images).
+   *
+   * Default: the image is ignored (track(detections, prior, depth)).
+   *
+   * @param detections untracked detections of image k
+   * @param prior estimated object states for image k
+   * @param depth depth [m] per pixel (CV_64F); empty when not available
+   * @param rgb image k (BGR, 8-bit)
+   * @return std::vector<TrackedObjectDetection>
+   */
+  virtual std::vector<TrackedObjectDetection> track(
+      const std::vector<ObjectDetection>& detections,
+      const ObjectTrackingPrior& prior, const cv::Mat& depth,
+      const cv::Mat& rgb) {
+    (void)rgb;
+    return track(detections, prior, depth);
+  }
+
+  /**
    * @brief Writes debugging output for the image last passed to track.
    *
    * Default: nothing.

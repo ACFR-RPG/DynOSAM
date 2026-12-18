@@ -187,8 +187,8 @@ void DoGraph::getMap(gtsam::Point3Vector& m_L) const {
   }
 }
 
-bool DoGraph::getBodyVelocity(dyno::FrameId frame_id,
-                              Velocity3& velocity_L) const {
+bool DoGraph::getBodyVelocity(dyno::FrameId frame_id, Velocity3& velocity_L,
+                              size_t span) const {
   // the state at k and the object's previous state in the same object frame
   if (!stateExists(frame_id)) {
     return false;
@@ -198,6 +198,16 @@ bool DoGraph::getBodyVelocity(dyno::FrameId frame_id,
     return false;
   }
   const DOGraphState& current_state = states_.at(frame_id);
+
+  // go further back, up to span states, staying in k's anchor segment
+  const dyno::FrameId anchor = current_state.anchorFrameId();
+  for (size_t age = 2; age <= span; ++age) {
+    const DOGraphState* earlier{nullptr};
+    if (!stateByAge(frame_id, age, earlier) || earlier->frameId() < anchor) {
+      break;
+    }
+    previous_state = earlier;
+  }
 
   // constant twist from the previous pose to this one, over their time gap
   velocity_L =

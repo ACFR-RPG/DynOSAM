@@ -125,6 +125,22 @@ TEST(Byte3DObjectTracker, WritesDebugImageAndCsv) {
 
   EXPECT_TRUE(std::filesystem::exists(folder / "frame_000001.png"));
   EXPECT_TRUE(std::filesystem::exists(folder / "frame_000002.png"));
+  EXPECT_TRUE(std::filesystem::exists(folder / "masks" / "frame_000002.png"));
+
+  // offline association inputs: object j at frame 2, 25 landmarks at 10 m
+  std::ifstream objects(folder / "objects.csv");
+  std::vector<std::string> object_lines;
+  for (std::string line; std::getline(objects, line);) {
+    object_lines.push_back(line);
+  }
+  ASSERT_EQ(object_lines.size(), 2u);
+  EXPECT_THAT(object_lines[1], ::testing::HasSubstr(",10,1,25"));
+  std::ifstream detections(folder / "detections.csv");
+  size_t num_detection_lines = 0;
+  for (std::string line; std::getline(detections, line);) {
+    num_detection_lines++;
+  }
+  EXPECT_EQ(num_detection_lines, 3u);
 
   // header, the new track of frame 1, the 3D-matched track of frame 2
   std::ifstream csv(folder / "tracker_debug.csv");

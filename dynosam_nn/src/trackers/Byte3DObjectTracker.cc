@@ -2,6 +2,7 @@
 
 #include <glog/logging.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <iomanip>
 #include <opencv4/opencv2/imgcodecs.hpp>
@@ -114,11 +115,23 @@ std::vector<TrackedObjectDetection> Byte3DObjectTracker::track(
                               toByteTrackRect(*prediction.box));
     }
 
-    // projected landmarks, for the debug image only
+    // projected landmarks and their depth, for the debug output only
     if (!debug_output_folder_.empty()) {
-      prediction.landmarks = projectLandmarks(
-          *camera_, prior.X_W_k, predictObjectPose(object, prior.timestamp),
-          object.m_L);
+      const gtsam::Pose3 L_W_k = predictObjectPose(object, prior.timestamp);
+      prediction.landmarks =
+          projectLandmarks(*camera_, prior.X_W_k, L_W_k, object.m_L);
+      prediction.prediction_horizon =
+          (prior.timestamp - object.timestamp).seconds();
+      std::vector<double> depths;
+      const gtsam::Pose3 X_C_L = prior.X_W_k.inverse() * L_W_k;
+      for (const auto& [index, pixel] : prediction.landmarks) {
+        depths.push_back((X_C_L * object.m_L[index]).z());
+      }
+      if (!depths.empty()) {
+        std::nth_element(depths.begin(), depths.begin() + depths.size() / 2,
+                         depths.end());
+        prediction.depth = depths[depths.size() / 2];
+      }
     }
     debug_frame.predictions.emplace(object_id, prediction);
   }
@@ -199,6 +212,77 @@ void Byte3DObjectTracker::writeDebugOutput(const cv::Mat& rgb) {
                << iouCsv(predicted, detection) << "," << num_landmarks << "\n";
   }
   debug_csv_.flush();
+
+  // offline association inputs: prior objects, detections, detection masks
+  const int64_t stamp_ns = debug_frame_.timestamp.nanoseconds();
+  const size_t frame = static_cast<size_t>(debug_frame_.frame_id);
+  if (!objects_csv_.is_open()) {
+    objects_csv_.open(folder / "objects.csv");
+    objects_csv_
+        << "frame_id,timestamp_ns,object_id,has_track,"
+           "predicted_x,predicted_y,predicted_w,predicted_h,"
+           "kalman_x,kalman_y,kalman_w,kalman_h,"
+           "predicted_depth,prediction_horizon,num_landmarks_in_view\n";
+    detections_csv_.open(folder / "detections.csv");
+    detections_csv_ << "frame_id,timestamp_ns,detection_index,x,y,w,h,"
+                       "confidence,class_name\n";
+    std::filesystem::create_directories(folder / "masks");
+  }
+  std::unordered_map<size_t, const AssociationRecord*> records;
+  for (const AssociationRecord& record : debug_frame_.association) {
+    records[record.track_id] = &record;
+  }
+  for (const auto& [object_id, prediction] : debug_frame_.predictions) {
+    const auto record = records.find(static_cast<size_t>(object_id));
+    const bool has_track =
+        record != records.end() && record->second->outcome != Outcome::kNew;
+    std::optional<cv::Rect2f> kalman;
+    if (has_track) kalman = toCvRect(record->second->kalman_rect);
+    objects_csv_ << frame << "," << stamp_ns << ","
+                 << static_cast<int>(object_id) << "," << has_track << ","
+                 << rectCsv(prediction.box) << "," << rectCsv(kalman) << ",";
+    if (prediction.depth) objects_csv_ << *prediction.depth;
+    objects_csv_ << "," << prediction.prediction_horizon << ","
+                 << prediction.landmarks.size() << "\n";
+  }
+  objects_csv_.flush();
+
+  cv::Mat labels = cv::Mat::zeros(rgb.size(), CV_16UC1);
+  for (size_t d = 0; d < debug_frame_.detections.size(); d++) {
+    const ObjectDetection& detection = debug_frame_.detections[d];
+    const cv::Rect& b = detection.bounding_box;
+    detections_csv_ << frame << "," << stamp_ns << "," << d << "," << b.x << ","
+                    << b.y << "," << b.width << "," << b.height << ","
+                    << detection.confidence << "," << detection.class_name
+                    << "\n";
+    if (!detection.mask.empty() && detection.mask.size() == labels.size()) {
+      labels.setTo(static_cast<uint16_t>(d + 1), detection.mask);
+    }
+  }
+  detections_csv_.flush();
+
+  // the output, with each track's matched detection box (as the factor-graph
+  // tracker's tracked.csv, for evaluation)
+  if (!tracked_csv_.is_open()) {
+    tracked_csv_.open(folder / "tracked.csv");
+    tracked_csv_ << "frame_id,timestamp_ns,track_id,x,y,w,h,confidence\n";
+  }
+  for (const TrackedObjectDetection& t : debug_frame_.tracked) {
+    if (!t.isValid()) continue;
+    cv::Rect2f b = t.bounding_box;
+    const auto record = records.find(static_cast<size_t>(t.object_id));
+    if (record != records.end() && record->second->detection_rect) {
+      b = toCvRect(*record->second->detection_rect);
+    }
+    tracked_csv_ << frame << "," << stamp_ns << ","
+                 << static_cast<int>(t.object_id) << "," << b.x << "," << b.y
+                 << "," << b.width << "," << b.height << "," << t.confidence
+                 << "\n";
+  }
+  tracked_csv_.flush();
+  std::ostringstream mask_name;
+  mask_name << "frame_" << std::setw(6) << std::setfill('0') << frame << ".png";
+  cv::imwrite((folder / "masks" / mask_name.str()).string(), labels);
 }
 
 cv::Mat Byte3DObjectTracker::drawDebugImage(const cv::Mat& rgb) const {

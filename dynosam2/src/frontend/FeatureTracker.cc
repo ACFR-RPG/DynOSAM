@@ -2,6 +2,7 @@
 
 #include <tbb/task_group.h>
 
+#include "dynosam2/frontend/DynamicsObjectTracker.hpp"
 #include "dynosam_common/anms/NonMaximumSuppression.h"
 #include "dynosam_common/logger/Logger.hpp"
 #include "dynosam_common/utils/Timing.hpp"
@@ -9,6 +10,7 @@
 #include "dynosam_nn/YoloV8ObjectDetector.hpp"
 #include "dynosam_nn/trackers/Byte3DObjectTracker.hpp"
 #include "dynosam_nn/trackers/ByteObjectTracker.hpp"
+#include "dynosam_nn/trackers/FactorGraphObjectTracker.hpp"
 
 // prototype flags, defined in Parameters.cc
 DECLARE_string(object_tracker);
@@ -16,6 +18,9 @@ DECLARE_string(byte3d_box_predictor);
 DECLARE_bool(tracker_debug_output);
 DECLARE_bool(byte3d_keep_lost_with_prior);
 DECLARE_int32(byte3d_max_prior_age);
+DECLARE_bool(fg_tracker_use_depth);
+DECLARE_double(fg_tracker_p_detect);
+DECLARE_double(fg_tracker_delete_threshold);
 
 namespace dyno2 {
 
@@ -34,7 +39,9 @@ static dyno::ObjectTracker::Ptr MakeObjectTracker(Camera::Ptr camera) {
   if (FLAGS_object_tracker == "byte") {
     return std::make_shared<dyno::ByteObjectTracker>();
   }
-  CHECK_EQ(FLAGS_object_tracker, "byte3d")
+  CHECK(FLAGS_object_tracker == "byte3d" ||
+        FLAGS_object_tracker == "factor_graph" ||
+        FLAGS_object_tracker == "factor_graph_dynamics")
       << "Unknown --object_tracker " << FLAGS_object_tracker;
 
   dyno::ObjectBoxPredictor::Ptr predictor;
@@ -48,6 +55,26 @@ static dyno::ObjectTracker::Ptr MakeObjectTracker(Camera::Ptr camera) {
   const std::string debug_output_folder =
       FLAGS_tracker_debug_output ? dyno::getOutputFilePath("tracker_debug")
                                  : "";
+  if (FLAGS_object_tracker == "factor_graph" ||
+      FLAGS_object_tracker == "factor_graph_dynamics") {
+    dyno::FactorGraphObjectTracker::Params params;
+    params.association.use_depth = FLAGS_fg_tracker_use_depth;
+    params.p_detect = FLAGS_fg_tracker_p_detect;
+    params.delete_threshold = FLAGS_fg_tracker_delete_threshold;
+    if (FLAGS_object_tracker == "factor_graph_dynamics") {
+      LOG(INFO) << "Using factor_graph_dynamics object tracker (3D dynamics "
+                   "term), depth "
+                << (params.association.use_depth ? "on" : "off");
+      return std::make_shared<dyno2::DynamicsObjectTracker>(
+          camera, predictor, params,
+          dyno2::DynamicsObjectTracker::DynamicsParams{}, debug_output_folder);
+    }
+    LOG(INFO) << "Using factor_graph object tracker with "
+              << FLAGS_byte3d_box_predictor << " box predictor, depth "
+              << (params.association.use_depth ? "on" : "off");
+    return std::make_shared<dyno::FactorGraphObjectTracker>(
+        camera, predictor, params, debug_output_folder);
+  }
   LOG(INFO) << "Using byte3d object tracker with " << FLAGS_byte3d_box_predictor
             << " box predictor"
             << (debug_output_folder.empty()
@@ -365,8 +392,12 @@ FeatureTracker::ObjectDetectionImpl::detectionViaInference(
 
   VLOG(50) << "Running object detection and tracking inference k="
            << image_container.frameId();
-  return {detection_engine->process(image_container.rgb(), tracking_prior),
-          true};
+  // the depth image (RGB-D) lets the tracker measure each detection's depth
+  const cv::Mat depth =
+      image_container.hasDepth() ? image_container.depth().image() : cv::Mat();
+  return {
+      detection_engine->process(image_container.rgb(), depth, tracking_prior),
+      true};
 }
 
 FeatureTracker::GfttDetector::GfttDetector(const cv::Size& size)

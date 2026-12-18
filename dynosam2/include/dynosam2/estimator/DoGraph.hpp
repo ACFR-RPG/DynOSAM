@@ -104,22 +104,33 @@ class DoGraph : public BaGraphStates<DOGraphState> {
   /**
    * @brief Body velocity of the object at frame_id, computed from its poses.
    *
-   * The constant SE(3) twist that takes the previous state's pose to this one:
+   * The constant SE(3) twist that takes an earlier state's pose to this one:
    * L_W_k = L_W_prev * Exp(twist * (t_k - t_prev)) (computeBodyVelocity).
-   * The previous state is the object's last state before frame_id; frames
-   * where the object was not estimated are skipped and the time between the
-   * two states is used. Not stored, so it follows every refinement of the
-   * poses.
+   * The earlier state is the object's span-th state before frame_id, or the
+   * oldest one in the same anchor segment if there are fewer; frames where the
+   * object was not estimated are skipped and the time between the two states
+   * is used. A span > 1 averages out frame-to-frame pose noise. Not stored, so
+   * it follows every refinement of the poses.
+   *
+   * TESTING ONLY (span > 1): a stand-in so the tracker can be tested with a
+   * less noisy velocity. It is not the intended design: the estimates
+   * themselves must hold smoothed velocities (velocity state /
+   * constant-velocity model in the object BA). Today velocity is not a BA
+   * variable, and the only smoothing (HybridSmoothingFactor, newest three
+   * motions, loose sigmas) leaves the two-pose difference jittering by
+   * several rad/s frame to frame. See docs/object_tracking_notes.md.
    *
    * @param frame_id frame k of the state
    * @param velocity_L [out] angular [rad/s] and linear [m/s] velocity, both in
    * the object frame L
+   * @param span number of states back to difference over (>= 1)
    * @return false if frame_id has no state, or no previous state in the same
    * anchor segment: at an anchor keyframe the object frame L is redefined
    * (new centroid, identity rotation), so the poses either side of it are not
    * a motion of one frame
    */
-  bool getBodyVelocity(dyno::FrameId frame_id, Velocity3& velocity_L) const;
+  bool getBodyVelocity(dyno::FrameId frame_id, Velocity3& velocity_L,
+                       size_t span = 1) const;
 
   /**
    * @brief The object's current map: its landmarks m_L in the object frame L.

@@ -35,6 +35,12 @@ ObjectDetectionResult ObjectDetectionTracker::process(const cv::Mat& rgb) {
 
 ObjectDetectionResult ObjectDetectionTracker::process(
     const cv::Mat& rgb, const ObjectTrackingPrior& prior) {
+  return process(rgb, cv::Mat(), prior);
+}
+
+ObjectDetectionResult ObjectDetectionTracker::process(
+    const cv::Mat& rgb, const cv::Mat& depth,
+    const ObjectTrackingPrior& prior) {
   // Untracked detections of this image
   const std::vector<ObjectDetection> detections = detector_->detect(rgb);
 
@@ -43,7 +49,7 @@ ObjectDetectionResult ObjectDetectionTracker::process(
   std::vector<TrackedObjectDetection> tracked_detections;
   {
     utils::ChronoTimingStats timing("object_detection_tracker.track", 5);
-    tracked_detections = tracker_->track(detections, prior);
+    tracked_detections = tracker_->track(detections, prior, depth, rgb);
   }
   tracker_->writeDebugOutput(rgb);
 

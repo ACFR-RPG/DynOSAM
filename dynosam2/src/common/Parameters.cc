@@ -10,13 +10,22 @@ DEFINE_bool(use_fullgraph, false, "If the full graph estimator should be used");
 // Prototype (object tracking with 3D predicted boxes); read as FLAGS_* in
 // DynamicSlam.cc and FeatureTracker.cc until kept
 DEFINE_string(object_tracker, "byte",
-              "Object tracker used with inference: byte (ByteTrack) or byte3d "
+              "Object tracker used with inference: byte (ByteTrack), byte3d "
               "(ByteTrack associating with boxes predicted from the estimated "
-              "object states)");
+              "object states), factor_graph (discrete factor-graph "
+              "association with those predictions, existence per track) or "
+              "factor_graph_dynamics (factor_graph plus a 3D dynamics term "
+              "per hypothesis; prototype)");
 DEFINE_string(byte3d_box_predictor, "landmarks",
               "Box predictor of the byte3d tracker: landmarks (box around the "
               "projected landmarks) or motion_shift (the last box moved by the "
               "projected motion)");
+DEFINE_int32(
+    object_prior_velocity_span, 5,
+    "object tracking prior: the object's body velocity is differenced "
+    "over this many states back (same anchor segment), to average out "
+    "frame-to-frame pose noise. TESTING ONLY: the estimates themselves "
+    "should hold smoothed velocities (see DoGraph::getBodyVelocity).");
 DEFINE_int32(byte3d_max_prior_age, 30,
              "Objects whose last state is more frames old than this are left "
              "out of the byte3d tracker's prior");
@@ -24,9 +33,17 @@ DEFINE_bool(byte3d_keep_lost_with_prior, false,
             "byte3d tracker: keep lost tracks for --byte3d_max_prior_age "
             "frames (as long as the prior can predict them) instead of "
             "ByteTrack's 15");
+DEFINE_bool(fg_tracker_use_depth, true,
+            "factor_graph tracker: use each detection's depth (median of the "
+            "depth image in its mask; RGB-D only) in the association");
+DEFINE_double(fg_tracker_p_detect, 0.8,
+              "factor_graph tracker: detection probability of a visible track");
+DEFINE_double(fg_tracker_delete_threshold, 0.05,
+              "factor_graph tracker: tracks are deleted below this existence "
+              "probability");
 DEFINE_bool(tracker_debug_output, false,
-            "byte3d tracker: write a debug image per frame and "
-            "tracker_debug.csv to <output_path>/tracker_debug");
+            "byte3d / factor_graph tracker: write a debug image and csv rows "
+            "per frame to <output_path>/tracker_debug");
 DEFINE_bool(estimate_dynamic_objects, true,
             "If dynamic objects should be estimated for");
 DEFINE_bool(log_trajectories, false, "If trajectories should be logged.");

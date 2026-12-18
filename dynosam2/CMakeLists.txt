@@ -52,6 +52,7 @@ add_library(${PROJECT_NAME} SHARED
   src/frontend/FeatureBlockContainer.cc
   src/frontend/SparseFlow.cc
   src/frontend/FeatureTracker.cc
+  src/frontend/DynamicsObjectTracker.cc
   src/frontend/GeometryUpdater.cc
   src/frontend/MatchingAdaptor.cc
   src/frontend/FlowRefinement.cc

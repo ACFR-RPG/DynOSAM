@@ -60,6 +60,24 @@ class ObjectDetectionTrackerBase {
   }
 
   /**
+   * @brief Detect and track with a prior and a depth image registered to rgb,
+   * which a tracker may use to measure each detection's depth.
+   *
+   * Default: the depth is ignored (process(rgb, prior)).
+   *
+   * @param rgb const cv::Mat&
+   * @param depth depth [m] per pixel of rgb (CV_64F); empty when not available
+   * @param prior estimated object states for this image
+   * @return ObjectDetectionResult
+   */
+  virtual ObjectDetectionResult process(const cv::Mat& rgb,
+                                        const cv::Mat& depth,
+                                        const ObjectTrackingPrior& prior) {
+    (void)depth;
+    return process(rgb, prior);
+  }
+
+  /**
    * @brief The latest result produced by process().
    *
    * @return ObjectDetectionResult
@@ -131,6 +149,12 @@ class ObjectDetectionTracker : public ObjectDetectionTrackerBase {
    * (ObjectTracker::track(detections, prior)).
    */
   ObjectDetectionResult process(const cv::Mat& rgb,
+                                const ObjectTrackingPrior& prior) override;
+  /**
+   * @brief Detect, then track with the prior and depth passed to the tracker
+   * (ObjectTracker::track(detections, prior, depth)).
+   */
+  ObjectDetectionResult process(const cv::Mat& rgb, const cv::Mat& depth,
                                 const ObjectTrackingPrior& prior) override;
   ObjectDetectionResult result() const override { return result_; }
 

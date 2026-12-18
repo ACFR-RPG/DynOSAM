@@ -49,10 +49,10 @@ dyno::Motion3ReferenceFrame SlamBackend::getDoMotion(
 }
 
 bool SlamBackend::getDoBodyVelocity(dyno::TemporalObjectId id,
-                                    Velocity3& velocity_L) const {
+                                    Velocity3& velocity_L, size_t span) const {
   CHECK(hasObjectEstimator(id.object_id));
   return object_estimators_.at(id.object_id)
-      .getBodyVelocity(id.frame_id, velocity_L);
+      .getBodyVelocity(id.frame_id, velocity_L, span);
 }
 
 ObjectOdometry SlamBackend::getDoOdometry(dyno::TemporalObjectId id) const {

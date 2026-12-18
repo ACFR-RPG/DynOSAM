@@ -58,10 +58,11 @@ class SlamBackend {
    * @param id object j and frame k
    * @param velocity_L [out] angular [rad/s] and linear [m/s] velocity, in the
    * object frame L
+   * @param span states back to difference over (DoGraph::getBodyVelocity)
    * @return false if there is none (e.g. at an anchor keyframe)
    */
-  bool getDoBodyVelocity(dyno::TemporalObjectId id,
-                         Velocity3& velocity_L) const;
+  bool getDoBodyVelocity(dyno::TemporalObjectId id, Velocity3& velocity_L,
+                         size_t span = 1) const;
 
   /**
    * @brief Odometry of object j at k: pose, motion, body velocity and

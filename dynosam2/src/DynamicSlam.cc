@@ -14,6 +14,7 @@
 // prototype flags, defined in Parameters.cc
 DECLARE_string(object_tracker);
 DECLARE_int32(byte3d_max_prior_age);
+DECLARE_int32(object_prior_velocity_span);
 
 namespace dyno2 {
 
@@ -547,7 +548,9 @@ dyno::ObjectTrackingPrior DynamicSlam::makeObjectTrackingPrior(
   prior.frame_id = frame_id;
   prior.timestamp = timestamp;
   prior.X_W_k = X_W_k;
-  if (FLAGS_object_tracker != "byte3d") {
+  if (FLAGS_object_tracker != "byte3d" &&
+      FLAGS_object_tracker != "factor_graph" &&
+      FLAGS_object_tracker != "factor_graph_dynamics") {
     return prior;
   }
 
@@ -562,10 +565,16 @@ dyno::ObjectTrackingPrior DynamicSlam::makeObjectTrackingPrior(
       continue;
     }
 
-    // its pose and body velocity there (none at an anchor keyframe)
+    // its pose and body velocity there (none at an anchor keyframe),
+    // differenced over several states to average out pose noise
     const dyno::TemporalObjectId id(last_frame, object_id);
     Velocity3 velocity_L;
-    if (!estimator_.getDoBodyVelocity(id, velocity_L)) continue;
+    if (!estimator_.getDoBodyVelocity(
+            id, velocity_L,
+            static_cast<size_t>(
+                std::max(1, FLAGS_object_prior_velocity_span)))) {
+      continue;
+    }
 
     dyno::ObjectTrackingPrior::Object object;
     object.L_W = estimator_.getDoPose(id);

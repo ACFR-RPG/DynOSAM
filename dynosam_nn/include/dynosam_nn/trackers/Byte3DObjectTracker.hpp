@@ -71,6 +71,10 @@ class Byte3DObjectTracker : public ByteObjectTracker {
     std::optional<cv::Rect2f> box;
     //! landmarks projected at the predicted object and camera pose
     std::map<size_t, Keypoint> landmarks;
+    //! median depth (camera z) of those landmarks [m]
+    std::optional<double> depth;
+    //! time from the object's last estimate to this image [s]
+    double prediction_horizon{0.0};
   };
 
   //! What happened in the last call to track, for debugging
@@ -117,6 +121,14 @@ class Byte3DObjectTracker : public ByteObjectTracker {
   /**
    * @brief Writes the debug image of the last frame and its rows of
    * tracker_debug.csv to the debug output folder (if set).
+   *
+   * Also writes the inputs of an offline association experiment:
+   * objects.csv (per prior object: predicted box, median landmark depth,
+   * prediction horizon, whether it has a track and its Kalman box),
+   * detections.csv (every detection with its index) and masks/ (a 16-bit label
+   * image per frame, pixel = detection index + 1, 0 = none; later detections
+   * overwrite earlier ones where masks overlap). tracked.csv: the output
+   * with each track's matched detection box (for evaluation).
    */
   void writeDebugOutput(const cv::Mat& rgb) override;
 
@@ -158,6 +170,11 @@ class Byte3DObjectTracker : public ByteObjectTracker {
   DebugFrame debug_frame_;
   //! opened on the first writeDebugOutput
   std::ofstream debug_csv_;
+  //! inputs for offline association experiments (written with debug output)
+  std::ofstream objects_csv_;
+  std::ofstream detections_csv_;
+  //! the output with matched detection boxes, for evaluation
+  std::ofstream tracked_csv_;
 };
 
 }  // namespace dyno
