@@ -61,7 +61,7 @@ struct ObjectTrackingPrior {
     //! the object frame L, so L_W(t + dt) = L_W * Exp(twist_L * dt)
     gtsam::Vector6 twist_L{gtsam::Vector6::Zero()};
     //! landmarks in the object frame L
-    std::vector<gtsam::Point3> m_L{};
+    gtsam::Point3Vector m_L{};
   };
 
   //! image k

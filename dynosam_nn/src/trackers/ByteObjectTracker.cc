@@ -39,11 +39,17 @@ cv::Rect fromByeTrackRect(const byte_track::Rect<T>& rect) {
                   static_cast<int>(rect.height()));
 }
 
+// ByteTracker keeps lost tracks frame_rate / 30 * track_buffer frames
+ByteObjectTracker::ByteObjectTracker(size_t max_frames_lost)
+    : impl_tracker_(30, static_cast<int>(max_frames_lost)) {}
+
 std::vector<TrackedObjectDetection> ByteObjectTracker::track(
     const std::vector<ObjectDetection>& detections) {
-  std::vector<byte_track::STrackPtr> object_tracks =
-      impl_tracker_.update(detections);
+  return toTrackedDetections(impl_tracker_.update(detections));
+}
 
+std::vector<TrackedObjectDetection> ByteObjectTracker::toTrackedDetections(
+    const std::vector<byte_track::STrackPtr>& object_tracks) {
   std::vector<TrackedObjectDetection> output;
   output.reserve(object_tracks.size());
   for (size_t i = 0; i < object_tracks.size(); i++) {

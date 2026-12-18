@@ -45,6 +45,7 @@ ObjectDetectionResult ObjectDetectionTracker::process(
     utils::ChronoTimingStats timing("object_detection_tracker.track", 5);
     tracked_detections = tracker_->track(detections, prior);
   }
+  tracker_->writeDebugOutput(rgb);
 
   ObjectDetectionResult result;
   result.input_image = rgb;

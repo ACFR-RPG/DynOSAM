@@ -38,9 +38,10 @@ gtsam::Pose3 predictObjectPose(const ObjectTrackingPrior::Object& object,
   return object.L_W * gtsam::Pose3::Expmap(object.twist_L * dt.seconds());
 }
 
-std::map<size_t, Keypoint> projectLandmarks(
-    const Camera& camera, const gtsam::Pose3& X_W, const gtsam::Pose3& L_W,
-    const std::vector<gtsam::Point3>& m_L) {
+std::map<size_t, Keypoint> projectLandmarks(const Camera& camera,
+                                            const gtsam::Pose3& X_W,
+                                            const gtsam::Pose3& L_W,
+                                            const gtsam::Point3Vector& m_L) {
   // object frame -> camera frame
   const gtsam::Pose3 X_C_L = X_W.inverse() * L_W;
 

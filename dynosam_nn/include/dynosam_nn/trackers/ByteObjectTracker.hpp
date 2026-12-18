@@ -45,13 +45,32 @@ class ByteObjectTracker : public ObjectTracker {
  public:
   DYNO_POINTER_TYPEDEFS(ByteObjectTracker)
 
+  //! ByteTrack's default: lost tracks are kept 15 frames
+  ByteObjectTracker() = default;
+
+  /**
+   * @param max_frames_lost frames a lost track is kept (re-associable) before
+   * it is removed
+   */
+  explicit ByteObjectTracker(size_t max_frames_lost);
+
   // keep the base's track(detections, prior) visible (it ignores the prior)
   using ObjectTracker::track;
 
   std::vector<TrackedObjectDetection> track(
       const std::vector<ObjectDetection>& detections) override;
 
- private:
+ protected:
+  /**
+   * @brief Converts ByteTrack's output tracks to tracked detections, with the
+   * track id as object id.
+   *
+   * @param object_tracks tracks returned by ByteTracker::update
+   * @return std::vector<TrackedObjectDetection>
+   */
+  static std::vector<TrackedObjectDetection> toTrackedDetections(
+      const std::vector<byte_track::STrackPtr>& object_tracks);
+
   ::byte_track::ByteTracker impl_tracker_;
 };
 

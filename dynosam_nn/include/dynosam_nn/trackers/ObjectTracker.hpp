@@ -70,6 +70,15 @@ class ObjectTracker {
     (void)prior;
     return track(detections);
   }
+
+  /**
+   * @brief Writes debugging output for the image last passed to track.
+   *
+   * Default: nothing.
+   *
+   * @param rgb the image whose detections were last tracked
+   */
+  virtual void writeDebugOutput(const cv::Mat& rgb) { (void)rgb; }
 };
 
 }  // namespace dyno

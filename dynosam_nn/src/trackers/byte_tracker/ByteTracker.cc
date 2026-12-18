@@ -83,6 +83,28 @@ std::vector<byte_track::STrackPtr> byte_track::ByteTracker::update(
     }
   }
 
+  // debugging record of every existing track, updated as it is matched
+  using Outcome = AssociationRecord::Outcome;
+  last_association_.clear();
+  std::unordered_map<const STrack *, size_t> record_index;
+  for (const auto &strack : jointStracks(strack_pool, non_active_stracks)) {
+    AssociationRecord record;
+    record.track_id = strack->getTrackId();
+    record.kalman_rect = strack->getRect();
+    if (&strack->getAssociationRect() != &strack->getRect()) {
+      record.predicted_rect = strack->getAssociationRect();
+    }
+    record_index[strack.get()] = last_association_.size();
+    last_association_.push_back(record);
+  }
+  const auto record_match = [&](const STrackPtr &track, const STrackPtr &det,
+                                Outcome outcome) {
+    AssociationRecord &record =
+        last_association_.at(record_index.at(track.get()));
+    record.detection_rect = det->getRect();
+    record.outcome = outcome;
+  };
+
   ////////////////// Step 2: First association, with IoU //////////////////
   std::vector<STrackPtr> current_tracked_stracks;
   std::vector<STrackPtr> remain_tracked_stracks;
@@ -101,6 +123,7 @@ std::vector<byte_track::STrackPtr> byte_track::ByteTracker::update(
     for (const auto &match_idx : matches_idx) {
       const auto track = strack_pool[match_idx[0]];
       const auto det = det_stracks[match_idx[1]];
+      record_match(track, det, Outcome::kMatchedHigh);
       if (track->getSTrackState() == STrackState::Tracked) {
         track->update(*det, frame_id_);
         current_tracked_stracks.push_back(track);
@@ -137,6 +160,7 @@ std::vector<byte_track::STrackPtr> byte_track::ByteTracker::update(
     for (const auto &match_idx : matches_idx) {
       const auto track = remain_tracked_stracks[match_idx[0]];
       const auto det = det_low_stracks[match_idx[1]];
+      record_match(track, det, Outcome::kMatchedLow);
       if (track->getSTrackState() == STrackState::Tracked) {
         track->update(*det, frame_id_);
         current_tracked_stracks.push_back(track);
@@ -171,6 +195,9 @@ std::vector<byte_track::STrackPtr> byte_track::ByteTracker::update(
                      unmatch_unconfirmed_idx, unmatch_detection_idx);
 
     for (const auto &match_idx : matches_idx) {
+      record_match(non_active_stracks[match_idx[0]],
+                   remain_det_stracks[match_idx[1]],
+                   Outcome::kMatchedUnconfirmed);
       non_active_stracks[match_idx[0]]->update(
           *remain_det_stracks[match_idx[1]], frame_id_);
       current_tracked_stracks.push_back(non_active_stracks[match_idx[0]]);
@@ -191,6 +218,13 @@ std::vector<byte_track::STrackPtr> byte_track::ByteTracker::update(
       track_id_count_++;
       track->activate(frame_id_, track_id_count_);
       current_tracked_stracks.push_back(track);
+
+      AssociationRecord record;
+      record.track_id = track_id_count_;
+      record.kalman_rect = track->getRect();
+      record.detection_rect = track->getRect();
+      record.outcome = Outcome::kNew;
+      last_association_.push_back(record);
     }
   }
 

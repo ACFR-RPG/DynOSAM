@@ -24,8 +24,8 @@ Camera::Ptr makeCamera() {
 
 // a planar 5x5 grid of landmarks (z = 0 in the object frame), so every
 // landmark is at the same depth when the object faces the camera
-std::vector<gtsam::Point3> planarLandmarks() {
-  std::vector<gtsam::Point3> m_L;
+gtsam::Point3Vector planarLandmarks() {
+  gtsam::Point3Vector m_L;
   for (int i = -2; i <= 2; i++) {
     for (int j = -2; j <= 2; j++) {
       m_L.emplace_back(0.2 * i, 0.2 * j, 0.0);
@@ -76,7 +76,7 @@ TEST(ObjectBoxPredictor, PredictObjectPoseUsesBodyTwist) {
 
 TEST(ObjectBoxPredictor, ProjectLandmarksSkipsPointsBehindOrOutside) {
   const Camera::Ptr camera = makeCamera();
-  const std::vector<gtsam::Point3> m_L{
+  const gtsam::Point3Vector m_L{
       {0, 0, 10}, {0, 0, -10}, {100, 0, 10}};  // in view, behind, outside
   const auto pixels =
       projectLandmarks(*camera, gtsam::Pose3(), gtsam::Pose3(), m_L);

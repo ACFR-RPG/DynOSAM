@@ -68,9 +68,10 @@ gtsam::Pose3 predictObjectPose(const ObjectTrackingPrior::Object& object,
  * @return std::map<size_t, Keypoint> pixel of each landmark that is in front of
  * the camera and inside the image, keyed by its index in m_L
  */
-std::map<size_t, Keypoint> projectLandmarks(
-    const Camera& camera, const gtsam::Pose3& X_W, const gtsam::Pose3& L_W,
-    const std::vector<gtsam::Point3>& m_L);
+std::map<size_t, Keypoint> projectLandmarks(const Camera& camera,
+                                            const gtsam::Pose3& X_W,
+                                            const gtsam::Pose3& L_W,
+                                            const gtsam::Point3Vector& m_L);
 
 /**
  * @brief Predicts where a tracked object's box will be in image k from its
