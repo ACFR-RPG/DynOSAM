@@ -352,7 +352,7 @@ void DynamicSlamVisualizerRos::publishObjects(
   for (dyno::TemporalObjectId updated_state :
        publication_data.updated_states.objects) {
     const ObjectOdometry odometry_R =
-        cameraToRobotFrame(estimator_->getDooOdometry(updated_state));
+        cameraToRobotFrame(estimator_->getDoOdometry(updated_state));
     CHECK_EQ(odometry_R.object_id, updated_state.object_id);
     CHECK_EQ(odometry_R.H_W_km1_k.to(), updated_state.frame_id);
     object_trajectories_[updated_state.object_id].insertOrUpdate(

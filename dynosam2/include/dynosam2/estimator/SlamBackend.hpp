@@ -45,12 +45,12 @@ class SlamBackend {
   /// @brief Get the object pose in W
   /// @param id
   /// @return
-  const gtsam::Pose3& getDooPose(dyno::TemporalObjectId id) const;
+  const gtsam::Pose3& getDoPose(dyno::TemporalObjectId id) const;
 
   /// @brief Get the motion for object j in W from k-1 to k.
   /// @param id
   /// @return
-  dyno::Motion3ReferenceFrame getDooMotion(dyno::TemporalObjectId id) const;
+  dyno::Motion3ReferenceFrame getDoMotion(dyno::TemporalObjectId id) const;
 
   /**
    * @brief Body velocity of object j at k (see DoGraph::getBodyVelocity).
@@ -60,8 +60,8 @@ class SlamBackend {
    * object frame L
    * @return false if there is none (e.g. at an anchor keyframe)
    */
-  bool getDooBodyVelocity(dyno::TemporalObjectId id,
-                          Velocity3& velocity_L) const;
+  bool getDoBodyVelocity(dyno::TemporalObjectId id,
+                         Velocity3& velocity_L) const;
 
   /**
    * @brief Odometry of object j at k: pose, motion, body velocity and
@@ -71,14 +71,14 @@ class SlamBackend {
    * @return ObjectOdometry the velocity is zero if there is none (e.g. at an
    * anchor keyframe)
    */
-  ObjectOdometry getDooOdometry(dyno::TemporalObjectId id) const;
+  ObjectOdometry getDoOdometry(dyno::TemporalObjectId id) const;
 
   bool isCameraKeyframe(dyno::FrameId frame_id) const;
 
   bool isObjectKeyframe(dyno::TemporalObjectId id,
                         dyno::DoKeyframeType& keyframe_type) const;
 
-  const dyno::PoseWithMotion& getDooEntry(dyno::TemporalObjectId id) const;
+  const dyno::PoseWithMotion& getDoEntry(dyno::TemporalObjectId id) const;
 
   // get all landmarks for all objects
   size_t getMapPoints(MapPointVector& map_points) const;

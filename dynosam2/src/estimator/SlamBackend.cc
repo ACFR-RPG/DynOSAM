@@ -37,25 +37,25 @@ PoseVelocity3 SlamBackend::getVioPoseVelocity(dyno::FrameId frame_id) const {
   return vio_estimator_.getVioPoseVelocity(frame_id);
 }
 
-const gtsam::Pose3& SlamBackend::getDooPose(dyno::TemporalObjectId id) const {
+const gtsam::Pose3& SlamBackend::getDoPose(dyno::TemporalObjectId id) const {
   CHECK(hasObjectEstimator(id.object_id));
   return object_estimators_.at(id.object_id).getPose(id.frame_id);
 }
 
-dyno::Motion3ReferenceFrame SlamBackend::getDooMotion(
+dyno::Motion3ReferenceFrame SlamBackend::getDoMotion(
     dyno::TemporalObjectId id) const {
   CHECK(hasObjectEstimator(id.object_id));
   return object_estimators_.at(id.object_id).getMotion(id.frame_id);
 }
 
-bool SlamBackend::getDooBodyVelocity(dyno::TemporalObjectId id,
-                                     Velocity3& velocity_L) const {
+bool SlamBackend::getDoBodyVelocity(dyno::TemporalObjectId id,
+                                    Velocity3& velocity_L) const {
   CHECK(hasObjectEstimator(id.object_id));
   return object_estimators_.at(id.object_id)
       .getBodyVelocity(id.frame_id, velocity_L);
 }
 
-ObjectOdometry SlamBackend::getDooOdometry(dyno::TemporalObjectId id) const {
+ObjectOdometry SlamBackend::getDoOdometry(dyno::TemporalObjectId id) const {
   CHECK(hasObjectEstimator(id.object_id));
   const DoGraphEstimator& do_graph = object_estimators_.at(id.object_id);
 

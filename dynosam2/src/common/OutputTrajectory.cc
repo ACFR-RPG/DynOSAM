@@ -114,8 +114,8 @@ bool OutputTrajectory::logOdometries(const PublicationData::ConstPtr& input) {
     for (dyno::TemporalObjectId tid0 : input->updated_states.objects) {
       // objects were involved with this frame
       if (tid0.frame_id == frame_id) {
-        const dyno::PoseWithMotion state_W{estimator_->getDooPose(tid0),
-                                           estimator_->getDooMotion(tid0)};
+        const dyno::PoseWithMotion state_W{estimator_->getDoPose(tid0),
+                                           estimator_->getDoMotion(tid0)};
 
         object_trajectories[tid0.object_id].insertOrUpdate(tid0.frame_id,
                                                            timestamp, state_W);
