@@ -69,6 +69,12 @@ ObjectOdometry SlamBackend::getDoOdometry(dyno::TemporalObjectId id) const {
   return odometry;
 }
 
+void SlamBackend::getDoMap(dyno::ObjectId object_id,
+                           gtsam::Point3Vector& m_L) const {
+  CHECK(hasObjectEstimator(object_id));
+  object_estimators_.at(object_id).getMap(m_L);
+}
+
 bool SlamBackend::isCameraKeyframe(dyno::FrameId frame_id) const {
   return vio_estimator_.isKeyframe(frame_id);
 }

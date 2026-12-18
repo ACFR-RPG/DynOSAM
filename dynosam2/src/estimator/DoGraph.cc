@@ -179,6 +179,14 @@ dyno::Motion3ReferenceFrame DoGraph::getMotion(dyno::FrameId frame_id) const {
                                      previous_state->frameId(), frame_id);
 }
 
+void DoGraph::getMap(gtsam::Point3Vector& m_L) const {
+  m_L.clear();
+  m_L.reserve(numLandmarks());
+  for (const auto& [tracklet_id, m] : asLandmarkMap()) {
+    m_L.push_back(m);
+  }
+}
+
 bool DoGraph::getBodyVelocity(dyno::FrameId frame_id,
                               Velocity3& velocity_L) const {
   // the state at k and the object's previous state in the same object frame

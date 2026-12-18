@@ -121,6 +121,18 @@ class DoGraph : public BaGraphStates<DOGraphState> {
    */
   bool getBodyVelocity(dyno::FrameId frame_id, Velocity3& velocity_L) const;
 
+  /**
+   * @brief The object's current map: its landmarks m_L in the object frame L.
+   *
+   * The landmarks held now (LandmarkMap), i.e. in the frame of the current
+   * anchor segment. Static in L, but the map itself changes over time:
+   * landmarks are added, refined by BA, removed as outliers, and cleared at an
+   * anchor keyframe.
+   *
+   * @param m_L [out] landmarks in L (cleared first)
+   */
+  void getMap(gtsam::Point3Vector& m_L) const;
+
   Timestamp getTimestamp(dyno::FrameId frame_id) const;
 
   // TODo: and how to remove in the full graph as well?

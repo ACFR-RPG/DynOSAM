@@ -73,6 +73,15 @@ class SlamBackend {
    */
   ObjectOdometry getDoOdometry(dyno::TemporalObjectId id) const;
 
+  /**
+   * @brief The object's current map: its landmarks in the object frame L
+   * (DoGraph::getMap).
+   *
+   * @param object_id object j
+   * @param m_L [out] landmarks in L
+   */
+  void getDoMap(dyno::ObjectId object_id, gtsam::Point3Vector& m_L) const;
+
   bool isCameraKeyframe(dyno::FrameId frame_id) const;
 
   bool isObjectKeyframe(dyno::TemporalObjectId id,
