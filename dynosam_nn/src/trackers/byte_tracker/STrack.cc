@@ -24,6 +24,16 @@ const byte_track::Rect<float>& byte_track::STrack::getRect() const {
   return rect_;
 }
 
+const byte_track::Rect<float>& byte_track::STrack::getAssociationRect() const {
+  return association_rect_ ? *association_rect_ : rect_;
+}
+
+void byte_track::STrack::setAssociationRect(const Rect<float>& rect) {
+  association_rect_ = rect;
+}
+
+void byte_track::STrack::clearAssociationRect() { association_rect_.reset(); }
+
 const std::string& byte_track::STrack::getClassName() const {
   return class_name_;
 }

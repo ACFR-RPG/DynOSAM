@@ -4,6 +4,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <unordered_map>
 #include <vector>
 
 #include "dynosam_core/DynamicObjects.hpp"
@@ -20,6 +21,23 @@ class ByteTracker {
 
   std::vector<STrackPtr> update(
       const std::vector<dyno::ObjectDetection> &objects);
+
+  /**
+   * @brief Update with predicted boxes that replace the Kalman-predicted box of
+   * some tracks for association.
+   *
+   * Each track whose id is in predicted_rects is associated with that box
+   * instead of its Kalman-predicted one in every association stage. The Kalman
+   * filter itself is unchanged (a matched detection updates it as usual), and
+   * the boxes only apply to this update.
+   *
+   * @param objects untracked detections of this image
+   * @param predicted_rects track id -> box to associate that track with
+   * @return std::vector<STrackPtr> the tracked (activated) tracks
+   */
+  std::vector<STrackPtr> update(
+      const std::vector<dyno::ObjectDetection> &objects,
+      const std::unordered_map<size_t, Rect<float>> &predicted_rects);
 
  private:
   std::vector<STrackPtr> jointStracks(

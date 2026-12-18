@@ -291,4 +291,16 @@ ament_python_install_package(${PROJECT_NAME}_py)
 # so boost components can be found correctly
 # https://robotics.stackexchange.com/questions/93010/ament-export-dependenciesboost-not-working
 # TODO: honestly should try and make boost and Python private: there is no need to export them!!
+if(BUILD_TESTING)
+  find_package(ament_cmake_gmock REQUIRED)
+  ament_add_gmock(${PROJECT_NAME}_test
+    test/test_main.cc
+    test/test_byte_tracker.cc
+  )
+  target_link_libraries(${PROJECT_NAME}_test ${PROJECT_NAME})
+  install(TARGETS
+    ${PROJECT_NAME}_test
+    DESTINATION test/)
+endif()
+
 ament_package(CONFIG_EXTRAS "cmake/ConfigExtras.cmake")

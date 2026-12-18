@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <memory>
 #include <opencv4/opencv2/core/mat.hpp>
+#include <optional>
 
 #include "dynosam_nn/trackers/byte_tracker/KalmanFilter.hpp"
 #include "dynosam_nn/trackers/byte_tracker/Rect.hpp"
@@ -22,6 +23,18 @@ class STrack {
   ~STrack();
 
   const Rect<float>& getRect() const;
+
+  /**
+   * @brief The box this track is associated with: the association box if one
+   * is set, otherwise its (Kalman) box, getRect().
+   */
+  const Rect<float>& getAssociationRect() const;
+  /**
+   * @brief Sets a box that replaces getRect() for association only; the Kalman
+   * state is not changed.
+   */
+  void setAssociationRect(const Rect<float>& rect);
+  void clearAssociationRect();
   cv::Mat getMask() const;
   const std::string& getClassName() const;
   const STrackState& getSTrackState() const;
@@ -49,6 +62,8 @@ class STrack {
   KalmanFilter::StateCov covariance_;
 
   Rect<float> rect_;
+  //! replaces rect_ for association when set (setAssociationRect)
+  std::optional<Rect<float>> association_rect_;
   cv::Mat mask_;
   std::string class_name_;
   STrackState state_;

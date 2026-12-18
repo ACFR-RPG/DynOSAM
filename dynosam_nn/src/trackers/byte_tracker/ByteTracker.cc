@@ -26,6 +26,12 @@ byte_track::ByteTracker::~ByteTracker() {}
 
 std::vector<byte_track::STrackPtr> byte_track::ByteTracker::update(
     const std::vector<dyno::ObjectDetection> &objects) {
+  return update(objects, {});
+}
+
+std::vector<byte_track::STrackPtr> byte_track::ByteTracker::update(
+    const std::vector<dyno::ObjectDetection> &objects,
+    const std::unordered_map<size_t, Rect<float>> &predicted_rects) {
   ////////////////// Step 1: Get detections //////////////////
   frame_id_++;
 
@@ -64,6 +70,17 @@ std::vector<byte_track::STrackPtr> byte_track::ByteTracker::update(
   // Predict current pose by KF
   for (auto &strack : strack_pool) {
     strack->predict();
+  }
+
+  // Predicted boxes given for this update replace the Kalman box for
+  // association (active, lost and unconfirmed tracks)
+  std::vector<STrackPtr> stracks_with_predicted_rect;
+  for (const auto &strack : jointStracks(strack_pool, non_active_stracks)) {
+    const auto it = predicted_rects.find(strack->getTrackId());
+    if (it != predicted_rects.end()) {
+      strack->setAssociationRect(it->second);
+      stracks_with_predicted_rect.push_back(strack);
+    }
   }
 
   ////////////////// Step 2: First association, with IoU //////////////////
@@ -178,6 +195,11 @@ std::vector<byte_track::STrackPtr> byte_track::ByteTracker::update(
   }
 
   ////////////////// Step 5: Update state //////////////////
+  // the predicted boxes only apply to this update's association
+  for (const auto &strack : stracks_with_predicted_rect) {
+    strack->clearAssociationRect();
+  }
+
   for (const auto &lost_strack : lost_stracks_) {
     if (frame_id_ - lost_strack->getFrameId() > max_time_lost_) {
       lost_strack->markAsRemoved();
@@ -354,11 +376,11 @@ std::vector<std::vector<float>> byte_track::ByteTracker::calcIouDistance(
     const std::vector<STrackPtr> &b_tracks) const {
   std::vector<byte_track::Rect<float>> a_rects, b_rects;
   for (size_t i = 0; i < a_tracks.size(); i++) {
-    a_rects.push_back(a_tracks[i]->getRect());
+    a_rects.push_back(a_tracks[i]->getAssociationRect());
   }
 
   for (size_t i = 0; i < b_tracks.size(); i++) {
-    b_rects.push_back(b_tracks[i]->getRect());
+    b_rects.push_back(b_tracks[i]->getAssociationRect());
   }
 
   const auto ious = calcIous(a_rects, b_rects);
