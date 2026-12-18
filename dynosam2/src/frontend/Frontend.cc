@@ -56,9 +56,11 @@ Frontend::Frontend(const FrontendParameters& parameters,
 void Frontend::detectAndTrack(FeatureBlockContainer*& features_out,
                               dyno::ObjectDetectionResult& object_detection_out,
                               dyno::ImageContainer::Ptr container_in_out,
-                              const gtsam::Rot3& R_k_km1) {
+                              const gtsam::Rot3& R_k_km1,
+                              const dyno::ObjectTrackingPrior& tracking_prior) {
   // TODO: I think track should take a real value R and not an optional!
-  auto tracking_result = feature_tracker_.track(container_in_out, R_k_km1);
+  auto tracking_result =
+      feature_tracker_.track(container_in_out, R_k_km1, tracking_prior);
   features_out = tracking_result.featues;
   CHECK_NOTNULL(features_out);
   object_detection_out = tracking_result.object_detection;

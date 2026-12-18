@@ -6,6 +6,27 @@
 #include <glog/logging.h>
 
 DEFINE_bool(use_fullgraph, false, "If the full graph estimator should be used");
+
+// Prototype (object tracking with 3D predicted boxes); read as FLAGS_* in
+// DynamicSlam.cc and FeatureTracker.cc until kept
+DEFINE_string(object_tracker, "byte",
+              "Object tracker used with inference: byte (ByteTrack) or byte3d "
+              "(ByteTrack associating with boxes predicted from the estimated "
+              "object states)");
+DEFINE_string(byte3d_box_predictor, "landmarks",
+              "Box predictor of the byte3d tracker: landmarks (box around the "
+              "projected landmarks) or motion_shift (the last box moved by the "
+              "projected motion)");
+DEFINE_int32(byte3d_max_prior_age, 30,
+             "Objects whose last state is more frames old than this are left "
+             "out of the byte3d tracker's prior");
+DEFINE_bool(byte3d_keep_lost_with_prior, false,
+            "byte3d tracker: keep lost tracks for --byte3d_max_prior_age "
+            "frames (as long as the prior can predict them) instead of "
+            "ByteTrack's 15");
+DEFINE_bool(tracker_debug_output, false,
+            "byte3d tracker: write a debug image per frame and "
+            "tracker_debug.csv to <output_path>/tracker_debug");
 DEFINE_bool(estimate_dynamic_objects, true,
             "If dynamic objects should be estimated for");
 DEFINE_bool(log_trajectories, false, "If trajectories should be logged.");

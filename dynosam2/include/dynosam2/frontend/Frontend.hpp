@@ -68,7 +68,8 @@ class Frontend {
   void detectAndTrack(FeatureBlockContainer*& features_out,
                       dyno::ObjectDetectionResult& object_detection_out,
                       dyno::ImageContainer::Ptr container_in_out,
-                      const gtsam::Rot3& R_k_km1);
+                      const gtsam::Rot3& R_k_km1,
+                      const dyno::ObjectTrackingPrior& tracking_prior = {});
 
   void solveVisualOdometry(VioGraphEstimator& estimator, VioStager& stager,
                            FeatureBlockContainer& features,

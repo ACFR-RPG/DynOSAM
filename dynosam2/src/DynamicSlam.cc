@@ -11,6 +11,10 @@
 #include "dynosam_common/Transforms.hpp"
 #include "dynosam_common/utils/TimingStats.hpp"
 
+// prototype flags, defined in Parameters.cc
+DECLARE_string(object_tracker);
+DECLARE_int32(byte3d_max_prior_age);
+
 namespace dyno2 {
 
 /// @brief Only retirn the last two messages in the queue to publish the latest
@@ -180,9 +184,13 @@ StateEstimate::Ptr DynamicSlam::spinOnce(
   const gtsam::Rot3 R_k_km1 =
       vio_propagation.relative_pose->deltaXij().rotation().inverse();
 
+  // estimated object states, for a tracker that predicts its tracks in 3D
+  const dyno::ObjectTrackingPrior tracking_prior = makeObjectTrackingPrior(
+      frame_id, timestamp, vio_propagation.predicted_pv.pose);
+
   dyno::utils::ChronoTimingStats detect_t("slam.detect_and_track");
   frontend_.detectAndTrack(features_ptr, object_detection, image_container,
-                           R_k_km1);
+                           R_k_km1, tracking_prior);
   CHECK_NOTNULL(features_ptr);
 
   const double detect_and_tracking_time_ms = detect_t.stop();
@@ -530,6 +538,44 @@ void DynamicSlam::checkInitialGravity(
     LOG(INFO) << "IMU gravity agrees with the initial camera pose to "
               << angle_deg << " deg";
   }
+}
+
+dyno::ObjectTrackingPrior DynamicSlam::makeObjectTrackingPrior(
+    dyno::FrameId frame_id, dyno::Timestamp timestamp,
+    const gtsam::Pose3& X_W_k) const {
+  dyno::ObjectTrackingPrior prior;
+  prior.frame_id = frame_id;
+  prior.timestamp = timestamp;
+  prior.X_W_k = X_W_k;
+  if (FLAGS_object_tracker != "byte3d") {
+    return prior;
+  }
+
+  dyno::utils::ChronoTimingStats prior_t("slam.object_tracking_prior");
+  for (const dyno::ObjectId object_id : estimator_.getObjectIds()) {
+    // the object's last state, if recent
+    const DoGraphEstimator& do_estimator = estimator_.doEstimator(object_id);
+    if (do_estimator.numStates() == 0) continue;
+    const dyno::FrameId last_frame = do_estimator.currentFrameId();
+    if (static_cast<size_t>(frame_id) - static_cast<size_t>(last_frame) >
+        static_cast<size_t>(FLAGS_byte3d_max_prior_age)) {
+      continue;
+    }
+
+    // its pose and body velocity there (none at an anchor keyframe)
+    const dyno::TemporalObjectId id(last_frame, object_id);
+    Velocity3 velocity_L;
+    if (!estimator_.getDoBodyVelocity(id, velocity_L)) continue;
+
+    dyno::ObjectTrackingPrior::Object object;
+    object.L_W = estimator_.getDoPose(id);
+    object.timestamp = do_estimator.getTimestamp(last_frame);
+    object.twist_L = velocity_L.twist();
+    object.X_W = estimator_.getVioPose(last_frame);
+    estimator_.getDoMap(object_id, object.m_L);
+    prior.objects.emplace(object_id, std::move(object));
+  }
+  return prior;
 }
 
 void DynamicSlam::shutdownThreads() {

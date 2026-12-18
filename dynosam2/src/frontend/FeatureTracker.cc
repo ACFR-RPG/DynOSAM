@@ -3,10 +3,19 @@
 #include <tbb/task_group.h>
 
 #include "dynosam_common/anms/NonMaximumSuppression.h"
+#include "dynosam_common/logger/Logger.hpp"
 #include "dynosam_common/utils/Timing.hpp"
 #include "dynosam_cv/CvUtils.hpp"
 #include "dynosam_nn/YoloV8ObjectDetector.hpp"
+#include "dynosam_nn/trackers/Byte3DObjectTracker.hpp"
 #include "dynosam_nn/trackers/ByteObjectTracker.hpp"
+
+// prototype flags, defined in Parameters.cc
+DECLARE_string(object_tracker);
+DECLARE_string(byte3d_box_predictor);
+DECLARE_bool(tracker_debug_output);
+DECLARE_bool(byte3d_keep_lost_with_prior);
+DECLARE_int32(byte3d_max_prior_age);
 
 namespace dyno2 {
 
@@ -18,6 +27,39 @@ static cv::Matx33f GetCvKMatrix(const Camera::Ptr camera) {
 
 static cv::Matx33f GetCvKInvMatrix(const Camera::Ptr camera) {
   return cv::Matx33f(camera->getParams().getCameraMatrix()).inv();
+}
+
+// object tracker selected by --object_tracker (prototype)
+static dyno::ObjectTracker::Ptr MakeObjectTracker(Camera::Ptr camera) {
+  if (FLAGS_object_tracker == "byte") {
+    return std::make_shared<dyno::ByteObjectTracker>();
+  }
+  CHECK_EQ(FLAGS_object_tracker, "byte3d")
+      << "Unknown --object_tracker " << FLAGS_object_tracker;
+
+  dyno::ObjectBoxPredictor::Ptr predictor;
+  if (FLAGS_byte3d_box_predictor == "landmarks") {
+    predictor = std::make_shared<dyno::ProjectedLandmarksBoxPredictor>(camera);
+  } else {
+    CHECK_EQ(FLAGS_byte3d_box_predictor, "motion_shift")
+        << "Unknown --byte3d_box_predictor " << FLAGS_byte3d_box_predictor;
+    predictor = std::make_shared<dyno::MotionShiftedBoxPredictor>(camera);
+  }
+  const std::string debug_output_folder =
+      FLAGS_tracker_debug_output ? dyno::getOutputFilePath("tracker_debug")
+                                 : "";
+  LOG(INFO) << "Using byte3d object tracker with " << FLAGS_byte3d_box_predictor
+            << " box predictor"
+            << (debug_output_folder.empty()
+                    ? ""
+                    : ", debug output to " + debug_output_folder);
+  std::optional<size_t> max_frames_lost;
+  if (FLAGS_byte3d_keep_lost_with_prior) {
+    max_frames_lost = static_cast<size_t>(FLAGS_byte3d_max_prior_age);
+    LOG(INFO) << "byte3d: lost tracks kept " << *max_frames_lost << " frames";
+  }
+  return std::make_shared<dyno::Byte3DObjectTracker>(
+      camera, predictor, debug_output_folder, max_frames_lost);
 }
 
 FeatureTracker::FeatureTracker(const FrontendParameters& parameters,
@@ -37,7 +79,7 @@ FeatureTracker::FeatureTracker(const FrontendParameters& parameters,
           return std::make_shared<dyno::ObjectDetectionTracker>(
               std::make_shared<dyno::YoloV8ObjectDetector>(model_config,
                                                            dyno::YoloConfig{}),
-              std::make_shared<dyno::ByteObjectTracker>());
+              MakeObjectTracker(camera_));
         } else {
           return nullptr;
         }
@@ -53,11 +95,12 @@ FeatureTracker::FeatureTracker(const FrontendParameters& parameters,
 
 FeatureTracker::Result FeatureTracker::track(
     ImageContainer::Ptr image_container,
-    const std::optional<gtsam::Rot3>& R_k_km1) {
+    const std::optional<gtsam::Rot3>& R_k_km1,
+    const dyno::ObjectTrackingPrior& tracking_prior) {
   dyno::utils::ChronoTimingStats feature_track_t("ft.all");
   dyno::utils::ChronoTimingStats object_detect_t("ft.object_detect");
   const auto [object_detection_result, update_object_mask] =
-      object_detection_impl_.detectAndTrack(*image_container);
+      object_detection_impl_.detectAndTrack(*image_container, tracking_prior);
   object_detect_t.stop();
 
   // update image container with motion mask
@@ -266,7 +309,8 @@ FeatureTracker::ObjectDetectionImpl::ObjectDetectionImpl(
 
 std::pair<ObjectDetectionResult, bool>
 FeatureTracker::ObjectDetectionImpl::detectAndTrack(
-    const ImageContainer& image_container) const {
+    const ImageContainer& image_container,
+    const dyno::ObjectTrackingPrior& tracking_prior) const {
   if (parent->parameters_.prefer_provided_object_detection) {
     if (!image_container.hasObjectMask()) {
       LOG(FATAL)
@@ -275,7 +319,7 @@ FeatureTracker::ObjectDetectionImpl::detectAndTrack(
     return detectionViaObjectMask(image_container);
 
   } else {
-    return detectionViaInference(image_container);
+    return detectionViaInference(image_container, tracking_prior);
   }
 }
 
@@ -314,13 +358,15 @@ FeatureTracker::ObjectDetectionImpl::detectionViaObjectMask(
 
 std::pair<ObjectDetectionResult, bool>
 FeatureTracker::ObjectDetectionImpl::detectionViaInference(
-    const ImageContainer& image_container) const {
+    const ImageContainer& image_container,
+    const dyno::ObjectTrackingPrior& tracking_prior) const {
   auto& detection_engine = parent->object_detection_engine_;
   CHECK_NOTNULL(detection_engine);
 
   VLOG(50) << "Running object detection and tracking inference k="
            << image_container.frameId();
-  return {detection_engine->process(image_container.rgb()), true};
+  return {detection_engine->process(image_container.rgb(), tracking_prior),
+          true};
 }
 
 FeatureTracker::GfttDetector::GfttDetector(const cv::Size& size)

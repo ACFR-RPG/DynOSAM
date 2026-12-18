@@ -45,6 +45,24 @@ class DynamicSlam : public DynamicSlamInterface {
   void checkInitialGravity(const dyno::ImuMeasurements& imu_measurements,
                            const gtsam::Pose3& T_WC) const;
 
+  /**
+   * @brief Estimated object states for the object tracker of image k.
+   *
+   * For every object whose last state is at most --byte3d_max_prior_age frames
+   * old and has a body velocity there (none at an anchor keyframe): its last
+   * pose L_W, body twist, time, the camera pose of that frame and its current
+   * map m_L. Empty unless --object_tracker=byte3d, so the default tracker pays
+   * nothing.
+   *
+   * @param frame_id frame k
+   * @param timestamp time of frame k
+   * @param X_W_k predicted camera pose of frame k (motion prediction)
+   * @return dyno::ObjectTrackingPrior
+   */
+  dyno::ObjectTrackingPrior makeObjectTrackingPrior(
+      dyno::FrameId frame_id, dyno::Timestamp timestamp,
+      const gtsam::Pose3& X_W_k) const;
+
   void shutdownThreads();
 
   /// @brief Performs FrontendViz processing in the background

@@ -30,8 +30,20 @@ class FeatureTracker {
 
   FeatureTracker(const FrontendParameters& parameters, Camera::Ptr camera);
 
+  /**
+   * @brief Detects and tracks objects and features in a new image.
+   *
+   * @param image_container image k (its object mask is set from the
+   * detections when they come from inference)
+   * @param R_k_km1 predicted rotation from k-1 to k, to warp the previous
+   * keypoints before optical flow
+   * @param tracking_prior estimated object states for image k, used by the
+   * object tracker when it supports it (inference only)
+   * @return Result
+   */
   Result track(ImageContainer::Ptr image_container,
-               const std::optional<gtsam::Rot3>& R_k_km1 = {});
+               const std::optional<gtsam::Rot3>& R_k_km1 = {},
+               const dyno::ObjectTrackingPrior& tracking_prior = {});
 
  private:
   struct ObjectDetectionImpl {
@@ -40,11 +52,13 @@ class FeatureTracker {
     ObjectDetectionImpl(FeatureTracker* parent_);
 
     std::pair<ObjectDetectionResult, bool> detectAndTrack(
-        const ImageContainer& image_container) const;
+        const ImageContainer& image_container,
+        const dyno::ObjectTrackingPrior& tracking_prior) const;
     std::pair<ObjectDetectionResult, bool> detectionViaObjectMask(
         const ImageContainer& image_container) const;
     std::pair<ObjectDetectionResult, bool> detectionViaInference(
-        const ImageContainer& image_container) const;
+        const ImageContainer& image_container,
+        const dyno::ObjectTrackingPrior& tracking_prior) const;
   };
 
   struct GfttDetector {
